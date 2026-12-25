@@ -1,0 +1,3548 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>都市偵探 Urban Detective</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=Crimson+Pro:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Noto Sans TC', 'sans-serif'],
+                        serif: ['Crimson Pro', 'serif'],
+                        mono: ['JetBrains Mono', 'monospace']
+                    },
+                    colors: {
+                        ink: { 50: '#f8f6f4', 100: '#ebe5df', 200: '#d6cabf', 300: '#bfab99', 400: '#a68a73', 500: '#8c6d55', 600: '#735847', 700: '#5c473b', 800: '#4a3b33', 900: '#3d322c' },
+                        accent: { 400: '#c9a227', 500: '#b8860b', 600: '#9a7209' }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Noto Sans TC', sans-serif; }
+        .font-serif { font-family: 'Crimson Pro', serif; }
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #ebe5df; }
+        ::-webkit-scrollbar-thumb { background: #a68a73; border-radius: 3px; }
+        .dark ::-webkit-scrollbar-track { background: #3d322c; }
+        .dark ::-webkit-scrollbar-thumb { background: #5c473b; }
+
+        .paper-bg {
+            background-color: #f8f6f4;
+            background-image: url("data:image/svg+xml,%3Csvg width='100' height='100' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='0.8' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+        }
+        .dark .paper-bg { background-color: #2a2520; }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+
+        .animate-fade-in { animation: fadeIn 0.4s ease-out; }
+        .animate-slide-up { animation: slideUp 0.4s ease-out; }
+        .animate-pulse { animation: pulse 1.5s infinite; }
+        .animate-shake { animation: shake 0.3s ease-in-out; }
+
+        .scene-box {
+            border: 2px solid #a68a73;
+            background: linear-gradient(135deg, #f8f6f4 0%, #ebe5df 100%);
+            position: relative;
+        }
+        .dark .scene-box { border-color: #5c473b; background: linear-gradient(135deg, #3d322c 0%, #2a2520 100%); }
+
+        .hotspot-btn { transition: all 0.2s; border-left: 3px solid transparent; }
+        .hotspot-btn:hover:not(:disabled) { background: #ebe5df; border-left-color: #b8860b; padding-left: 16px; }
+        .dark .hotspot-btn:hover:not(:disabled) { background: #3d322c; }
+        .hotspot-btn.discovered { opacity: 0.5; }
+        .hotspot-btn:disabled { cursor: not-allowed; }
+
+        .dialogue-npc { border-left: 3px solid #8c6d55; background: linear-gradient(90deg, #ebe5df 0%, transparent 100%); }
+        .dark .dialogue-npc { background: linear-gradient(90deg, #3d322c 0%, transparent 100%); }
+        .dialogue-player { border-right: 3px solid #b8860b; background: linear-gradient(270deg, #f5f0e6 0%, transparent 100%); }
+        .dark .dialogue-player { background: linear-gradient(270deg, #3d322c 0%, transparent 100%); }
+
+        .choice-btn {
+            text-align: left; padding: 12px 16px; border: 1px solid #d6cabf;
+            background: #ffffff; transition: all 0.2s; cursor: pointer; width: 100%;
+        }
+        .choice-btn:hover:not(:disabled) { border-color: #b8860b; background: #faf8f5; transform: translateX(4px); }
+        .choice-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .dark .choice-btn { background: #3d322c; border-color: #5c473b; }
+        .dark .choice-btn:hover:not(:disabled) { background: #4a3b33; border-color: #b8860b; }
+
+        .tab-btn { padding: 8px 12px; font-weight: 500; border-bottom: 2px solid transparent; transition: all 0.2s; font-size: 0.875rem; }
+        .tab-btn.active { border-bottom-color: #b8860b; color: #b8860b; }
+
+        .notebook-card { border-left: 3px solid #b8860b; transition: all 0.2s; cursor: pointer; }
+        .notebook-card:hover { background: #ebe5df; }
+        .dark .notebook-card:hover { background: #3d322c; }
+
+        .location-btn { transition: all 0.2s; border: 1px solid #d6cabf; }
+        .location-btn:hover:not(:disabled) { border-color: #b8860b; background: #faf8f5; }
+        .location-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .dark .location-btn { border-color: #5c473b; }
+        .dark .location-btn:hover:not(:disabled) { background: #3d322c; border-color: #b8860b; }
+        .location-btn.current { border-color: #b8860b; background: #faf8f5; }
+        .dark .location-btn.current { background: #3d322c; }
+        .location-btn.locked { background: #e5e5e5; border-style: dashed; }
+        .dark .location-btn.locked { background: #2a2520; }
+
+        .suspect-card { border: 1px solid #d6cabf; transition: all 0.2s; }
+        .suspect-card:hover:not(:disabled) { border-color: #b8860b; transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        .suspect-card:disabled { opacity: 0.6; cursor: not-allowed; }
+        .dark .suspect-card { border-color: #5c473b; }
+
+        .evidence-tag {
+            display: inline-flex; align-items: center; gap: 4px;
+            padding: 6px 12px; background: #f5f0e6; border: 1px solid #d6cabf;
+            font-size: 0.875rem; transition: all 0.2s; cursor: pointer;
+        }
+        .evidence-tag:hover { background: #b8860b; color: white; border-color: #b8860b; }
+        .evidence-tag.selected { background: #b8860b; color: white; border-color: #b8860b; }
+        .dark .evidence-tag { background: #3d322c; border-color: #5c473b; }
+
+        .modal-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+            display: flex; align-items: center; justify-content: center; z-index: 100; padding: 20px;
+        }
+        .modal-content {
+            background: #f8f6f4; border: 2px solid #a68a73;
+            max-width: 600px; width: 100%; max-height: 85vh; overflow-y: auto;
+        }
+        .dark .modal-content { background: #2a2520; border-color: #5c473b; }
+
+        .start-bg { background: linear-gradient(135deg, #2a2520 0%, #3d322c 50%, #2a2520 100%); }
+
+        .loading-dots span { animation: pulse 1.4s infinite; }
+        .loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+        .loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+        .progress-fill { transition: width 0.5s ease-out; background: linear-gradient(90deg, #b8860b 0%, #c9a227 100%); }
+
+        .suspect-icon {
+            width: 40px; height: 40px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1rem; font-weight: bold;
+            background: linear-gradient(135deg, #a68a73 0%, #8c6d55 100%); color: white;
+        }
+
+        .trust-bar { height: 4px; background: #e5e5e5; border-radius: 2px; overflow: hidden; }
+        .trust-fill { height: 100%; transition: width 0.3s; }
+        .trust-high { background: #22c55e; }
+        .trust-mid { background: #eab308; }
+        .trust-low { background: #ef4444; }
+
+        .ap-badge {
+            display: inline-flex; align-items: center; gap: 4px;
+            padding: 4px 10px; background: #dc2626; color: white;
+            font-weight: 600; font-size: 0.875rem;
+        }
+
+        .deduction-slot {
+            min-height: 60px; border: 2px dashed #d6cabf; background: #faf8f5;
+            display: flex; align-items: center; justify-content: center;
+            transition: all 0.2s; cursor: pointer;
+        }
+        .deduction-slot:hover { border-color: #b8860b; background: #f5f0e6; }
+        .deduction-slot.filled { border-style: solid; border-color: #22c55e; background: #f0fdf4; }
+        .dark .deduction-slot { background: #3d322c; border-color: #5c473b; }
+        .dark .deduction-slot.filled { background: #14532d; border-color: #22c55e; }
+
+        .contradiction-item {
+            padding: 8px 12px; border: 1px solid #d6cabf; background: white;
+            cursor: pointer; transition: all 0.2s;
+        }
+        .contradiction-item:hover { border-color: #b8860b; }
+        .contradiction-item.selected { border-color: #dc2626; background: #fef2f2; }
+        .dark .contradiction-item { background: #3d322c; border-color: #5c473b; }
+        .dark .contradiction-item.selected { background: #450a0a; }
+
+        .divider { border: none; height: 1px; background: linear-gradient(90deg, transparent, #a68a73, transparent); }
+
+        .badge { display: inline-block; padding: 2px 8px; font-size: 0.75rem; font-weight: 500; border-radius: 2px; }
+        .badge-new { background: #fef3c7; color: #92400e; }
+        .badge-locked { background: #e5e5e5; color: #737373; }
+
+        .ai-option { transition: all 0.2s; }
+        .ai-option:has(input:checked) { border-color: #b8860b; background: rgba(184, 134, 11, 0.15); }
+        .ai-option input { width: 14px; height: 14px; }
+
+        .system-msg {
+            text-align: center; padding: 8px 16px; background: #fef3c7;
+            border: 1px solid #fcd34d; color: #92400e; font-size: 0.875rem;
+        }
+        .dark .system-msg { background: #451a03; border-color: #92400e; color: #fcd34d; }
+    </style>
+</head>
+<body class="paper-bg text-ink-800 dark:text-ink-100 min-h-screen">
+
+    <!-- Start Screen -->
+    <div id="startScreen" class="start-bg fixed inset-0 flex items-center justify-center z-50">
+        <div class="text-center animate-slide-up px-6">
+            <div class="mb-6">
+                <i class="fas fa-magnifying-glass text-5xl text-accent-400"></i>
+            </div>
+            <h1 class="font-serif text-4xl md:text-5xl font-bold text-ink-100 mb-2 tracking-wide">都市偵探</h1>
+            <p class="font-serif text-xl text-ink-300 mb-1 italic">Urban Detective</p>
+            <div class="w-20 h-0.5 bg-accent-500 mx-auto my-4"></div>
+            <p class="text-ink-400 mb-6 max-w-sm mx-auto text-sm leading-relaxed">
+                AI 隨機生成推理遊戲<br>
+                有限行動・信任博弈・推理破案
+            </p>
+            <div class="space-y-3 mb-6">
+                <div class="flex items-center justify-center gap-2 text-ink-500 text-xs">
+                    <i class="fas fa-bolt"></i><span>行動點數限制</span>
+                    <span class="mx-2">•</span>
+                    <i class="fas fa-heart"></i><span>信任度系統</span>
+                </div>
+                <div class="flex items-center justify-center gap-2 text-ink-500 text-xs">
+                    <i class="fas fa-link"></i><span>證據關聯</span>
+                    <span class="mx-2">•</span>
+                    <i class="fas fa-not-equal"></i><span>矛盾偵測</span>
+                </div>
+            </div>
+            <!-- AI Model Selection -->
+            <div class="mb-6 p-4 bg-ink-800/50 border border-ink-600 max-w-lg mx-auto">
+                <div class="text-xs text-ink-400 mb-2 font-mono"><i class="fas fa-microchip mr-1"></i>選擇 AI 引擎</div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <label class="flex items-center gap-2 p-2 border border-ink-600 hover:border-accent-500 cursor-pointer transition-all ai-option">
+                        <input type="radio" name="aiModel" value="Claude-Sonnet-4.5" class="accent-accent-500">
+                        <div class="flex-1 text-left">
+                            <p class="text-xs text-ink-200 font-medium"><i class="fas fa-bolt text-orange-400 mr-1"></i>Claude Sonnet 4.5</p>
+                            <p class="text-xs text-ink-500">智能穩定</p>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-2 p-2 border border-ink-600 hover:border-accent-500 cursor-pointer transition-all ai-option">
+                        <input type="radio" name="aiModel" value="Claude-Haiku-3.5" class="accent-accent-500">
+                        <div class="flex-1 text-left">
+                            <p class="text-xs text-ink-200 font-medium"><i class="fas fa-feather text-purple-400 mr-1"></i>Claude Haiku 3.5</p>
+                            <p class="text-xs text-ink-500">快速輕量</p>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-2 p-2 border border-ink-600 hover:border-accent-500 cursor-pointer transition-all ai-option">
+                        <input type="radio" name="aiModel" value="GPT-5-mini" class="accent-accent-500">
+                        <div class="flex-1 text-left">
+                            <p class="text-xs text-ink-200 font-medium"><i class="fas fa-star text-blue-400 mr-1"></i>GPT-5-mini</p>
+                            <p class="text-xs text-ink-500">均衡穩定</p>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-2 p-2 border border-ink-600 hover:border-accent-500 cursor-pointer transition-all ai-option">
+                        <input type="radio" name="aiModel" value="Gemini-2.5-Flash" checked class="accent-accent-500">
+                        <div class="flex-1 text-left">
+                            <p class="text-xs text-ink-200 font-medium"><i class="fas fa-gem text-cyan-400 mr-1"></i>Gemini 2.5 Flash</p>
+                            <p class="text-xs text-ink-500">快速高效</p>
+                        </div>
+                    </label>
+                </div>
+            </div>
+            <button id="startBtn" class="px-8 py-3 bg-accent-500 hover:bg-accent-600 text-white font-medium transition-all transform hover:scale-105 shadow-lg">
+                <i class="fas fa-folder-open mr-2"></i>開啟案件
+            </button>
+            <p class="text-ink-600 text-xs mt-6 font-mono" id="poweredBy">
+                <i class="fas fa-terminal mr-1"></i> Powered by <span id="selectedAI">Gemini-2.5-Flash</span>
+            </p>
+        </div>
+    </div>
+
+    <!-- Loading Screen -->
+    <div id="loadingScreen" class="fixed inset-0 paper-bg flex items-center justify-center z-40 hidden">
+        <div class="text-center max-w-md px-6">
+            <div class="font-mono text-accent-500 text-sm mb-4">CASE FILE GENERATING...</div>
+            <div class="scene-box p-6 mb-4">
+                <div class="loading-dots text-3xl text-ink-400"><span>.</span><span>.</span><span>.</span></div>
+            </div>
+            <p id="loadingStatus" class="text-ink-600 text-sm mb-3">正在構建案件</p>
+            <div class="w-full h-2 bg-ink-200 dark:bg-ink-700 overflow-hidden">
+                <div id="loadingProgress" class="h-full progress-fill" style="width: 0%"></div>
+            </div>
+            <!-- 偵探提示區域 -->
+            <div class="mt-6 p-4 bg-ink-100/50 dark:bg-ink-800/50 border border-ink-300 dark:border-ink-600 rounded-lg">
+                <div class="flex items-center justify-center gap-2 mb-2">
+                    <i class="fas fa-lightbulb text-yellow-500"></i>
+                    <span class="text-xs font-mono text-ink-500 dark:text-ink-400">偵探提示</span>
+                </div>
+                <p id="loadingTip" class="text-sm text-ink-700 dark:text-ink-300 leading-relaxed transition-opacity duration-500"></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Game Screen -->
+    <div id="gameScreen" class="hidden min-h-screen">
+        <!-- Top Bar -->
+        <header class="bg-white/90 dark:bg-ink-900/90 backdrop-blur border-b border-ink-200 dark:border-ink-700 px-3 py-2 flex items-center justify-between sticky top-0 z-30">
+            <div class="flex items-center gap-2">
+                <i class="fas fa-file-lines text-accent-500"></i>
+                <div>
+                    <h1 class="font-serif font-semibold text-sm leading-tight" id="caseTitle">案件</h1>
+                    <p class="text-xs text-ink-500 font-mono" id="caseSubtitle">CASE #001</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3">
+                <!-- Action Points -->
+                <div class="ap-badge" id="apBadge">
+                    <i class="fas fa-bolt"></i>
+                    <span id="apCount">15</span>
+                </div>
+                <!-- Progress -->
+                <div class="hidden sm:flex items-center gap-1 text-xs">
+                    <div class="w-16 h-1.5 bg-ink-200 dark:bg-ink-700 overflow-hidden">
+                        <div id="progressBar" class="h-full progress-fill" style="width: 0%"></div>
+                    </div>
+                    <span id="progressText" class="text-accent-500 font-mono text-xs">0%</span>
+                </div>
+                <!-- Accuse Button -->
+                <button id="accuseBtn" class="px-3 py-1.5 bg-red-700 hover:bg-red-800 text-white text-xs font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+                    <i class="fas fa-gavel mr-1"></i>結案
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="flex flex-col lg:flex-row min-h-[calc(100vh-52px)]">
+            <!-- Left Sidebar -->
+            <aside class="w-full lg:w-72 xl:w-80 bg-white/50 dark:bg-ink-900/50 border-r border-ink-200 dark:border-ink-700 flex flex-col order-2 lg:order-1">
+                <!-- Tabs -->
+                <div class="flex border-b border-ink-200 dark:border-ink-700 overflow-x-auto">
+                    <button class="tab-btn active flex-1 whitespace-nowrap relative" data-tab="notebook"><i class="fas fa-book mr-1"></i>筆記<span id="notebookNewBadge" class="hidden absolute -top-1 -right-1 w-2.5 h-2.5 bg-red-500 rounded-full animate-pulse"></span></button>
+                    <button class="tab-btn flex-1 whitespace-nowrap" data-tab="map"><i class="fas fa-map mr-1"></i>地圖</button>
+                    <button class="tab-btn flex-1 whitespace-nowrap" data-tab="deduction"><i class="fas fa-brain mr-1"></i>推理</button>
+                </div>
+
+                <!-- Notebook Tab -->
+                <div id="notebookTab" class="flex-1 overflow-y-auto p-3">
+                    <div class="flex gap-1 mb-3">
+                        <button class="flex-1 px-2 py-1.5 text-xs font-medium bg-accent-500/10 text-accent-600 border border-accent-500/30 flex items-center justify-center gap-1" id="evidenceTabBtn">
+                            <i class="fas fa-puzzle-piece"></i>物證 <span id="evidenceCount">(0)</span>
+                        </button>
+                        <button class="flex-1 px-2 py-1.5 text-xs font-medium bg-ink-100 dark:bg-ink-800 text-ink-600 border border-ink-200 flex items-center justify-center gap-1" id="testimonyTabBtn">
+                            <i class="fas fa-comment-dots"></i>口供 <span id="testimonyCount">(0)</span>
+                        </button>
+                        <button class="flex-1 px-2 py-1.5 text-xs font-medium bg-ink-100 dark:bg-ink-800 text-ink-600 border border-ink-200 flex items-center justify-center gap-1" id="contradictionTabBtn">
+                            <i class="fas fa-shuffle"></i>矛盾 <span id="contradictionCount">(0)</span>
+                        </button>
+                    </div>
+                    <div id="evidenceList" class="space-y-2"></div>
+                    <div id="testimonyList" class="space-y-2 hidden"></div>
+                    <div id="contradictionList" class="space-y-2 hidden"></div>
+                </div>
+
+                <!-- Deduction Tab -->
+                <div id="deductionTab" class="flex-1 overflow-y-auto p-3 hidden">
+                    <div class="font-mono text-xs text-ink-500 mb-2 flex items-center gap-2">
+                        <i class="fas fa-brain text-accent-500"></i>推理板 - 填寫所有欄位才能結案
+                    </div>
+                    <div class="space-y-3">
+                        <div>
+                            <label class="text-xs font-medium text-ink-600 mb-1 flex items-center gap-1">
+                                <i class="fas fa-user-secret text-red-500"></i>兇手是誰？
+                            </label>
+                            <div id="deductionKiller" class="deduction-slot text-sm text-ink-400" onclick="openDeductionModal('killer')">
+                                <i class="fas fa-crosshairs mr-1"></i>點擊選擇
+                            </div>
+                        </div>
+                        <div>
+                            <label class="text-xs font-medium text-ink-600 mb-1 flex items-center gap-1">
+                                <i class="fas fa-fire text-orange-500"></i>犯案動機？
+                            </label>
+                            <div id="deductionMotive" class="deduction-slot text-sm text-ink-400" onclick="openDeductionModal('motive')">
+                                <i class="fas fa-hand-pointer mr-1"></i>點擊選擇證據
+                            </div>
+                        </div>
+                        <div>
+                            <label class="text-xs font-medium text-ink-600 mb-1 flex items-center gap-1">
+                                <i class="fas fa-skull text-purple-500"></i>犯案手法？
+                            </label>
+                            <div id="deductionMethod" class="deduction-slot text-sm text-ink-400" onclick="openDeductionModal('method')">
+                                <i class="fas fa-hand-pointer mr-1"></i>點擊選擇證據
+                            </div>
+                        </div>
+                    </div>
+                    <hr class="divider my-3">
+                    <div class="p-2 bg-accent-500/10 border border-accent-500/30 text-xs flex items-center gap-2">
+                        <i class="fas fa-circle-info text-accent-500"></i>
+                        <span class="text-ink-600">完成推理板後「結案」按鈕才會啟用</span>
+                    </div>
+                </div>
+
+                <!-- Map Tab -->
+                <div id="mapTab" class="flex-1 overflow-y-auto p-3 hidden">
+                    <div class="font-mono text-xs text-ink-500 mb-2 flex items-center gap-2">
+                        <i class="fas fa-map-location-dot text-accent-500"></i>調查地點
+                    </div>
+                    <div id="locationList" class="space-y-2"></div>
+                    <hr class="divider my-3">
+                    <div id="hintBox" class="p-2.5 bg-accent-500/10 border border-accent-500/30 text-xs flex items-start gap-2">
+                        <i class="fas fa-lightbulb text-accent-500 mt-0.5"></i>
+                        <span id="hintText" class="text-ink-600 flex-1">先去案發現場收集線索</span>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Right Main Area -->
+            <section class="flex-1 p-3 lg:p-4 order-1 lg:order-2 overflow-y-auto">
+                <div id="mainContent" class="max-w-2xl mx-auto">
+                    <!-- Scene View -->
+                    <div id="sceneView" class="animate-fade-in">
+                        <div class="flex items-center gap-2 mb-3">
+                            <div class="w-8 h-8 bg-accent-500 flex items-center justify-center">
+                                <i id="locationIcon" class="fas fa-location-dot text-white text-sm"></i>
+                            </div>
+                            <div>
+                                <h2 id="locationTitle" class="font-serif text-lg font-semibold">位置</h2>
+                                <p id="locationSubtitle" class="text-xs text-ink-500 font-mono">LOCATION</p>
+                            </div>
+                        </div>
+                        <div class="scene-box p-4 mb-3">
+                            <p id="locationDesc" class="text-sm leading-relaxed text-ink-700 dark:text-ink-300">描述</p>
+                        </div>
+                        <div id="hotspotsSection" class="mb-3">
+                            <div class="font-mono text-xs text-ink-500 mb-1"><i class="fas fa-search mr-1"></i>可調查 (消耗1行動點)</div>
+                            <div id="hotspotsList" class="border border-ink-200 dark:border-ink-700 bg-white dark:bg-ink-900 p-1 space-y-1"></div>
+                        </div>
+                        <div id="suspectSection" class="hidden">
+                            <div class="font-mono text-xs text-ink-500 mb-1"><i class="fas fa-users mr-1"></i>嫌疑人</div>
+                            <div id="suspectList" class="space-y-2"></div>
+                        </div>
+                        <div id="caseInfoSection" class="hidden">
+                            <div class="scene-box p-4 mb-3">
+                                <h3 class="font-serif font-semibold mb-3 flex items-center gap-2 text-sm">
+                                    <i class="fas fa-skull text-ink-500"></i>受害者資料
+                                </h3>
+                                <div id="victimInfo" class="space-y-1 text-sm"></div>
+                            </div>
+                            <!-- Timeline Section -->
+                            <div class="scene-box p-4">
+                                <h3 class="font-serif font-semibold mb-3 flex items-center gap-2 text-sm">
+                                    <i class="fas fa-clock text-blue-500"></i>案發時間軸
+                                </h3>
+                                <div id="timelineList" class="space-y-2 text-sm"></div>
+                            </div>
+                        </div>
+                        <!-- Forensic Lab Section -->
+                        <div id="forensicSection" class="hidden">
+                            <!-- Lab Mode Tabs -->
+                            <div class="flex gap-1 mb-3">
+                                <button class="flex-1 px-3 py-2 text-xs font-medium bg-blue-500 text-white flex items-center justify-center gap-1" id="labTabDNA" onclick="switchLabTab('dna')">
+                                    <i class="fas fa-dna"></i>DNA比對
+                                </button>
+                                <button class="flex-1 px-3 py-2 text-xs font-medium bg-ink-100 dark:bg-ink-800 text-ink-600 flex items-center justify-center gap-1" id="labTabAnalysis" onclick="switchLabTab('analysis')">
+                                    <i class="fas fa-microscope"></i>詳細化驗
+                                </button>
+                                <button class="flex-1 px-3 py-2 text-xs font-medium bg-ink-100 dark:bg-ink-800 text-ink-600 flex items-center justify-center gap-1" id="labTabResults" onclick="switchLabTab('results')">
+                                    <i class="fas fa-clipboard-list"></i>記錄
+                                </button>
+                            </div>
+
+                            <!-- DNA Comparison Tab -->
+                            <div id="labPanelDNA" class="scene-box p-4">
+                                <p class="text-xs text-ink-500 mb-3"><i class="fas fa-info-circle mr-1"></i>將證據與人員樣本進行DNA/指紋比對，確認證據來源</p>
+                                <!-- Evidence Selection -->
+                                <div class="mb-3">
+                                    <div class="font-mono text-xs text-blue-600 mb-2"><i class="fas fa-vial mr-1"></i>選擇要化驗的證據</div>
+                                    <div id="evidenceSampleList" class="flex flex-wrap gap-1"></div>
+                                </div>
+                                <!-- Person Selection -->
+                                <div class="mb-3">
+                                    <div class="font-mono text-xs text-blue-600 mb-2"><i class="fas fa-user mr-1"></i>比對對象</div>
+                                    <div id="suspectSampleList" class="grid grid-cols-2 gap-1"></div>
+                                </div>
+                                <!-- Compare Action -->
+                                <div class="p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800">
+                                    <div id="selectedComparison" class="text-xs text-ink-600 mb-2 text-center">請先選擇證據和比對對象</div>
+                                    <button id="compareBtn" class="w-full px-4 py-2 bg-blue-500 text-white text-sm hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed" onclick="performComparison()" disabled>
+                                        <i class="fas fa-play mr-1"></i>進行比對 (-3AP)
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Detailed Analysis Tab -->
+                            <div id="labPanelAnalysis" class="scene-box p-4 hidden">
+                                <p class="text-xs text-ink-500 mb-3"><i class="fas fa-info-circle mr-1"></i>使用光譜分析、色譜分析、顯微鏡等專業設備深入分析證據</p>
+                                <div class="mb-3">
+                                    <div class="font-mono text-xs text-purple-600 mb-2"><i class="fas fa-flask mr-1"></i>選擇要分析的證據 (-5AP)</div>
+                                    <div id="detailedAnalysisList" class="space-y-1"></div>
+                                </div>
+                                <div id="analysisResultBox" class="hidden mt-3 p-3 bg-purple-50 dark:bg-purple-900/20 border-l-2 border-purple-500 text-xs"></div>
+                            </div>
+
+                            <!-- Results Tab -->
+                            <div id="labPanelResults" class="scene-box p-4 hidden">
+                                <p class="text-xs text-ink-500 mb-3"><i class="fas fa-info-circle mr-1"></i>所有化驗結果記錄</p>
+                                <div id="comparisonResults" class="space-y-2 text-sm"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Dialogue View -->
+                    <div id="dialogueView" class="hidden animate-fade-in">
+                        <div class="flex items-center gap-3 mb-3 p-3 bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-700">
+                            <div id="suspectIcon" class="suspect-icon">?</div>
+                            <div class="flex-1">
+                                <h3 id="suspectName" class="font-serif font-semibold">嫌疑人</h3>
+                                <p id="suspectInfo" class="text-xs text-ink-500">資料</p>
+                            </div>
+                            <div class="text-right">
+                                <div id="suspectMoodBadge" class="badge mb-1">態度</div>
+                                <div class="flex items-center gap-1">
+                                    <span class="text-xs text-ink-500">信任</span>
+                                    <div class="trust-bar w-16">
+                                        <div id="suspectTrustBar" class="trust-fill trust-high" style="width: 100%"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="dialogueContent" class="space-y-2 mb-3 max-h-[35vh] overflow-y-auto"></div>
+                        <hr class="divider my-3">
+                        <div id="dialogueOptions" class="space-y-1 mb-3"></div>
+                        <!-- Evidence Confrontation -->
+                        <div id="confrontationSection" class="pt-3 border-t border-ink-200 dark:border-ink-700">
+                            <div class="font-mono text-xs text-ink-500 mb-1"><i class="fas fa-scale-balanced mr-1"></i>證據對質 (用證據質問嫌疑人，消耗3點)</div>
+                            <button class="w-full py-2 border border-orange-400 text-sm text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-900/20" onclick="openConfrontationModal()">
+                                <i class="fas fa-gavel mr-1"></i>進行證據對質
+                            </button>
+                        </div>
+                        <!-- Contradiction Finder -->
+                        <div id="contradictionFinder" class="mt-3 pt-3 border-t border-ink-200 dark:border-ink-700">
+                            <div class="font-mono text-xs text-ink-500 mb-1"><i class="fas fa-not-equal mr-1"></i>指出矛盾 (找出兩條衝突口供)</div>
+                            <button class="w-full py-2 border border-ink-300 text-sm hover:border-accent-500" onclick="openContradictionModal()">
+                                <i class="fas fa-search mr-1"></i>尋找矛盾
+                            </button>
+                        </div>
+                        <!-- Suspect State Indicator -->
+                        <div id="suspectStateIndicator" class="mt-3 p-2 text-xs hidden">
+                            <div class="flex items-center gap-2">
+                                <i id="stateIcon" class="fas fa-face-meh"></i>
+                                <span id="stateText">狀態</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Evidence Detail Modal -->
+    <div id="evidenceModal" class="modal-overlay hidden">
+        <div class="modal-content animate-slide-up">
+            <div class="p-4">
+                <div class="flex justify-between items-start mb-3">
+                    <div class="flex items-center gap-2">
+                        <i class="fas fa-puzzle-piece text-accent-500"></i>
+                        <h3 id="evidenceModalTitle" class="font-serif text-lg font-semibold">證據</h3>
+                    </div>
+                    <button onclick="closeModal('evidenceModal')" class="text-ink-400 hover:text-ink-600 text-xl">&times;</button>
+                </div>
+                <div class="scene-box p-3">
+                    <p id="evidenceModalDesc" class="text-sm text-ink-700 dark:text-ink-300 leading-relaxed"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hotspot Investigation Modal -->
+    <div id="hotspotModal" class="modal-overlay hidden">
+        <div class="modal-content animate-slide-up">
+            <div class="p-4">
+                <div class="flex justify-between items-start mb-3">
+                    <div class="flex items-center gap-2">
+                        <i class="fas fa-search text-accent-500"></i>
+                        <h3 id="hotspotModalTitle" class="font-serif text-lg font-semibold">調查發現</h3>
+                    </div>
+                    <button onclick="closeModal('hotspotModal')" class="text-ink-400 hover:text-ink-600 text-xl">&times;</button>
+                </div>
+                <div class="scene-box p-3">
+                    <p id="hotspotModalDesc" class="text-sm text-ink-700 dark:text-ink-300 leading-relaxed"></p>
+                </div>
+                <div id="hotspotModalEvidence" class="mt-3 p-2 bg-accent-500/10 border border-accent-500/30 hidden">
+                    <div class="flex items-center gap-2 text-sm text-accent-600">
+                        <i class="fas fa-puzzle-piece"></i>
+                        <span id="hotspotModalEvidenceName">已收集證據</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Deduction Modal -->
+    <div id="deductionModal" class="modal-overlay hidden">
+        <div class="modal-content animate-slide-up">
+            <div class="p-4">
+                <div class="flex justify-between items-start mb-3">
+                    <h3 id="deductionModalTitle" class="font-serif text-lg font-semibold">選擇</h3>
+                    <button onclick="closeModal('deductionModal')" class="text-ink-400 hover:text-ink-600 text-xl">&times;</button>
+                </div>
+                <div id="deductionModalContent" class="space-y-2 max-h-[50vh] overflow-y-auto"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Contradiction Modal -->
+    <div id="contradictionModal" class="modal-overlay hidden">
+        <div class="modal-content animate-slide-up">
+            <div class="p-4">
+                <div class="flex justify-between items-start mb-3">
+                    <h3 class="font-serif text-lg font-semibold"><i class="fas fa-not-equal mr-2"></i>尋找矛盾</h3>
+                    <button onclick="closeModal('contradictionModal')" class="text-ink-400 hover:text-ink-600 text-xl">&times;</button>
+                </div>
+                <p class="text-sm text-ink-500 mb-3">選擇兩條互相矛盾的口供 (消耗1行動點)</p>
+                <div id="contradictionModalContent" class="space-y-2 max-h-[40vh] overflow-y-auto mb-3"></div>
+                <button id="confirmContradictionBtn" class="w-full py-2 bg-red-600 text-white font-medium disabled:opacity-40" onclick="confirmContradiction()" disabled>
+                    <i class="fas fa-check mr-1"></i>確認矛盾
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confrontation Modal -->
+    <div id="confrontationModal" class="modal-overlay hidden">
+        <div class="modal-content animate-slide-up">
+            <div class="p-4">
+                <div class="flex justify-between items-start mb-3">
+                    <h3 class="font-serif text-lg font-semibold"><i class="fas fa-scale-balanced text-orange-500 mr-2"></i>證據對質</h3>
+                    <button onclick="closeModal('confrontationModal')" class="text-ink-400 hover:text-ink-600 text-xl">&times;</button>
+                </div>
+                <p class="text-sm text-ink-500 mb-3">選擇一項證據來質疑此嫌疑人的說法</p>
+                <div class="mb-3">
+                    <div class="font-mono text-xs text-ink-500 mb-1"><i class="fas fa-puzzle-piece mr-1"></i>選擇證據</div>
+                    <div id="confrontationEvidenceList" class="space-y-1 max-h-40 overflow-y-auto"></div>
+                </div>
+                <div class="mb-3">
+                    <div class="font-mono text-xs text-ink-500 mb-1"><i class="fas fa-quote-left mr-1"></i>選擇口供 (可選)</div>
+                    <div id="confrontationTestimonyList" class="space-y-1 max-h-32 overflow-y-auto"></div>
+                </div>
+                <button id="confirmConfrontationBtn" class="w-full py-2 bg-orange-500 text-white font-medium disabled:opacity-40" onclick="confirmConfrontation()" disabled>
+                    <i class="fas fa-gavel mr-1"></i>進行對質
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Accuse Modal -->
+    <div id="accuseModal" class="modal-overlay hidden">
+        <div class="modal-content animate-slide-up">
+            <div class="p-4">
+                <h3 class="font-serif text-lg font-bold text-red-700 mb-3"><i class="fas fa-gavel mr-2"></i>結案陳詞</h3>
+                <div id="accuseSummary" class="scene-box p-3 mb-3 text-sm space-y-2"></div>
+                <p class="text-sm text-ink-500 mb-3">確認你的推理正確嗎？</p>
+                <div class="flex gap-2">
+                    <button onclick="closeModal('accuseModal')" class="flex-1 py-2 bg-ink-100 dark:bg-ink-800 font-medium">取消</button>
+                    <button onclick="confirmAccusation()" class="flex-1 py-2 bg-red-700 text-white font-medium">確認結案</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Result Modal -->
+    <div id="resultModal" class="modal-overlay hidden">
+        <div class="modal-content animate-slide-up max-w-lg max-h-[90vh] overflow-y-auto">
+            <div class="p-5">
+                <!-- Loading state -->
+                <div id="resultLoading" class="text-center py-8">
+                    <i class="fas fa-spinner fa-spin text-4xl text-accent-500 mb-4"></i>
+                    <p class="text-ink-600 dark:text-ink-400">AI 正在審核您的推理...</p>
+                </div>
+                <!-- Result content (hidden initially) -->
+                <div id="resultContent" class="hidden">
+                    <div class="text-center">
+                        <div id="resultIcon" class="text-6xl mb-3">🎉</div>
+                        <h3 id="resultTitle" class="font-serif text-2xl font-bold mb-2">結果</h3>
+                        <p id="resultMessage" class="text-ink-600 dark:text-ink-400 text-sm mb-4"></p>
+                    </div>
+                    <!-- AI Review -->
+                    <div class="scene-box p-4 mb-4 text-left">
+                        <div class="font-mono text-xs text-ink-500 mb-2 flex items-center gap-2">
+                            <i class="fas fa-robot text-blue-500"></i>AI 審核意見
+                        </div>
+                        <p id="resultAIReview" class="text-sm text-ink-700 dark:text-ink-300 leading-relaxed"></p>
+                    </div>
+                    <!-- Suggested Answer -->
+                    <div class="scene-box p-4 mb-4 text-left bg-amber-50 dark:bg-amber-900/20 border-l-2 border-amber-500">
+                        <div class="font-mono text-xs text-amber-600 mb-2 flex items-center gap-2">
+                            <i class="fas fa-lightbulb text-amber-500"></i>建議答案
+                        </div>
+                        <div id="resultSuggestedAnswer" class="text-sm text-ink-700 dark:text-ink-300 leading-relaxed"></div>
+                    </div>
+                    <!-- Score -->
+                    <div id="resultScoreBox" class="mb-4 p-4 bg-accent-500/10 border border-accent-500/30">
+                        <div class="flex items-center justify-center gap-3">
+                            <i class="fas fa-trophy text-3xl text-accent-500"></i>
+                            <div>
+                                <div class="text-3xl font-bold text-accent-500" id="resultScore">S</div>
+                                <div class="text-xs text-ink-500">偵探評分</div>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Truth & Ending -->
+                    <div class="scene-box p-4 mb-4 max-h-48 overflow-y-auto text-left">
+                        <div class="font-mono text-xs text-ink-500 mb-2 flex items-center gap-2">
+                            <i class="fas fa-scroll text-accent-500"></i>案件真相與結局
+                        </div>
+                        <p id="resultTruth" class="text-sm text-ink-700 dark:text-ink-300 leading-relaxed mb-2"></p>
+                        <p id="resultEnding" class="text-sm text-ink-600 dark:text-ink-400 leading-relaxed italic border-t border-ink-200 dark:border-ink-700 pt-2"></p>
+                    </div>
+                    <button onclick="returnToHome()" class="w-full py-3 bg-accent-500 hover:bg-accent-600 text-white font-medium transition-all flex items-center justify-center gap-2">
+                        <i class="fas fa-home"></i>返回主頁
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="fixed bottom-4 right-4 bg-accent-500 text-white px-4 py-3 shadow-lg transform translate-y-20 opacity-0 transition-all z-50 text-sm">
+        <div class="flex items-center gap-2">
+            <i id="toastIcon" class="fas fa-check-circle"></i>
+            <div>
+                <p class="font-medium" id="toastTitle">通知</p>
+                <p class="text-xs opacity-90" id="toastMessage">內容</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- No AP Warning -->
+    <div id="noApWarning" class="fixed top-16 left-1/2 -translate-x-1/2 bg-red-600 text-white px-4 py-2 shadow-lg transform -translate-y-20 opacity-0 transition-all z-50 text-sm hidden">
+        <i class="fas fa-exclamation-triangle mr-1"></i>行動點不足！
+    </div>
+
+    <script>
+        // Dark mode
+        if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark');
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+            e.matches ? document.documentElement.classList.add('dark') : document.documentElement.classList.remove('dark');
+        });
+
+        // ============ Game State ============
+        let gameState = {
+            caseData: null,
+            currentLocation: null,
+            actionPoints: 100,
+            maxActionPoints: 100,
+            collectedEvidence: [],
+            testimonies: [],
+            discoveredContradictions: [],
+            interrogatedSuspects: [],
+            discoveredHotspots: [],
+            unlockedLocations: ['location_a', 'location_b', 'police_station', 'forensic_lab', 'detective_office'],
+            suspectTrust: {},
+            dialogueHistory: [],
+            currentSuspectId: null,
+            selectedContradictions: [],
+            deduction: { killer: null, motive: null, method: null },
+            selectedSuspectSample: null,
+            selectedEvidenceSample: null,
+            comparisonResults: [],
+            currentDeductionType: null,
+            selectedAI: 'Gemini-2.5-Flash',
+            askedUniversalQuestions: {},
+            confrontationResults: [], // 證據對質結果
+            counterQuestionCooldown: {}, // 反問冷卻（每嫌疑人）
+            suspectState: {}, // 嫌疑人狀態機 { suspectId: 'cooperative' | 'neutral' | 'hostile' }
+            lastFailedDialogue: null, // 記錄最後失敗的對話用於重試
+            newEvidenceIds: [], // 新證物ID（尚未閱讀）
+            detailedAnalysisResults: {}, // 詳細化驗結果 { evidenceId: analysisText }
+            contradictionInterrogations: {} // 矛盾審問結果 { contradictionId: { statements: [], response: '' } }
+        };
+
+        // 信任度狀態閾值
+        const TRUST_THRESHOLDS = {
+            COOPERATIVE: 70, // >= 70 合作
+            HOSTILE: 30      // < 30 敵對
+        };
+
+        // 獲取嫌疑人行為狀態
+        function getSuspectState(suspectId) {
+            const trust = getTrust(suspectId);
+            if (trust >= TRUST_THRESHOLDS.COOPERATIVE) return 'cooperative';
+            if (trust < TRUST_THRESHOLDS.HOSTILE) return 'hostile';
+            return 'neutral';
+        }
+
+        // Universal questions for all suspects
+        const universalQuestions = [
+            { id: 'uq_intro', question: '請先自我介紹一下', icon: 'fa-id-card', apCost: 0 },
+            { id: 'uq_alibi', question: '案發當時你在哪裡？', icon: 'fa-clock', apCost: 1 },
+            { id: 'uq_relationship', question: '你和死者是什麼關係？', icon: 'fa-users', apCost: 1 },
+            { id: 'uq_lastSeen', question: '你最後一次見到死者是什麼時候？', icon: 'fa-eye', apCost: 1 },
+            { id: 'uq_motive', question: '你有殺害死者的動機嗎？', icon: 'fa-fire', apCost: 1 },
+            { id: 'uq_others', question: '你覺得誰最有嫌疑？', icon: 'fa-user-secret', apCost: 1 }
+        ];
+
+        const $ = id => document.getElementById(id);
+
+        // ============ Poe API ============
+        const pendingResolvers = new Map();
+        let callIdCounter = 0;
+
+        window.Poe.registerHandler('api-handler', (result, context) => {
+            const callId = context?.callId;
+            if (callId && pendingResolvers.has(callId)) {
+                if (result.status === 'complete' || result.status === 'error') {
+                    const resolver = pendingResolvers.get(callId);
+                    pendingResolvers.delete(callId);
+                    resolver(result.status === 'complete' ? result.responses[0]?.content : null);
+                }
+            }
+        });
+
+        async function callAI(prompt) {
+            const callId = ++callIdCounter;
+            return new Promise(async (resolve) => {
+                pendingResolvers.set(callId, resolve);
+                try {
+                    await window.Poe.sendUserMessage(`@${gameState.selectedAI} ${prompt}`, {
+                        handler: 'api-handler',
+                        stream: false,
+                        openChat: false,
+                        handlerContext: { callId }
+                    });
+                } catch (e) {
+                    pendingResolvers.delete(callId);
+                    resolve(null);
+                }
+                setTimeout(() => {
+                    if (pendingResolvers.has(callId)) {
+                        pendingResolvers.delete(callId);
+                        resolve(null);
+                    }
+                }, 600000); // 10分鐘超時
+            });
+        }
+
+        // ============ JSON Fixer ============
+        // State-machine based JSON repair
+        function repairJson(input) {
+            // Pre-clean
+            let s = input
+                .replace(/[""„«»]/g, '"')
+                .replace(/[''‚‹›]/g, "'")
+                .replace(/[\uFEFF\u200B-\u200D\u2060\u00A0]/g, '')
+                .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
+
+            let out = '';
+            let i = 0;
+            let inStr = false;
+            let esc = false;
+            let lastNonWs = ''; // Last non-whitespace char outside string
+
+            while (i < s.length) {
+                const c = s[i];
+
+                if (esc) {
+                    out += c;
+                    esc = false;
+                    i++;
+                    continue;
+                }
+
+                if (inStr) {
+                    if (c === '\\') {
+                        out += c;
+                        esc = true;
+                    } else if (c === '"') {
+                        out += c;
+                        inStr = false;
+                        // Peek ahead to see if this is a key (followed by :) or value
+                        let j = i + 1;
+                        while (j < s.length && /\s/.test(s[j])) j++;
+                        lastNonWs = (s[j] === ':') ? 'k' : 'v'; // k=key, v=value
+                    } else if (c === '\n' || c === '\r') {
+                        out += '\\n';
+                    } else if (c === '\t') {
+                        out += '\\t';
+                    } else {
+                        out += c;
+                    }
+                    i++;
+                    continue;
+                }
+
+                // Outside string
+                if (c === '"') {
+                    // Need comma before string if last was a value (v, }, ])
+                    if (lastNonWs === 'v' || lastNonWs === '}' || lastNonWs === ']') {
+                        out += ',';
+                    }
+                    out += c;
+                    inStr = true;
+                    i++;
+                    continue;
+                }
+
+                if (c === '{' || c === '[') {
+                    // Need comma if last was a value
+                    if (lastNonWs === 'v' || lastNonWs === '}' || lastNonWs === ']') {
+                        out += ',';
+                    }
+                    out += c;
+                    lastNonWs = c;
+                    i++;
+                    continue;
+                }
+
+                if (c === '}' || c === ']') {
+                    // Remove trailing comma
+                    out = out.replace(/,\s*$/, '');
+                    out += c;
+                    lastNonWs = c;
+                    i++;
+                    continue;
+                }
+
+                if (c === ':' || c === ',') {
+                    // Skip duplicate commas
+                    if (c === ',' && lastNonWs === ',') {
+                        i++;
+                        continue;
+                    }
+                    out += c;
+                    lastNonWs = c;
+                    i++;
+                    continue;
+                }
+
+                // Numbers and literals
+                if (/[\dtfn\-]/.test(c)) {
+                    // Need comma if last was a value
+                    if (lastNonWs === 'v' || lastNonWs === '}' || lastNonWs === ']') {
+                        out += ',';
+                    }
+                    // Read full token
+                    let token = '';
+                    while (i < s.length && /[a-z0-9.\-+eE]/i.test(s[i])) {
+                        token += s[i];
+                        i++;
+                    }
+                    out += token;
+                    lastNonWs = 'v'; // Mark as value
+                    continue;
+                }
+
+                // Whitespace
+                if (/\s/.test(c)) {
+                    out += c;
+                    i++;
+                    continue;
+                }
+
+                // Skip unknown
+                i++;
+            }
+
+            return out;
+        }
+
+        // Try to parse JSON with multiple fallback attempts
+        function safeJsonParse(jsonStr) {
+            // Extract { to } first
+            const first = jsonStr.indexOf('{');
+            const last = jsonStr.lastIndexOf('}');
+            if (first !== -1 && last > first) {
+                jsonStr = jsonStr.substring(first, last + 1);
+            }
+
+            // Attempt 1: Direct parse
+            try {
+                return JSON.parse(jsonStr);
+            } catch (e1) {
+                console.log('Parse attempt 1 failed:', e1.message);
+            }
+
+            // Attempt 2: Repair and retry
+            try {
+                const repaired = repairJson(jsonStr);
+                return JSON.parse(repaired);
+            } catch (e2) {
+                console.log('Parse attempt 2 failed:', e2.message);
+            }
+
+            // Attempt 3: Collapse whitespace, repair, retry
+            try {
+                let collapsed = '';
+                let inS = false;
+                let es = false;
+                for (let i = 0; i < jsonStr.length; i++) {
+                    const c = jsonStr[i];
+                    if (es) { collapsed += c; es = false; continue; }
+                    if (c === '\\' && inS) { collapsed += c; es = true; continue; }
+                    if (c === '"') { inS = !inS; collapsed += c; continue; }
+                    if (!inS && /\s/.test(c)) {
+                        collapsed += ' ';
+                    } else {
+                        collapsed += c;
+                    }
+                }
+                collapsed = collapsed.replace(/  +/g, ' ');
+                const repaired = repairJson(collapsed);
+                return JSON.parse(repaired);
+            } catch (e3) {
+                console.log('Parse attempt 3 failed:', e3.message);
+            }
+
+            console.error('All parse attempts failed');
+            return null;
+        }
+
+        // ============ Random Data Generator ============
+        const RandomData = {
+            // 姓氏庫
+            surnames: ['陳', '林', '黃', '張', '李', '王', '吳', '劉', '蔡', '楊', '許', '鄭', '謝', '郭', '洪', '邱', '曾', '廖', '賴', '周', '徐', '蘇', '葉', '莊', '呂', '江', '何', '蕭', '羅', '高', '潘', '簡', '朱', '鍾', '彭', '游', '詹', '胡', '施', '沈', '余', '盧', '梁', '趙', '顏', '柯', '翁', '魏', '孫', '戴', '范', '方', '宋', '鄧', '杜', '傅', '侯', '曹', '薛', '丁', '卓', '馬', '董', '唐', '藍', '石', '蔣', '古', '紀', '姚', '連', '馮', '歐', '程', '湯', '康', '田', '姜', '白', '汪', '鄒', '尤', '巫', '鑫', '童', '陸', '溫', '夏'],
+            // 男性名字
+            maleNames: ['俊傑', '建宏', '志明', '家豪', '冠宇', '宗翰', '承恩', '柏翰', '彥廷', '宇軒', '冠廷', '柏宏', '宏達', '志豪', '建志', '俊宏', '文傑', '信宏', '明哲', '國豪', '偉誠', '嘉偉', '文彬', '子軒', '浩然', '天佑', '振宇', '啟明', '耀文', '世傑', '永康', '智遠', '俊賢', '立群', '國強', '榮華', '德明', '仁傑', '義誠', '禮賢'],
+            // 女性名字
+            femaleNames: ['雅婷', '怡君', '佳穎', '淑芬', '雅惠', '宜蓁', '雅琪', '雅筑', '詩涵', '欣怡', '佳蓉', '婷婷', '雅文', '淑娟', '美玲', '麗華', '雅萍', '秀芳', '怡萱', '佳慧', '   宜', '雅芳', '淑貞', '玉華', '素珍', '美華', '雅玲', '佩珊', '曉琳', '雨涵', '詩婷', '雅雯', '筱涵', '宜君', '欣蓉', '婉婷', '淑惠', '雅如', '佩琳', '芷涵'],
+            // 職業庫
+            occupations: ['企業家', '律師', '醫生', '會計師', '工程師', '教授', '作家', '記者', '藝術家', '建築師', '投資顧問', '房地產經紀', '餐廳老闆', '科技公司CEO', '銀行經理', '股票經紀人', '保險業務員', '心理諮商師', '珠寶商', '古董商', '畫廊老闆', '時裝設計師', '攝影師', '導演', '音樂家', '廚師', '健身教練', '瑜珈老師', '補習班老師', '公務員', '政治人物助理', '秘書', '護理師', '藥劑師', '獸醫', '社工', '園藝師', '室內設計師', '美容師'],
+            // 性格庫
+            personalities: [
+                { trait: '冷靜理性', style: '說話簡潔有條理，不帶情緒' },
+                { trait: '緊張易怒', style: '說話快速斷續，容易激動' },
+                { trait: '傲慢自負', style: '語氣高傲，常用反問句' },
+                { trait: '狡猾多疑', style: '說話模稜兩可，善於轉移話題' },
+                { trait: '溫和友善', style: '態度親切配合，願意提供資訊' },
+                { trait: '沉默寡言', style: '回答簡短，需要追問才會說更多' },
+                { trait: '情緒化', style: '情緒波動大，容易哭泣或憤怒' },
+                { trait: '自信從容', style: '態度鎮定，語氣穩重有說服力' },
+                { trait: '防備心重', style: '處處設防，對問題非常敏感' },
+                { trait: '健談外向', style: '話多愛聊天，有時會說太多' },
+                { trait: '陰沉憂鬱', style: '語氣低沉，常嘆氣或抱怨' },
+                { trait: '圓滑世故', style: '善於周旋，說話滴水不漏' }
+            ],
+            // 反問句庫
+            counterQuestions: [
+                '你有什麼權力審問我？', '你有搜查令嗎？', '   需要律師在場。',
+                '你是在暗示什麼？', '你有證據嗎？', '我為什麼要回答這個問題？',
+                '你懷疑我？', '我看起來像兇手嗎？', '這跟案件有什麼關係？',
+                '你問這個做什麼？', '我可以拒絕回答嗎？', '誰給你的權力這樣問我？',
+                '你覺得我會告訴你真話嗎？', '這算是逼供嗎？', '我要投訴你。'
+            ],
+            // 敵對回應庫
+            hostileResponses: [
+                '我沒什麼好說的。', '別煩我。', '找律師談。', '我不想再說了！',
+                '你們冤枉好人！', '隨便你怎麼想。', '我拒絕回答。', '這是騷擾！',
+                '你在浪費大家時間。', '我要報警。', '滾開！', '我無可奉告。'
+            ],
+            // 合作回應庫
+            cooperativeResponses: [
+                '我願意配合調查。', '有什麼需要我可以幫忙。', '我理解你的工作，請問吧。',
+                '好...我盡量回答。', '其實我也希望找出真兇。', '你說的對，我會全力配合。',
+                '我沒有什麼好隱瞞的。', '請便，我會如實回答。'
+            ],
+
+            // 生成隨機整數
+            randInt(min, max) {
+                return Math.floor(Math.random() * (max - min + 1)) + min;
+            },
+
+            // 從陣列中隨機選取
+            pick(arr) {
+                return arr[Math.floor(Math.random() * arr.length)];
+            },
+
+            // 從陣列中隨機選取多個不重複元素
+            pickMultiple(arr, count) {
+                const shuffled = [...arr].sort(() => Math.random() - 0.5);
+                return shuffled.slice(0, count);
+            },
+
+            // 生成案件編號
+            generateCaseNumber() {
+                const year = new Date().getFullYear();
+                const num = this.randInt(100, 999);
+                const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+                const suffix = letters[this.randInt(0, letters.length - 1)];
+                return `CASE-${year}-${num}${suffix}`;
+            },
+
+            // 生成姓名
+            generateName(gender = null) {
+                const surname = this.pick(this.surnames);
+                const g = gender || (Math.random() > 0.5 ? 'M' : 'F');
+                const firstName = g === 'M' ? this.pick(this.maleNames) : this.pick(this.femaleNames);
+                return { name: surname + firstName, gender: g };
+            },
+
+            // 生成年齡
+            generateAge(minAge = 25, maxAge = 60) {
+                return this.randInt(minAge, maxAge);
+            },
+
+            // 生成信任度初始值 (40-90之間，有變化)
+            generateInitialTrust() {
+                return this.randInt(40, 90);
+            },
+
+            // 生成性格
+            generatePersonality() {
+                return this.pick(this.personalities);
+            },
+
+            // 生成嫌疑人完整隨機數據
+            generateSuspectData(count = 4) {
+                const usedNames = new Set();
+                const usedOccupations = new Set();
+                const suspects = [];
+
+                for (let i = 0; i < count; i++) {
+                    let nameData;
+                    do {
+                        nameData = this.generateName();
+                    } while (usedNames.has(nameData.name));
+                    usedNames.add(nameData.name);
+
+                    let occupation;
+                    do {
+                        occupation = this.pick(this.occupations);
+                    } while (usedOccupations.has(occupation) && usedOccupations.size < this.occupations.length);
+                    usedOccupations.add(occupation);
+
+                    const personality = this.generatePersonality();
+
+                    suspects.push({
+                        id: `s${i + 1}`,
+                        name: nameData.name,
+                        gender: nameData.gender,
+                        age: this.generateAge(25, 55),
+                        occupation: occupation,
+                        personality: personality.trait,
+                        speechStyle: personality.style,
+                        initialTrust: this.generateInitialTrust(),
+                        counterQuestions: this.pickMultiple(this.counterQuestions, 2),
+                        hostileResponses: this.pickMultiple(this.hostileResponses, 3),
+                        cooperativeResponses: this.pickMultiple(this.cooperativeResponses, 2)
+                    });
+                }
+
+                return suspects;
+            },
+
+            // 預設死因選項
+            deathCauses: [
+                { cause: '頭部鈍器重擊', time: '約2-3小時前', detail: '後腦勺遭鈍器重擊，顱骨骨折，腦出血' },
+                { cause: '頸部勒痕窒息', time: '約1-2小時前', detail: '頸部有明顯勒痕，氣管受壓，窒息死亡' },
+                { cause: '銳器刺傷失血', time: '約2-4小時前', detail: '胸腔多處銳器刺傷，傷及心臟，大量失血' },
+                { cause: '墜樓造成多處骨折', time: '約1小時前', detail: '全身多處骨折，內臟破裂，疑似高處墜落' },
+                { cause: '藥物中毒', time: '約3-5小時前', detail: '血液中檢出高濃度毒素，疑似被迫服用' },
+                { cause: '溺水窒息', time: '約2-3小時前', detail: '肺部大量積水，口鼻有泡沫，溺水身亡' },
+                { cause: '電擊致死', time: '約1-2小時前', detail: '身上有電擊灼傷痕跡，心臟驟停' },
+                { cause: '頸椎骨折', time: '約30分鐘-1小時前', detail: '頸椎錯位骨折，疑似遭大力扭轉' }
+            ],
+
+            // 生成受害者數據
+            generateVictimData() {
+                const nameData = this.generateName();
+                const deathInfo = this.pick(this.deathCauses);
+                return {
+                    name: nameData.name,
+                    gender: nameData.gender,
+                    age: this.generateAge(30, 65),
+                    occupation: this.pick(this.occupations),
+                    deathCause: deathInfo.cause,
+                    deathTime: deathInfo.time,
+                    deathDetail: deathInfo.detail
+                };
+            },
+
+            // 根據性別、職業、年齡生成人物頭像
+            getAvatarIcon(gender, occupation, age) {
+                // 基於職業的圖標
+                const occupationIcons = {
+                    '企業家': 'fa-briefcase',
+                    '律師': 'fa-scale-balanced',
+                    '醫生': 'fa-stethoscope',
+                    '會計師': 'fa-calculator',
+                    '工程師': 'fa-gears',
+                    '教授': 'fa-graduation-cap',
+                    '作家': 'fa-pen-fancy',
+                    '記者': 'fa-newspaper',
+                    '藝術家': 'fa-palette',
+                    '建築師': 'fa-compass-drafting',
+                    '投資顧問': 'fa-chart-line',
+                    '房地產經紀': 'fa-house',
+                    '餐廳老闆': 'fa-utensils',
+                    '科技公司CEO': 'fa-laptop-code',
+                    '銀行經理': 'fa-building-columns',
+                    '股票經紀人': 'fa-money-bill-trend-up',
+                    '保險業務員': 'fa-umbrella',
+                    '心理諮商師': 'fa-brain',
+                    '珠寶商': 'fa-gem',
+                    '古董商': 'fa-landmark',
+                    '畫廊老闆': 'fa-image',
+                    '時裝設計師': 'fa-scissors',
+                    '攝影師': 'fa-camera',
+                    '導演': 'fa-film',
+                    '音樂家': 'fa-music',
+                    '廚師': 'fa-hat-wizard',
+                    '健身教練': 'fa-dumbbell',
+                    '瑜珈老師': 'fa-spa',
+                    '補習班老師': 'fa-chalkboard-user',
+                    '公務員': 'fa-landmark-flag',
+                    '政治人物助理': 'fa-user-tie',
+                    '秘書': 'fa-clipboard',
+                    '護理師': 'fa-heart-pulse',
+                    '藥劑師': 'fa-pills',
+                    '獸醫': 'fa-paw',
+                    '社工': 'fa-hands-holding-heart',
+                    '園藝師': 'fa-seedling',
+                    '室內設計師': 'fa-couch',
+                    '美容師': 'fa-spray-can-sparkles'
+                };
+
+                // 基於性別的人物圖標
+                const genderIcon = gender === 'M' ? 'fa-user' : 'fa-user';
+
+                // 基於年齡的顏色
+                let ageColor;
+                if (age < 35) {
+                    ageColor = '#4ade80'; // 年輕 - 綠色
+                } else if (age < 50) {
+                    ageColor = '#60a5fa'; // 中年 - 藍色
+                } else {
+                    ageColor = '#a78bfa'; // 年長 - 紫色
+                }
+
+                // 取得職業圖標
+                const occIcon = occupationIcons[occupation] || 'fa-user';
+
+                return {
+                    icon: occIcon,
+                    genderIcon: gender === 'M' ? 'fa-mars' : 'fa-venus',
+                    color: ageColor,
+                    bgGradient: gender === 'M'
+                        ? 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)'
+                        : 'linear-gradient(135deg, #ec4899 0%, #be185d 100%)'
+                };
+            },
+
+            // 生成完整預設數據供AI使用
+            generatePresetData() {
+                const suspectCount = this.randInt(3, 5);
+                const killerIndex = this.randInt(0, suspectCount - 1);
+                const suspects = this.generateSuspectData(suspectCount);
+                const victim = this.generateVictimData();
+
+                // 確保受害者姓名不與嫌疑人重複
+                const suspectNames = suspects.map(s => s.name);
+                while (suspectNames.includes(victim.name)) {
+                    const newVictim = this.generateVictimData();
+                    victim.name = newVictim.name;
+                    victim.gender = newVictim.gender;
+                }
+
+                // 標記真兇
+                suspects[killerIndex].isKiller = true;
+
+                return {
+                    caseNumber: this.generateCaseNumber(),
+                    victim: victim,
+                    suspects: suspects,
+                    killerIndex: killerIndex
+                };
+            }
+        };
+
+        // ============ Case Generation ============
+        async function generateCase() {
+            $('loadingStatus').textContent = '構建案件中...';
+            $('loadingProgress').style.width = '30%';
+
+            // 預先生成隨機數據
+            const preset = RandomData.generatePresetData();
+
+            // 構建嫌疑人資訊字串供AI使用（使用與JSON相同的欄位名）
+            const suspectsInfo = preset.suspects.map((s, i) =>
+                `嫌疑人${i+1}: id="${s.id}", name="${s.name}", age=${s.age}, occupation="${s.occupation}", personality="${s.personality}", speechStyle="${s.speechStyle}", initialTrust=${s.initialTrust}, isKiller=${s.isKiller}`
+            ).join('\n');
+
+            const prompt = `你是資深偵探遊戲設計師。根據以下預設角色資料，生成一個邏輯嚴密的都市謀殺案。
+
+【預設角色資料 - 必須完全使用】
+案件編號: ${preset.caseNumber}
+受害者: 姓名=${preset.victim.name}, 年齡=${preset.victim.age}, 職業=${preset.victim.occupation}, 死因=${preset.victim.deathCause}, 死亡時間=${preset.victim.deathTime}
+${suspectsInfo}
+
+【核心設計原則】
+- 必須完全使用上述預設的姓名、年齡、職業、性格、說話風格
+- 案件必須邏輯自洽，所有證據能相互印證
+- 證據鏈必   完整，只有真兇的證據能串連成完整邏輯
+- 每個嫌疑人都有可疑之處，但只有真兇的證據鏈完整
+- 時間軸必須精確，供玩家驗證不在場證明
+- 【關鍵時間邏輯】預設死亡時間為「${preset.victim.deathTime}」，意思是屍體被發現時，法醫推測死者已死亡該時間長度。例如「約2-3小時前」表示發現屍體時死者已死2-3小時，請據此反推案發時間
+
+【案件結構】
+- 使用上述預設的受害者和嫌疑人
+- 12件以上證據（包含關鍵、輔助、誤導性證物）
+- 3處以上口供矛盾
+- 精確的案發時間軸（至少5個時間節點），【必須按時間先後順序排列】，案發時間必須在發現屍體之前，且時間差符合預設死亡時間
+
+【證據要求】
+1. 屍體傷勢報告必須詳細：頭部、面部、頸部、胸腹、四肢的傷口、瘀傷等，但死因和死亡時間必須使用預設值
+2. 現場生物證據：血跡、指紋、毛髮等（matchesSuspect欄位填寫嫌疑人ID，但description中不要透露來源，讓玩家通過鑑證化驗才能得知結果）
+3. 文件類證據（訊息/電郵/信件/日記）必須創作完整內容
+7. 【重要】每個hotspot的description必須與對應evidence的description完全相同，確保調查和證據顯示一致
+4. 時間軸相關證據：監控記錄、通話記錄、目擊證詞
+5. 【重要】每個hotspot的evidenceId必須在evidence陣列中有對應的項目
+
+【嫌疑人設計】為每個預設嫌疑人設計：
+- 與死者的合理關係（使用預設職業創造關聯）
+- 作案動機（真兇有真實動機，其他人有可疑但非真實的動機）
+- 不在場證明（真兇的不在場證明必須有漏洞）
+- 根據預設性格設計對話回應
+
+【對話系統】每個嫌疑人需要3-5個對話選項：
+- 只需提供問題(question)，不需要生成答案(answer)
+- 問題應涵蓋：案發時間、與死者關係、不在場證明、可疑行為等
+
+【重要輸出規則】
+1. 必須使用markdown代碼塊格式輸出，格式為：\`\`\`json 換行 { JSON內容 } 換行 \`\`\`
+2. 代碼塊前後不要有任何其他文字
+3. 所有字串內容不要換行，保持在同一行
+4. 確保每個陣列元素和物件屬性之間都有逗號
+5. 【關鍵】suspects陣列必須使用預設的id/name/age/occupation/personality/speechStyle/initialTrust值
+
+JSON結構（請用\`\`\`json包裹）：
+{
+  "title": "案件標題（4-6字）",
+  "caseNumber": "${preset.caseNumber}",
+  "victim": {
+    "name": "${preset.victim.name}", "age": ${preset.victim.age}, "occupation": "${preset.victim.occupation}",
+    "deathCause": "${preset.victim.deathCause}",
+    "deathTime": "${preset.victim.deathTime}",
+    "background": "背景50字",
+    "bodyCondition": "屍體整體狀況100字（根據預設死因${preset.victim.deathCause}詳述相關傷勢、表情、姿勢、衣著狀態）"
+  },
+  "timeline": [
+    { "time": "17:00", "event": "案發前事件1（按時序排列，最早的在前）", "witness": "目擊者/來源", "canVerify": true },
+    { "time": "18:30", "event": "案發前事件2", "witness": "來源", "canVerify": true },
+    { "time": "19:15", "event": "推測案發時間（根據死亡時間反推，必須早於發現屍體）", "witness": null, "canVerify": false },
+    { "time": "21:30", "event": "發現屍體（此時間減去案發時間應等於預設死亡時間）", "witness": "報案人", "canVerify": true }
+  ],
+  "locations": [
+    {
+      "id": "location_a", "name": "地點A名稱（案發現場）", "type": "crime_scene",
+      "description": "場景描述100字（包含環境、氣氛、異常之處、可疑痕跡）",
+      "hotspots": [
+        { "id": "h_body", "name": "屍體檢查", "description": "詳細檢查屍體：【頭部】...【頸部】...【軀幹】...【四肢】...【其他】...", "evidenceId": "e1", "apCost": 2 },
+        { "id": "h_blood", "name": "血跡樣本", "description": "在XX處發現的血跡，顏色形狀描述", "evidenceId": "e_blood", "apCost": 1, "canAnalyze": true },
+        { "id": "h_print", "name": "可疑指紋", "description": "在XX物品上發現的指紋", "evidenceId": "e_print", "apCost": 1, "canAnalyze": true },
+        { "id": "h_hair", "name": "毛髮樣本", "description": "在XX處發現的毛髮", "evidenceId": "e_hair", "apCost": 1, "canAnalyze": true },
+        { "id": "h1", "name": "具體物品名稱如破碎花瓶", "description": "物品的詳細描述（不要透露是否關鍵）", "evidenceId": "e2", "apCost": 1 },
+        { "id": "h2", "name": "具體物品名稱如手機", "description": "物品的詳細描述（不要透露是否關鍵）", "evidenceId": "e3", "apCost": 1 },
+        { "id": "h3", "name": "具體物品名稱如信件", "description": "物品的詳細描述（不要透露是否關鍵）", "evidenceId": "e4", "apCost": 1 },
+        { "id": "h4", "name": "環境細節如窗戶狀態", "description": "環境線索描述", "evidenceId": "e5", "apCost": 1 }
+      ]
+    },
+    {
+      "id": "location_b", "name": "具體地點名稱如死者公寓", "type": "secondary",
+      "description": "第二地點描述100字",
+      "hotspots": [
+        { "id": "h5", "name": "具體物品名稱如日記本", "description": "物品描述（不要透露是否關鍵）", "evidenceId": "e6", "apCost": 1 },
+        { "id": "h6", "name": "具體物品名稱如收據", "description": "物品描述（不要透露是否關鍵）", "evidenceId": "e7", "apCost": 1 }
+      ]
+    },
+  ],
+  "suspects": [
+    {
+      "id": "使用預設id", "name": "使用預設name", "age": "使用預設age", "occupation": "使用預設occupation",
+      "relationship": "與死者關係",
+      "motive": "表面動機（若無則null）",
+      "hiddenMotive": "隱藏的真實動機（若無則null）",
+      "alibi": "不在場證明詳細描述",
+      "alibiDetails": { "time": "時間範圍", "location": "地點", "witness": "證人或null", "canVerify": true },
+      "alibiIsTrue": "若isKiller=true則為false",
+      "secret": "不為人知的秘密",
+      "personality": "使用預設personality", "speechStyle": "使用預設speechStyle",
+      "isKiller": "使用預設isKiller", "initialTrust": "使用預設initialTrust"
+    }
+  ],
+  "evidence": [
+    { "id": "e1", "name": "屍體傷勢報告", "description": "【頭部】...【面部】...【頸部】...【胸腹】...【背部】...【四肢】...【法醫判斷】初步死因...推測死亡時間...【其他】掙扎痕跡、防衛傷等", "pointsTo": null },
+    { "id": "e_blood", "name": "血跡樣本", "description": "在現場XX處發現的血跡描述", "canAnalyze": true, "matchesSuspect": "真兇的id", "pointsTo": null },
+    { "id": "e_print", "name": "可疑指紋", "description": "在XX物品上發現的指紋描述", "canAnalyze": true, "matchesSuspect": "真兇的id", "pointsTo": null },
+    { "id": "e_hair", "name": "毛髮樣本", "description": "在現場發現的毛髮描述", "canAnalyze": true, "matchesSuspect": "誤導用嫌疑人id", "pointsTo": null },
+    { "id": "e2", "name": "具體證物名稱如破碎花瓶", "description": "證物詳細描述（客觀描述，不透露重要性）", "pointsTo": "相關嫌疑人id或null" },
+    { "id": "e3", "name": "具體證物名稱如沾血手套", "description": "證物詳細描述（客觀描述，不透露重要性）", "pointsTo": "相關嫌疑人id或null" },
+    { "id": "e4", "name": "具體證物名稱如藥瓶", "description": "證物   細描述（客觀描述，不透露重要性）", "pointsTo": null },
+    { "id": "e5", "name": "具體環境細節如打開的窗戶", "description": "環境線索詳細描述", "pointsTo": null },
+    { "id": "e6", "name": "具體文件名稱如威脅信件", "description": "完整的文件內容、訊息全文或電郵內容（必須完整創作，不可摘要）", "pointsTo": "相關嫌疑人id" },
+    { "id": "e7", "name": "具體證物名稱如購物收據", "description": "證物詳細描述（客觀描述）", "pointsTo": null }
+  ],
+  "truth": "完整真相200字：詳述動機根源、犯罪計劃、準備過程、作案手法、事後處理、如何暴露、各嫌疑人的真實角色（注意：必須使用嫌疑人的真實姓名，不可使用s1/s2等ID）",
+  "solution": { "killerId": "s2", "motiveEvidence": "動機相關證據id", "methodEvidence": "手法相關證據id" },
+  "dialogueOptions": {
+    "嫌疑人id": [
+      { "id": "d1", "question": "關於案發當天的問題", "apCost": 1 },
+      { "id": "d2", "question": "關於與死者關係的問題", "apCost": 1 },
+      { "id": "d3", "question": "關於不在場證明的問題", "apCost": 1 }
+    ]
+  }
+}`;
+
+            const response = await callAI(prompt);
+            if (!response) return null;
+
+            try {
+                let json = response;
+
+                // 過濾 Gemini "Thinking..." 思考內容
+                // Gemini 格式: *Thinking...* > **標題** > 內容 > (重複多個區塊)
+                // 移除整個思考區塊（從 *Thinking...* 到 JSON 開始前）
+                json = json.replace(/^\s*\*Thinking\.{3}\*[\s\S]*?(?=\{|```json|```\s*\{)/i, '');
+                // 移除引用格式的思考內容 (> 開頭的行)
+                json = json.replace(/^(?:\s*>.*\n?)+/gm, '');
+                // 移除 <thinking>...</thinking> 標籤
+                json = json.replace(/<thinking>[\s\S]*?<\/thinking>/gi, '');
+                // 移除 **Thinking** 粗體標記區塊
+                json = json.replace(/\*\*Thinking\*\*[\s\S]*?(?=\{|```)/gi, '');
+                // 移除 Thinking... 開頭（無星號）
+                json = json.replace(/^Thinking\.{3,}[\s\S]*?(?=\{|```)/i, '');
+                // 移除其他常見思考前綴
+                json = json.replace(/^(?:Let me think|I'll create|Here's|Okay|Sure|I need to)[\s\S]*?(?=\{|```)/i, '');
+
+                // Extract JSON from response - try multiple patterns
+                // Pattern 1: ```json ... ``` or ``` ... ```
+                let match = json.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+                if (match) {
+                    json = match[1].trim();
+                }
+
+                // Pattern 2: Find first { to last } (always try this to ensure we get the JSON object)
+                const firstBrace = json.indexOf('{');
+                const lastBrace = json.lastIndexOf('}');
+                if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+                    json = json.substring(firstBrace, lastBrace + 1);
+                }
+
+                // Clean any remaining non-JSON characters
+                json = json.trim();
+                // Remove leading "json" text if present
+                json = json.replace(/^json\s*/i, '');
+                // Remove backticks
+                json = json.replace(/^`+|`+$/g, '');
+
+                // Use safe JSON parser with multiple fallback attempts
+                const data = safeJsonParse(json);
+                if (!data) {
+                    console.error('All JSON parse attempts failed');
+                    return null;
+                }
+
+                // 【關鍵】用預設數據覆蓋AI生成的基本資料
+                // 強制使用預設的案件編號
+                data.caseNumber = preset.caseNumber;
+
+                // 強制使用預設的受害者基本資料
+                if (data.victim) {
+                    data.victim.name = preset.victim.name;
+                    data.victim.age = preset.victim.age;
+                    data.victim.occupation = preset.victim.occupation;
+                    data.victim.deathCause = preset.victim.deathCause;
+                    data.victim.deathTime = preset.victim.deathTime;
+                    data.victim.deathDetail = preset.victim.deathDetail;
+                }
+
+                // 強制使用預設的嫌疑人基本資料
+                if (data.suspects && preset.suspects) {
+                    // 確保嫌疑人數量匹配
+                    const suspectCount = Math.min(data.suspects.length, preset.suspects.length);
+
+                    for (let i = 0; i < suspectCount; i++) {
+                        const presetS = preset.suspects[i];
+                        const aiS = data.suspects[i];
+
+                        // 強制覆蓋預設數據
+                        aiS.id = presetS.id;
+                        aiS.name = presetS.name;
+                        aiS.age = presetS.age;
+                        aiS.occupation = presetS.occupation;
+                        aiS.personality = presetS.personality;
+                        aiS.speechStyle = presetS.speechStyle;
+                        aiS.initialTrust = presetS.initialTrust;
+                        aiS.isKiller = presetS.isKiller;
+                        aiS.counterQuestions = presetS.counterQuestions;
+                        aiS.hostileResponses = presetS.hostileResponses;
+                        aiS.cooperativeResponses = presetS.cooperativeResponses;
+                    }
+
+                    // 如果AI生成的嫌疑人數量不足，截斷到預設數量
+                    if (data.suspects.length > preset.suspects.length) {
+                        data.suspects = data.suspects.slice(0, preset.suspects.length);
+                    }
+
+                    // 更新 solution 中的 killerId 為正確的真兇ID
+                    const killer = data.suspects.find(s => s.isKiller);
+                    if (killer && data.solution) {
+                        data.solution.killerId = killer.id;
+                    }
+                }
+
+                // Shuffle suspects to randomize order (so killer isn't always in same position)
+                if (data.suspects && data.suspects.length > 1) {
+                    for (let i = data.suspects.length - 1; i > 0; i--) {
+                        const j = Math.floor(Math.random() * (i + 1));
+                        [data.suspects[i], data.suspects[j]] = [data.suspects[j], data.suspects[i]];
+                    }
+                }
+
+                // 添加固定地點（不需AI生成）
+                if (data.locations) {
+                    data.locations.push(
+                        { id: 'police_station', name: '警署審訊室', type: 'interrogation', description: '冰冷的審訊室，牆壁刷著灰白色油漆，中央擺放著一張金屬桌和兩把椅子。單向玻璃窗後隱約可見觀察室的輪廓，日光燈發出輕微的嗡嗡聲。' },
+                        { id: 'forensic_lab', name: '鑑證科化驗所', type: 'forensic', description: '化驗所內擺滿精密儀器，包括DNA分析儀、指紋比對系統、血液檢測設備和顯微鏡。空氣中瀰漫著消毒水的氣味，技術員們穿著白色實驗袍忙碌工作。' },
+                        { id: 'detective_office', name: '偵探事務所', type: 'office', description: '事務所內堆滿案件檔案，牆上貼著各種線索和照片。一張老舊的木桌上擺放著咖啡杯和放大鏡，窗外的霓虹燈透過百葉窗灑落斑駁光影。' }
+                    );
+                }
+
+                return data;
+            } catch (e) {
+                console.error('Parse error:', e);
+                return null;
+            }
+        }
+
+        // ============ Action Points ============
+        function useAP(cost) {
+            if (gameState.actionPoints < cost) {
+                showNoAPWarning();
+                return false;
+            }
+            gameState.actionPoints -= cost;
+            updateAPDisplay();
+            return true;
+        }
+
+        function updateAPDisplay() {
+            $('apCount').textContent = gameState.actionPoints;
+            const badge = $('apBadge');
+            badge.className = 'ap-badge';
+            if (gameState.actionPoints <= 3) badge.classList.add('animate-pulse');
+            if (gameState.actionPoints <= 0) {
+                showToast('行動點耗盡', '必須立即結案！', true);
+                $('accuseBtn').disabled = false;
+            }
+        }
+
+        function showNoAPWarning() {
+            const w = $('noApWarning');
+            w.classList.remove('hidden');
+            w.style.transform = 'translate(-50%, 0)';
+            w.style.opacity = '1';
+            setTimeout(() => {
+                w.style.transform = 'translate(-50%, -80px)';
+                w.style.opacity = '0';
+                setTimeout(() => w.classList.add('hidden'), 300);
+            }, 1500);
+        }
+
+        // ============ UI Helpers ============
+        function showToast(title, msg, isError = false) {
+            const t = $('toast');
+            $('toastTitle').textContent = title;
+            $('toastMessage').textContent = msg;
+            $('toastIcon').className = isError ? 'fas fa-exclamation-circle' : 'fas fa-check-circle';
+            t.className = t.className.replace(/bg-\w+-\d+/g, '');
+            t.classList.add(isError ? 'bg-red-600' : 'bg-accent-500');
+            t.style.transform = 'translateY(0)';
+            t.style.opacity = '1';
+            setTimeout(() => { t.style.transform = 'translateY(20px)'; t.style.opacity = '0'; }, 2500);
+        }
+
+        function closeModal(id) { $(id).classList.add('hidden'); }
+
+        function updateProgress() {
+            const evProg = Math.min(1, gameState.collectedEvidence.length / (gameState.caseData.evidence?.length || 5));
+            // 矛盾現在是AI動態判定的，每發現一個矛盾得10分，最多30分
+            const conProg = Math.min(1, gameState.discoveredContradictions.length / 3);
+            const prog = Math.round((evProg * 40) + (conProg * 30) + (isDeductionComplete() ? 30 : 0));
+            $('progressBar').style.width = `${prog}%`;
+            $('progressText').textContent = `${prog}%`;
+            checkAccuseButton();
+        }
+
+        function isDeductionComplete() {
+            const d = gameState.deduction;
+            return d.killer && d.motive && d.method;
+        }
+
+        function checkAccuseButton() {
+            $('accuseBtn').disabled = !isDeductionComplete() && gameState.actionPoints > 0;
+        }
+
+        // ============ Trust System ============
+        function getTrust(suspectId) {
+            return gameState.suspectTrust[suspectId] ?? 70;
+        }
+
+        function modifyTrust(suspectId, delta) {
+            const current = getTrust(suspectId);
+            gameState.suspectTrust[suspectId] = Math.max(0, Math.min(100, current + delta));
+            if (gameState.currentSuspectId === suspectId) updateTrustDisplay();
+            if (gameState.suspectTrust[suspectId] <= 0) {
+                showToast('信任破裂', `${gameState.caseData.suspects.find(s=>s.id===suspectId)?.name}拒絕繼續回答`, true);
+            }
+        }
+
+        function updateTrustDisplay() {
+            const trust = getTrust(gameState.currentSuspectId);
+            const bar = $('suspectTrustBar');
+            bar.style.width = `${trust}%`;
+            bar.className = 'trust-fill ' + (trust > 60 ? 'trust-high' : trust > 30 ? 'trust-mid' : 'trust-low');
+        }
+
+        // ============ Render Functions ============
+        function renderEvidence() {
+            const list = $('evidenceList');
+            if (gameState.collectedEvidence.length === 0) {
+                list.innerHTML = '<div class="text-center text-ink-400 py-6 text-sm"><i class="fas fa-folder-open text-2xl mb-2 block"></i><p>尚無證據</p></div>';
+            } else {
+                list.innerHTML = gameState.collectedEvidence.map(id => {
+                    const ev = gameState.caseData.evidence.find(e => e.id === id);
+                    if (!ev) return '';
+
+                    // Check if biological evidence needs analysis
+                    let statusBadge = '';
+                    if (ev.canAnalyze) {
+                        const hasResult = gameState.comparisonResults.some(r => r.evidenceId === id);
+                        if (hasResult) {
+                            const matchResult = gameState.comparisonResults.find(r => r.evidenceId === id && r.isMatch);
+                            if (matchResult) {
+                                // 找到吻合的嫌疑人名稱
+                                const matchedPerson = matchResult.suspectId === 'victim'
+                                    ? gameState.caseData.victim
+                                    : gameState.caseData.suspects.find(s => s.id === matchResult.suspectId);
+                                const isVictim = matchResult.suspectId === 'victim';
+                                statusBadge = `<span class="badge bg-red-100 text-red-600 text-xs ml-1">${matchedPerson?.name || '?'}${isVictim ? '(受害者)' : ''}</span>`;
+                            } else {
+                                // 有化驗結果但未找到吻合
+                                statusBadge = '<span class="badge bg-gray-100 text-gray-600 text-xs ml-1">無吻合</span>';
+                            }
+                        } else {
+                            statusBadge = '<span class="badge bg-yellow-100 text-yellow-600 text-xs ml-1">未知</span>';
+                        }
+                    }
+
+                    // 檢查是否為新證物
+                    const isNew = gameState.newEvidenceIds.includes(id);
+                    const bgClass = isNew ? 'bg-yellow-100 dark:bg-yellow-900/30' : 'bg-white dark:bg-ink-900';
+
+                    return `<div class="notebook-card p-2 ${bgClass} text-sm cursor-pointer" onclick="showEvidenceDetail('${ev.id}')">
+                        <div class="flex items-center gap-2">
+                            <i class="fas ${ev.canAnalyze ? 'fa-dna' : 'fa-puzzle-piece'} text-accent-500 text-xs w-4"></i>
+                            <span class="flex-1 truncate">${ev.name}</span>
+                            ${isNew ? '<span class="badge bg-red-500 text-white text-xs">新</span>' : ''}
+                            ${statusBadge}
+                            <i class="fas fa-chevron-right text-ink-300 text-xs"></i>
+                        </div>
+                    </div>`;
+                }).join('');
+            }
+            $('evidenceCount').textContent = `(${gameState.collectedEvidence.length})`;
+            // 更新紅點顯示
+            updateNotebookBadge();
+        }
+
+        function renderTestimonies() {
+            const list = $('testimonyList');
+            if (gameState.testimonies.length === 0) {
+                list.innerHTML = '<div class="text-center text-ink-400 py-6 text-sm"><i class="fas fa-comment-slash text-2xl mb-2 block"></i><p>尚無口供</p></div>';
+            } else {
+                list.innerHTML = gameState.testimonies.map((t, i) => {
+                    const isSystem = t.suspectId === 'system';
+                    const sus = isSystem ? null : gameState.caseData.suspects.find(s => s.id === t.suspectId);
+                    if (isSystem) {
+                        return `<div class="notebook-card p-2 bg-amber-50 dark:bg-amber-900/20 text-sm border-l-2 border-amber-500" data-testimony-id="${i}">
+                            <div class="flex items-center gap-2 mb-1">
+                                <i class="fas fa-lightbulb text-amber-500 text-xs"></i>
+                                <span class="font-medium text-amber-600 text-xs">推理筆記</span>
+                            </div>
+                            <p class="text-ink-600 dark:text-ink-400 text-xs pl-4">${t.content}</p>
+                        </div>`;
+                    }
+                    return `<div class="notebook-card p-2 bg-white dark:bg-ink-900 text-sm" data-testimony-id="${i}">
+                        <div class="flex items-center gap-2 mb-1">
+                            <i class="fas fa-quote-left text-ink-300 text-xs"></i>
+                            <span class="font-medium text-accent-600 text-xs">${sus?.name || '?'}</span>
+                            <i class="fas fa-microphone text-ink-300 text-xs ml-auto"></i>
+                        </div>
+                        <p class="text-ink-600 dark:text-ink-400 text-xs italic pl-4 border-l-2 border-ink-200">"${t.content}"</p>
+                    </div>`;
+                }).join('');
+            }
+            $('testimonyCount').textContent = `(${gameState.testimonies.length})`;
+        }
+
+        function renderContradictions() {
+            const list = $('contradictionList');
+            if (gameState.discoveredContradictions.length === 0) {
+                list.innerHTML = '<div class="text-center text-ink-400 py-6 text-sm"><i class="fas fa-circle-check text-2xl mb-2 block"></i><p>尚未發現矛盾</p></div>';
+            } else {
+                list.innerHTML = gameState.discoveredContradictions.map(cId => {
+                    const c = gameState.caseData.contradictions.find(x => x.id === cId);
+                    if (!c) return '';
+                    const sus1 = gameState.caseData.suspects.find(s => s.id === c.testimony1.suspectId);
+                    const sus2 = gameState.caseData.suspects.find(s => s.id === c.testimony2.suspectId);
+                    return `<div class="p-3 bg-red-50 dark:bg-red-900/20 border-l-3 border-red-500 text-sm">
+                        <div class="flex items-center gap-2 mb-2">
+                            <i class="fas fa-triangle-exclamation text-red-500"></i>
+                            <span class="text-xs text-red-600 font-bold">矛盾發現</span>
+                        </div>
+                        <div class="flex items-center gap-2 text-xs text-ink-500 mb-1">
+                            <i class="fas fa-user text-ink-400"></i>${sus1?.name || '?'}
+                            <i class="fas fa-arrow-right-arrow-left text-red-400 mx-1"></i>
+                            <i class="fas fa-user text-ink-400"></i>${sus2?.name || '?'}
+                        </div>
+                        <p class="text-xs text-ink-700 dark:text-ink-300 mt-1 pl-2 border-l border-red-300"><i class="fas fa-lightbulb text-amber-500 mr-1"></i>${c.truth}</p>
+                    </div>`;
+                }).join('');
+            }
+            $('contradictionCount').textContent = `(${gameState.discoveredContradictions.length})`;
+        }
+
+        function renderLocations() {
+            const icons = { crime_scene: 'fa-tape', secondary: 'fa-map-marker-alt', interrogation: 'fa-user-shield', office: 'fa-building', forensic: 'fa-flask-vial' };
+            $('locationList').innerHTML = gameState.caseData.locations.map(loc => {
+                const isCurrent = gameState.currentLocation === loc.id;
+                // 所有地點都解鎖
+                return `<button class="location-btn w-full flex items-center gap-2 p-2.5 bg-white dark:bg-ink-900 text-left ${isCurrent ? 'current' : ''}"
+                    onclick="goToLocation('${loc.id}')">
+                    <div class="w-8 h-8 flex items-center justify-center ${isCurrent ? 'bg-accent-500 text-white' : 'bg-ink-100 dark:bg-ink-800 text-accent-500'}">
+                        <i class="fas ${icons[loc.type] || 'fa-map-pin'} text-sm"></i>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-2">
+                            <p class="font-medium text-sm truncate">${loc.name}</p>
+                            ${isCurrent ? '<span class="badge bg-accent-500/10 text-accent-600 text-xs">目前位置</span>' : ''}
+                        </div>
+                    </div>
+                    ${isCurrent ? '<i class="fas fa-chevron-right text-accent-500 text-xs"></i>' : '<i class="fas fa-arrow-right text-ink-300 text-xs"></i>'}
+                </button>`;
+            }).join('');
+        }
+
+        function renderScene() {
+            const loc = gameState.caseData.locations.find(l => l.id === gameState.currentLocation);
+            if (!loc) return;
+
+            const icons = { crime_scene: 'fa-tape', secondary: 'fa-map-marker-alt', interrogation: 'fa-user-shield', office: 'fa-building', forensic: 'fa-flask-vial' };
+            $('locationIcon').className = `fas ${icons[loc.type] || 'fa-map-pin'} text-white text-sm`;
+            $('locationTitle').textContent = loc.name;
+            $('locationSubtitle').textContent = loc.type.toUpperCase().replace('_', ' ');
+            $('locationDesc').textContent = loc.description;
+
+            $('hotspotsSection').classList.toggle('hidden', loc.type !== 'crime_scene' && loc.type !== 'secondary');
+            $('suspectSection').classList.toggle('hidden', loc.type !== 'interrogation');
+            $('caseInfoSection').classList.toggle('hidden', loc.type !== 'office');
+            $('forensicSection').classList.toggle('hidden', loc.type !== 'forensic');
+
+            // Render forensic lab
+            if (loc.type === 'forensic') {
+                renderForensicLab();
+            }
+
+            if ((loc.type === 'crime_scene' || loc.type === 'secondary') && loc.hotspots) {
+                $('hotspotsList').innerHTML = loc.hotspots.map(h => {
+                    const disc = gameState.discoveredHotspots.includes(h.id);
+                    return `<button class="hotspot-btn w-full text-left px-2 py-1.5 flex items-center gap-2 text-sm ${disc ? 'discovered' : ''}"
+                        onclick="investigateHotspot('${h.id}')" ${disc ? 'disabled' : ''}>
+                        <i class="fas ${disc ? 'fa-check' : 'fa-search'} ${disc ? 'text-green-600' : 'text-accent-500'} text-xs w-4"></i>
+                        <span class="flex-1">${h.name}</span>
+                        ${disc ? '' : '<span class="text-xs text-ink-400">-1AP</span>'}
+                    </button>`;
+                }).join('');
+            }
+
+            if (loc.type === 'interrogation') {
+                $('suspectList').innerHTML = gameState.caseData.suspects.map(s => {
+                    const trust = getTrust(s.id);
+                    const canTalk = trust > 0;
+                    const hasInterrogated = gameState.interrogatedSuspects.includes(s.id);
+                    const personalityIcon = s.personality?.includes('冷靜') ? 'fa-snowflake' : s.personality?.includes('緊張') ? 'fa-face-flushed' : 'fa-face-meh';
+                    // 生成人物頭像
+                    const avatar = RandomData.getAvatarIcon(s.gender || 'M', s.occupation, s.age || 35);
+                    return `<button class="suspect-card p-3 bg-white dark:bg-ink-900 flex items-center gap-3 w-full text-left"
+                        onclick="startInterrogation('${s.id}')" ${!canTalk ? 'disabled' : ''}>
+                        <div class="relative" style="width:44px; height:44px;">
+                            <div class="w-11 h-11 rounded-full flex items-center justify-center text-white shadow-md" style="background:${avatar.bgGradient}">
+                                <i class="fas ${avatar.icon} text-lg"></i>
+                            </div>
+                            <span class="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center text-white text-xs" style="background:${avatar.color}; font-size:8px;">
+                                <i class="fas ${avatar.genderIcon}"></i>
+                            </span>
+                            ${hasInterrogated ? '<span class="absolute -top-1 -left-1 w-4 h-4 bg-green-500 rounded-full flex items-center justify-center"><i class="fas fa-check text-white" style="font-size:8px"></i></span>' : ''}
+                        </div>
+                        <div class="flex-1">
+                            <div class="flex items-center gap-2">
+                                <p class="font-medium text-sm">${s.name}</p>
+                                <span class="text-xs text-ink-400">${s.age}歲</span>
+                                <i class="fas ${personalityIcon} text-ink-400 text-xs" title="${s.personality}"></i>
+                            </div>
+                            <p class="text-xs text-ink-500"><i class="fas fa-briefcase mr-1"></i>${s.occupation}</p>
+                        </div>
+                        <div class="text-right">
+                            <div class="flex items-center gap-1 mb-1">
+                                <i class="fas fa-heart text-xs ${trust > 60 ? 'text-green-500' : trust > 30 ? 'text-yellow-500' : 'text-red-500'}"></i>
+                                <div class="trust-bar w-10">
+                                    <div class="trust-fill ${trust > 60 ? 'trust-high' : trust > 30 ? 'trust-mid' : 'trust-low'}" style="width:${trust}%"></div>
+                                </div>
+                            </div>
+                            <span class="text-xs ${!canTalk ? 'text-red-500' : 'text-green-600'}">
+                                <i class="fas ${!canTalk ? 'fa-ban' : 'fa-comments'} mr-0.5"></i>${!canTalk ? '拒絕' : '對話'}
+                            </span>
+                        </div>
+                    </button>`;
+                }).join('');
+            }
+
+            if (loc.type === 'office') {
+                const v = gameState.caseData.victim;
+                $('victimInfo').innerHTML = `
+                    <div class="grid gap-2">
+                        <p class="text-xs flex items-center gap-2"><i class="fas fa-user-tag text-accent-500 w-4"></i><strong>姓名：</strong>${v.name} (${v.age}歲)</p>
+                        <p class="text-xs flex items-center gap-2"><i class="fas fa-briefcase text-accent-500 w-4"></i><strong>職業：</strong>${v.occupation}</p>
+                        <p class="text-xs flex items-center gap-2"><i class="fas fa-skull-crossbones text-red-500 w-4"></i><strong>死因：</strong>${v.deathCause}</p>
+                        <p class="text-xs flex items-center gap-2"><i class="fas fa-clock text-accent-500 w-4"></i><strong>時間：</strong>${v.deathTime}</p>
+                        <p class="text-xs flex items-center gap-2"><i class="fas fa-book text-accent-500 w-4"></i><strong>背景：</strong>${v.background}</p>
+                        ${v.bodyCondition ? `<div class="mt-2 pt-2 border-t border-ink-200 dark:border-ink-700">
+                            <p class="text-xs flex items-start gap-2"><i class="fas fa-magnifying-glass text-red-400 w-4 mt-0.5"></i><strong>屍檢：</strong><span class="flex-1">${v.bodyCondition}</span></p>
+                        </div>` : ''}
+                    </div>
+                `;
+                // Render timeline
+                renderTimeline();
+            }
+
+            $('hintText').textContent = (loc.type === 'crime_scene' || loc.type === 'secondary') ? '調查物品消耗行動點' :
+                loc.type === 'interrogation' ? '注意信任度，問錯會降低' :
+                loc.type === 'forensic' ? '提取DNA樣本後可進行化驗比對' : '分析時間軸，填寫推理板';
+        }
+
+        // ============ Timeline Rendering ============
+        function renderTimeline() {
+            const timeline = gameState.caseData.timeline;
+            if (!timeline || timeline.length === 0) {
+                $('timelineList').innerHTML = '<span class="text-xs text-ink-400">暫無時間軸資料</span>';
+                return;
+            }
+            $('timelineList').innerHTML = timeline.map((t, i) => {
+                const isKeyMoment = t.event.includes('案發') || t.event.includes('死亡') || t.event.includes('兇');
+                return `<div class="flex gap-2 ${isKeyMoment ? 'bg-red-50 dark:bg-red-900/20 -mx-2 px-2 py-1 border-l-2 border-red-400' : ''}">
+                    <div class="w-12 text-right">
+                        <span class="font-mono text-xs font-bold ${isKeyMoment ? 'text-red-600' : 'text-accent-600'}">${t.time}</span>
+                    </div>
+                    <div class="flex-1 text-xs">
+                        <p class="text-ink-700 dark:text-ink-300">${t.event}</p>
+                        ${t.witness ? `<p class="text-ink-500 mt-0.5"><i class="fas ${t.canVerify ? 'fa-check-circle text-green-500' : 'fa-question-circle text-yellow-500'} mr-1"></i>${t.witness}</p>` : ''}
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        // ============ Forensic Lab ============
+        let currentLabTab = 'dna';
+
+        function switchLabTab(tab) {
+            currentLabTab = tab;
+            // Update tab buttons
+            $('labTabDNA').className = `flex-1 px-3 py-2 text-xs font-medium flex items-center justify-center gap-1 ${tab === 'dna' ? 'bg-blue-500 text-white' : 'bg-ink-100 dark:bg-ink-800 text-ink-600'}`;
+            $('labTabAnalysis').className = `flex-1 px-3 py-2 text-xs font-medium flex items-center justify-center gap-1 ${tab === 'analysis' ? 'bg-purple-500 text-white' : 'bg-ink-100 dark:bg-ink-800 text-ink-600'}`;
+            $('labTabResults').className = `flex-1 px-3 py-2 text-xs font-medium flex items-center justify-center gap-1 ${tab === 'results' ? 'bg-green-500 text-white' : 'bg-ink-100 dark:bg-ink-800 text-ink-600'}`;
+            // Update panels
+            $('labPanelDNA').classList.toggle('hidden', tab !== 'dna');
+            $('labPanelAnalysis').classList.toggle('hidden', tab !== 'analysis');
+            $('labPanelResults').classList.toggle('hidden', tab !== 'results');
+        }
+
+        function renderForensicLab() {
+            // 樣本選擇列表（包括受害者和所有嫌疑人）
+            const victim = gameState.caseData.victim;
+            const allPersons = [
+                { id: 'victim', name: victim.name, isVictim: true },
+                ...gameState.caseData.suspects.map(s => ({ id: s.id, name: s.name, isVictim: false }))
+            ];
+
+            $('suspectSampleList').innerHTML = allPersons.map(p => {
+                const isSelected = gameState.selectedSuspectSample === p.id;
+                const bgColor = p.isVictim
+                    ? (isSelected ? 'bg-red-100 dark:bg-red-900/30 border-red-500' : 'bg-red-50 dark:bg-red-900/10 border-red-200 hover:border-red-400')
+                    : (isSelected ? 'bg-blue-100 dark:bg-blue-900/30 border-blue-500' : 'bg-white dark:bg-ink-800 border-ink-200 hover:border-blue-400');
+                return `<button class="flex items-center gap-2 p-2 text-left border ${bgColor}"
+                    onclick="selectSuspectSample('${p.id}')">
+                    <span class="suspect-icon text-xs ${p.isVictim ? 'bg-red-500' : ''}" style="width:20px;height:20px;font-size:10px">${p.name.charAt(0)}</span>
+                    <span class="text-xs flex-1 truncate">${p.name}${p.isVictim ? '<span class="text-red-500 ml-1">†</span>' : ''}</span>
+                    ${isSelected ? '<i class="fas fa-check text-blue-500 text-xs"></i>' : ''}
+                </button>`;
+            }).join('');
+
+            // Evidence sample selection (only analyzable evidence)
+            const analyzable = gameState.collectedEvidence
+                .map(id => gameState.caseData.evidence.find(e => e.id === id))
+                .filter(e => e && e.canAnalyze);
+
+            if (analyzable.length === 0) {
+                $('evidenceSampleList').innerHTML = '<span class="text-xs text-ink-400">尚未收集可化驗的證據（血跡、指紋、毛髮等）</span>';
+            } else {
+                $('evidenceSampleList').innerHTML = analyzable.map(ev => {
+                    const isSelected = gameState.selectedEvidenceSample === ev.id;
+                    return `<button class="px-2 py-1 text-xs border ${isSelected ? 'bg-blue-100 dark:bg-blue-900/30 border-blue-500 text-blue-700' : 'bg-white dark:bg-ink-800 border-ink-300 hover:border-blue-400'}"
+                        onclick="selectEvidenceSample('${ev.id}')">
+                        <i class="fas fa-vial mr-1"></i>${ev.name}
+                        ${isSelected ? '<i class="fas fa-check ml-1"></i>' : ''}
+                    </button>`;
+                }).join('');
+            }
+
+            // Update compare button and selection display
+            const canCompare = gameState.selectedSuspectSample && gameState.selectedEvidenceSample;
+            $('compareBtn').disabled = !canCompare;
+
+            if (canCompare) {
+                // 獲取選中的人員名稱（可能是受害者或嫌疑人）
+                const selectedPerson = gameState.selectedSuspectSample === 'victim'
+                    ? gameState.caseData.victim
+                    : gameState.caseData.suspects.find(s => s.id === gameState.selectedSuspectSample);
+                const ev = gameState.caseData.evidence.find(e => e.id === gameState.selectedEvidenceSample);
+                const isVictim = gameState.selectedSuspectSample === 'victim';
+                $('selectedComparison').innerHTML = `<i class="fas fa-user ${isVictim ? 'text-red-500' : 'text-blue-500'} mr-1"></i>${selectedPerson?.name} <i class="fas fa-arrows-left-right mx-1"></i> <i class="fas fa-vial text-blue-500 mr-1"></i>${ev?.name}`;
+            } else {
+                $('selectedComparison').textContent = '請選擇人員樣本和證據';
+            }
+
+            // Detailed analysis list (all collected evidence)
+            const allEvidence = gameState.collectedEvidence
+                .map(id => gameState.caseData.evidence.find(e => e.id === id))
+                .filter(e => e);
+            if (allEvidence.length === 0) {
+                $('detailedAnalysisList').innerHTML = '<div class="text-center text-ink-400 py-4 text-xs"><i class="fas fa-flask text-2xl mb-2 block opacity-50"></i>尚未收集任何證據</div>';
+            } else {
+                $('detailedAnalysisList').innerHTML = allEvidence.map(ev => {
+                    const analyzed = gameState.detailedAnalysisResults[ev.id];
+                    return `<button class="w-full flex items-center gap-2 p-2 text-left border ${analyzed ? 'bg-green-50 dark:bg-green-900/20 border-green-300' : 'bg-white dark:bg-ink-800 border-ink-200 hover:border-purple-400'}"
+                        onclick="performDetailedAnalysis('${ev.id}')" ${analyzed ? 'disabled' : ''}>
+                        <i class="fas ${analyzed ? 'fa-check-circle text-green-500' : 'fa-flask text-purple-500'} text-sm"></i>
+                        <span class="flex-1 text-xs">${ev.name}</span>
+                        ${analyzed ? '<span class="text-xs text-green-600">已分析</span>' : '<span class="text-xs text-ink-400">-5AP</span>'}
+                    </button>`;
+                }).join('');
+            }
+
+            // Comparison results with detailed analysis
+            const resultsHtml = [];
+            // Add comparison results
+            gameState.comparisonResults.forEach(r => {
+                const person = r.suspectId === 'victim' ? gameState.caseData.victim : gameState.caseData.suspects.find(s => s.id === r.suspectId);
+                const isVictim = r.suspectId === 'victim';
+                const ev = gameState.caseData.evidence.find(e => e.id === r.evidenceId);
+                resultsHtml.push(`<div class="p-2 ${r.isMatch ? 'bg-red-50 dark:bg-red-900/20 border-l-2 border-red-500' : 'bg-gray-50 dark:bg-ink-800 border-l-2 border-gray-400'}">
+                    <div class="flex items-center gap-1 text-xs mb-1">
+                        <i class="fas fa-dna text-blue-500"></i>
+                        <span class="font-medium">DNA比對</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-sm pl-4">
+                        <span>${ev?.name}</span>
+                        <i class="fas fa-arrow-right text-ink-400 text-xs"></i>
+                        <span class="${isVictim ? 'text-red-600' : ''}">${person?.name}${isVictim ? '†' : ''}</span>
+                        <span class="ml-auto ${r.isMatch ? 'text-red-600 font-bold' : 'text-gray-500'} text-xs">
+                            <i class="fas ${r.isMatch ? 'fa-check-circle' : 'fa-times-circle'} mr-1"></i>${r.isMatch ? '吻合' : '不吻合'}
+                        </span>
+                    </div>
+                </div>`);
+            });
+            // Add detailed analysis results
+            Object.entries(gameState.detailedAnalysisResults).forEach(([evId, result]) => {
+                const ev = gameState.caseData.evidence.find(e => e.id === evId);
+                resultsHtml.push(`<div class="p-2 bg-purple-50 dark:bg-purple-900/20 border-l-2 border-purple-500">
+                    <div class="flex items-center gap-1 text-xs mb-1">
+                        <i class="fas fa-microscope text-purple-500"></i>
+                        <span class="font-medium">詳細化驗</span>
+                    </div>
+                    <div class="pl-4 text-xs">
+                        <p class="font-medium text-purple-700">${ev?.name}</p>
+                        <p class="text-ink-600 dark:text-ink-400 mt-1">${result.substring(0, 150)}${result.length > 150 ? '...' : ''}</p>
+                    </div>
+                </div>`);
+            });
+
+            if (resultsHtml.length === 0) {
+                $('comparisonResults').innerHTML = '<div class="text-center text-ink-400 py-4 text-xs"><i class="fas fa-clipboard-list text-2xl mb-2 block opacity-50"></i>尚無化驗記錄</div>';
+            } else {
+                $('comparisonResults').innerHTML = resultsHtml.join('');
+            }
+        }
+
+        function selectSuspectSample(suspectId) {
+            gameState.selectedSuspectSample = suspectId;
+            renderForensicLab();
+        }
+
+        function selectEvidenceSample(evidenceId) {
+            gameState.selectedEvidenceSample = evidenceId;
+            renderForensicLab();
+        }
+
+        function performComparison() {
+            if (!gameState.selectedSuspectSample || !gameState.selectedEvidenceSample) return;
+
+            // Check if already compared this combination
+            const alreadyCompared = gameState.comparisonResults.some(r =>
+                r.suspectId === gameState.selectedSuspectSample && r.evidenceId === gameState.selectedEvidenceSample
+            );
+            if (alreadyCompared) {
+                showToast('此組合已比對過', 'fa-info-circle');
+                return;
+            }
+
+            if (!useAP(3)) return;
+
+            const ev = gameState.caseData.evidence.find(e => e.id === gameState.selectedEvidenceSample);
+            const isMatch = ev && ev.matchesSuspect === gameState.selectedSuspectSample;
+
+            gameState.comparisonResults.push({
+                suspectId: gameState.selectedSuspectSample,
+                evidenceId: gameState.selectedEvidenceSample,
+                isMatch: isMatch
+            });
+
+            // Update evidence description with result
+            const person = gameState.selectedSuspectSample === 'victim'
+                ? gameState.caseData.victim
+                : gameState.caseData.suspects.find(s => s.id === gameState.selectedSuspectSample);
+            const isVictimSample = gameState.selectedSuspectSample === 'victim';
+            if (isMatch) {
+                ev.description += `\n\n【化驗結果】與 ${person?.name}${isVictimSample ? '(受害者)' : ''} 的樣本吻合`;
+                showToast(`比對結果：吻合！`, 'fa-check-circle');
+            } else {
+                showToast(`比對結果：不吻合`, 'fa-times-circle');
+            }
+
+            // Clear selections
+            gameState.selectedSuspectSample = null;
+            gameState.selectedEvidenceSample = null;
+
+            renderForensicLab();
+            renderEvidence();
+            updateProgress();
+        }
+
+        // ============ Detailed Forensic Analysis ============
+        async function performDetailedAnalysis(evidenceId) {
+            const ev = gameState.caseData.evidence.find(e => e.id === evidenceId);
+            if (!ev || gameState.detailedAnalysisResults[evidenceId]) {
+                showToast('此證據已進行過詳細化驗', 'fa-info-circle');
+                return;
+            }
+            if (!useAP(5)) return;
+
+            $('analysisResultBox').classList.remove('hidden');
+            $('analysisResultBox').innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>正在進行詳細化驗分析...';
+
+            const prompt = `你是一位專業的鑑證科化驗師。請對以下證據進行詳細的物理/化學/生物分析。
+
+證據名稱：${ev.name}
+證據描述：${ev.description}
+
+請選擇適當的分析方法（如光譜分析、色譜分析、顯微鏡檢測、DNA分析、指紋分析等），並提供專業的化驗報告。
+
+【重要】請用以下JSON格式回覆：
+\`\`\`json
+{
+  "analysisMethod": "使用的分析方法（如：紅外光譜分析、氣相色譜-質譜聯用、掃描電子顯微鏡等）",
+  "findings": "詳細的化驗發現（2-3句專業描述）",
+  "conclusion": "化驗結論（1句話）"
+}
+\`\`\``;
+
+            const response = await callAI(prompt);
+            let analysisText = '';
+            if (response) {
+                try {
+                    let jsonStr = response;
+                    const match = jsonStr.match(/\`\`\`(?:json)?\s*([\s\S]*?)\s*\`\`\`/);
+                    if (match) jsonStr = match[1];
+                    const firstBrace = jsonStr.indexOf('{');
+                    const lastBrace = jsonStr.lastIndexOf('}');
+                    if (firstBrace !== -1 && lastBrace > firstBrace) {
+                        jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
+                    }
+                    const parsed = JSON.parse(jsonStr);
+                    analysisText = `【${parsed.analysisMethod || '鑑證分析'}】\n${parsed.findings || ''}\n結論：${parsed.conclusion || ''}`;
+                } catch (e) {
+                    analysisText = response.replace(/\`\`\`json|\`\`\`|\{|\}|"/g, '').trim();
+                }
+            } else {
+                analysisText = '化驗失敗，請稍後再試';
+            }
+
+            gameState.detailedAnalysisResults[evidenceId] = analysisText;
+            ev.description += `\n\n${analysisText}`;
+
+            $('analysisResultBox').innerHTML = `<i class="fas fa-flask text-blue-500 mr-1"></i><strong>${ev.name}</strong><br>${analysisText.replace(/\n/g, '<br>')}`;
+            showToast('詳細化驗完成', ev.name);
+            renderForensicLab();
+            renderEvidence();
+        }
+
+        // ============ Notebook Badge ============
+        function updateNotebookBadge() {
+            const hasNew = gameState.newEvidenceIds.length > 0;
+            $('notebookNewBadge').classList.toggle('hidden', !hasNew);
+        }
+
+        function markEvidenceAsRead(evidenceId) {
+            const idx = gameState.newEvidenceIds.indexOf(evidenceId);
+            if (idx !== -1) {
+                gameState.newEvidenceIds.splice(idx, 1);
+                updateNotebookBadge();
+                renderEvidence();
+            }
+        }
+
+        // ============ Game Actions ============
+        function goToLocation(locId) {
+            // 所有地點都可以進入，無需檢查解鎖狀態
+            gameState.currentLocation = locId;
+            $('sceneView').classList.remove('hidden');
+            $('dialogueView').classList.add('hidden');
+            renderScene();
+            renderLocations();
+        }
+
+        function investigateHotspot(hId) {
+            const loc = gameState.caseData.locations.find(l => l.id === gameState.currentLocation);
+            const h = loc?.hotspots?.find(x => x.id === hId);
+            if (!h || gameState.discoveredHotspots.includes(hId)) return;
+            if (!useAP(h.apCost || 1)) return;
+
+            gameState.discoveredHotspots.push(hId);
+            // 使用彈窗顯示調查結果
+            showHotspotDetailModal(h);
+
+            if (h.evidenceId) {
+                let ev = gameState.caseData.evidence.find(e => e.id === h.evidenceId);
+
+                // If evidence not found in array, create it dynamically from hotspot data
+                if (!ev) {
+                    ev = {
+                        id: h.evidenceId,
+                        name: h.name,
+                        description: h.description || h.name,
+                        canAnalyze: h.canAnalyze || false,
+                        matchesSuspect: h.matchesSuspect || null,
+                        pointsTo: h.pointsTo || null
+                    };
+                    // Add to caseData evidence array so it can be found later
+                    gameState.caseData.evidence.push(ev);
+                }
+
+                if (!gameState.collectedEvidence.includes(ev.id)) {
+                    gameState.collectedEvidence.push(ev.id);
+                    gameState.newEvidenceIds.push(ev.id); // 標記為新證物
+                    setTimeout(() => showToast('發現證據', ev.name), 800);
+                    renderEvidence();
+                    updateProgress();
+                    checkUnlocks();
+                }
+            } else if (h.name && h.description) {
+                // Even if no evidenceId, create evidence from hotspot data
+                const newEvidenceId = 'ev_' + hId;
+                if (!gameState.collectedEvidence.includes(newEvidenceId)) {
+                    const newEv = {
+                        id: newEvidenceId,
+                        name: h.name,
+                        description: h.description,
+                        canAnalyze: h.canAnalyze || false,
+                        matchesSuspect: h.matchesSuspect || null,
+                        pointsTo: h.pointsTo || null
+                    };
+                    gameState.caseData.evidence.push(newEv);
+                    gameState.collectedEvidence.push(newEvidenceId);
+                    gameState.newEvidenceIds.push(newEvidenceId); // 標記為新證物
+                    setTimeout(() => showToast('發現證據', newEv.name), 800);
+                    renderEvidence();
+                    updateProgress();
+                    checkUnlocks();
+                }
+            }
+            renderScene();
+        }
+
+        // Check if any locations should be unlocked (no longer needed, all locations are unlocked by default)
+        function checkUnlocks() {
+            // All locations are now unlocked by default, no unlock conditions
+        }
+
+        function startInterrogation(sId) {
+            const s = gameState.caseData.suspects.find(x => x.id === sId);
+            if (!s || getTrust(sId) <= 0) return;
+
+            gameState.currentSuspectId = sId;
+            gameState.dialogueHistory = [];
+
+            $('sceneView').classList.add('hidden');
+            $('dialogueView').classList.remove('hidden');
+
+            $('suspectIcon').textContent = s.name.charAt(0);
+            $('suspectName').textContent = s.name;
+            $('suspectInfo').textContent = `${s.occupation} · ${s.relationship}`;
+
+            const mood = s.personality.includes('冷靜') ? '冷靜' : s.personality.includes('緊張') ? '緊張' : '戒備';
+            $('suspectMoodBadge').textContent = mood;
+            $('suspectMoodBadge').className = 'badge ' + (mood === '冷靜' ? 'bg-blue-100 text-blue-700' : mood === '緊張' ? 'bg-yellow-100 text-yellow-700' : 'bg-orange-100 text-orange-700');
+
+            if (!gameState.suspectTrust[sId]) gameState.suspectTrust[sId] = s.initialTrust || 70;
+            updateTrustDisplay();
+
+            $('dialogueContent').innerHTML = '';
+            addDialogue('suspect', `我是${s.name}，${s.relationship}。`);
+
+            renderDialogueOptions();
+
+            if (!gameState.interrogatedSuspects.includes(sId)) {
+                gameState.interrogatedSuspects.push(sId);
+            }
+        }
+
+        function addDialogue(speaker, text) {
+            const div = document.createElement('div');
+            div.className = `animate-fade-in px-3 py-2 text-sm ${speaker === 'player' ? 'dialogue-player ml-6' : 'dialogue-npc mr-6'}`;
+            div.innerHTML = `<p>${text}</p>`;
+            $('dialogueContent').appendChild(div);
+            $('dialogueContent').scrollTop = $('dialogueContent').scrollHeight;
+            gameState.dialogueHistory.push({ speaker, text });
+        }
+
+        function addDialogueWithRetry(speaker, text) {
+            const div = document.createElement('div');
+            div.className = `animate-fade-in px-3 py-2 text-sm ${speaker === 'player' ? 'dialogue-player ml-6' : 'dialogue-npc mr-6'}`;
+            div.id = 'lastDialogueRetry';
+            div.innerHTML = `
+                <p class="text-red-500">${text}</p>
+                <button onclick="retryLastDialogue()" class="mt-1 px-2 py-1 text-xs bg-accent-500 text-white hover:bg-accent-600">
+                    <i class="fas fa-rotate-right mr-1"></i>重新生成
+                </button>
+            `;
+            $('dialogueContent').appendChild(div);
+            $('dialogueContent').scrollTop = $('dialogueContent').scrollHeight;
+        }
+
+        async function retryLastDialogue() {
+            if (!gameState.lastFailedDialogue) return;
+
+            const { prompt } = gameState.lastFailedDialogue;
+            const retryDiv = $('lastDialogueRetry');
+            if (retryDiv) {
+                retryDiv.innerHTML = '<p class="text-ink-400"><i class="fas fa-spinner fa-spin mr-1"></i>重新生成中...</p>';
+            }
+
+            const answer = await callAI(prompt);
+
+            if (answer && answer.trim() !== '' && answer !== '...') {
+                if (retryDiv) {
+                    retryDiv.className = 'animate-fade-in px-3 py-2 text-sm dialogue-npc mr-6';
+                    retryDiv.id = '';
+                    retryDiv.innerHTML = `<p>${answer}</p>`;
+                }
+                gameState.dialogueHistory.push({ speaker: 'suspect', text: answer });
+                gameState.lastFailedDialogue = null;
+            } else {
+                if (retryDiv) {
+                    retryDiv.innerHTML = `
+                        <p class="text-red-500">（對話生成再次失敗）</p>
+                        <button onclick="retryLastDialogue()" class="mt-1 px-2 py-1 text-xs bg-accent-500 text-white hover:bg-accent-600">
+                            <i class="fas fa-rotate-right mr-1"></i>再試一次
+                        </button>
+                    `;
+                }
+            }
+        }
+
+        function renderDialogueOptions() {
+            const opts = gameState.caseData.dialogueOptions?.[gameState.currentSuspectId] || [];
+            const asked = gameState.dialogueHistory.filter(d => d.speaker === 'player').map(d => d.text);
+            const available = opts.filter(o => !asked.includes(o.question));
+            const trust = getTrust(gameState.currentSuspectId);
+            const suspectId = gameState.currentSuspectId;
+            const suspectState = getSuspectState(suspectId);
+            const sus = gameState.caseData.suspects.find(s => s.id === suspectId);
+
+            // Initialize asked universal questions for this suspect if needed
+            if (!gameState.askedUniversalQuestions[suspectId]) {
+                gameState.askedUniversalQuestions[suspectId] = [];
+            }
+
+            // Get available universal questions
+            const availableUniversal = universalQuestions.filter(
+                uq => !gameState.askedUniversalQuestions[suspectId].includes(uq.id)
+            );
+
+            // Update suspect state indicator
+            updateSuspectStateIndicator(suspectId);
+
+            if (trust <= 0) {
+                $('dialogueOptions').innerHTML = '<div class="system-msg"><i class="fas fa-ban mr-1"></i>對方拒絕繼續對話</div>';
+                return;
+            }
+
+            let html = '';
+
+            // Show state-based warning for hostile suspects
+            if (suspectState === 'hostile') {
+                html += `<div class="mb-2 p-2 bg-red-50 dark:bg-red-900/20 border border-red-300 text-xs text-red-600">
+                    <i class="fas fa-exclamation-triangle mr-1"></i>嫌疑人態度敵對，回答可能含有誤導或拒絕回答
+                </div>`;
+            } else if (suspectState === 'cooperative') {
+                html += `<div class="mb-2 p-2 bg-green-50 dark:bg-green-900/20 border border-green-300 text-xs text-green-600">
+                    <i class="fas fa-handshake mr-1"></i>嫌疑人態度合作，願意提供更多資訊
+                </div>`;
+            }
+
+            // Universal questions section
+            if (availableUniversal.length > 0) {
+                html += `<div class="mb-2 pb-2 border-b border-ink-200 dark:border-ink-700">
+                    <div class="font-mono text-xs text-ink-500 mb-1.5"><i class="fas fa-question-circle mr-1"></i>基本問題</div>
+                    <div class="space-y-1">`;
+                html += availableUniversal.map(uq => `
+                    <button class="choice-btn text-sm flex items-center" onclick="askUniversalQuestion('${uq.id}')">
+                        <i class="fas ${uq.icon} text-blue-500 mr-2 w-4"></i>
+                        <span class="flex-1">${uq.question}</span>
+                        ${uq.apCost > 0 ? `<span class="text-xs text-ink-400">-${uq.apCost}AP</span>` : '<span class="text-xs text-green-600">免費</span>'}
+                    </button>`).join('');
+                html += `</div></div>`;
+            }
+
+            // Case-specific questions
+            if (available.length > 0) {
+                html += `<div class="mb-2">
+                    <div class="font-mono text-xs text-ink-500 mb-1.5"><i class="fas fa-comments mr-1"></i>案件相關</div>
+                    <div class="space-y-1">`;
+                html += available.slice(0, 4).map((o, i) => `
+                    <button class="choice-btn text-sm flex items-center" onclick="selectOption('${o.id}')">
+                        <i class="fas fa-angle-right text-accent-500 mr-2 w-4"></i>
+                        <span class="flex-1">${o.question}</span>
+                        <span class="text-xs text-ink-400">-${o.apCost || 1}AP</span>
+                    </button>`).join('');
+                html += `</div></div>`;
+            }
+
+            if (availableUniversal.length === 0 && available.length === 0) {
+                html += '<div class="text-center text-ink-500 py-2 text-xs"><i class="fas fa-check-double mr-1"></i>已問完所有問題</div>';
+            }
+
+            html += `<button class="choice-btn text-sm text-ink-500 flex items-center" onclick="endInterrogation()">
+                <i class="fas fa-door-open mr-2 w-4"></i><span>結束對話</span>
+            </button>`;
+
+            $('dialogueOptions').innerHTML = html;
+        }
+
+        // Update suspect state indicator UI
+        function updateSuspectStateIndicator(suspectId) {
+            const state = getSuspectState(suspectId);
+            const indicator = $('suspectStateIndicator');
+            const icon = $('stateIcon');
+            const text = $('stateText');
+
+            indicator.classList.remove('hidden');
+            indicator.className = 'mt-3 p-2 text-xs border-l-2';
+
+            if (state === 'cooperative') {
+                indicator.classList.add('bg-green-50', 'dark:bg-green-900/20', 'border-green-500');
+                icon.className = 'fas fa-face-smile text-green-500';
+                text.textContent = '態度：合作 - 更願意提供資訊';
+                text.className = 'text-green-600';
+            } else if (state === 'hostile') {
+                indicator.classList.add('bg-red-50', 'dark:bg-red-900/20', 'border-red-500');
+                icon.className = 'fas fa-face-angry text-red-500';
+                text.textContent = '態度：敵對 - 可能誤導或拒答';
+                text.className = 'text-red-600';
+            } else {
+                indicator.classList.add('bg-yellow-50', 'dark:bg-yellow-900/20', 'border-yellow-500');
+                icon.className = 'fas fa-face-meh text-yellow-500';
+                text.textContent = '態度：中立 - 謹慎回答';
+                text.className = 'text-yellow-600';
+            }
+        }
+
+        async function askUniversalQuestion(uqId) {
+            const uq = universalQuestions.find(q => q.id === uqId);
+            if (!uq) return;
+            if (uq.apCost > 0 && !useAP(uq.apCost)) return;
+
+            const suspectId = gameState.currentSuspectId;
+            const sus = gameState.caseData.suspects.find(s => s.id === suspectId);
+            if (!sus) return;
+
+            const suspectState = getSuspectState(suspectId);
+
+            // Mark as asked
+            gameState.askedUniversalQuestions[suspectId].push(uqId);
+
+            addDialogue('player', uq.question);
+            $('dialogueOptions').innerHTML = '<div class="text-center py-3"><span class="loading-dots text-ink-400"><span>.</span><span>.</span><span>.</span></span></div>';
+
+            // Check for counter-question trigger (hostile suspects may counter-question)
+            const shouldCounterQuestion = suspectState === 'hostile' && Math.random() < 0.4;
+            if (shouldCounterQuestion && sus.counterQuestions && sus.counterQuestions.length > 0) {
+                const counterQ = sus.counterQuestions[Math.floor(Math.random() * sus.counterQuestions.length)];
+                addDialogue('suspect', counterQ);
+                await handleCounterQuestion(counterQ, sus);
+                return;
+            }
+
+            // Generate AI response based on question type and trust state
+            let promptContext = '';
+            let behaviorModifier = '';
+
+            // Add behavior based on trust state
+            if (suspectState === 'cooperative') {
+                behaviorModifier = '你態度合作，願意提供更多細節和真實資訊。';
+            } else if (suspectState === 'hostile') {
+                behaviorModifier = '你態度敵對，回答簡短、不耐煩，可能故意模糊重點或提供誤導資訊。';
+            } else {
+                behaviorModifier = '你態度謹慎，只回答被問的問題，不主動提供額外資訊。';
+            }
+
+            switch(uqId) {
+                case 'uq_intro':
+                    promptContext = `自我介紹，職業是${sus.occupation}，說話風格：${sus.speechStyle || sus.personality}`;
+                    break;
+                case 'uq_alibi':
+                    promptContext = `描述案發當時的不在場證明：${sus.alibi}。${sus.alibiIsTrue ? '這是真實的' : '這是謊言，需要編造細節讓它聽起來可信'}`;
+                    if (sus.alibiDetails) {
+                        promptContext += `。時間：${sus.alibiDetails.time}，地點：${sus.alibiDetails.location}`;
+                    }
+                    break;
+                case 'uq_relationship':
+                    promptContext = `描述與死者${gameState.caseData.victim.name}的關係：${sus.relationship}`;
+                    break;
+                case 'uq_lastSeen':
+                    promptContext = `回憶最後一次見到死者的情況，${sus.isKiller ? '需要編造一個合理的謊言' : '據實回答'}`;
+                    break;
+                case 'uq_motive':
+                    promptContext = `被問是否有殺人動機，${sus.isKiller ? '你是兇手但要否認，真實動機是' + (sus.hiddenMotive || sus.motive) + '，但你會說沒有動機或轉移話題' : '你是無辜的，但要隱藏' + sus.secret}`;
+                    break;
+                case 'uq_others':
+                    promptContext = `說出你懷疑誰，${sus.isKiller ? '嘗試栽贓其他嫌疑人：' + (sus.misleadingInfo || '轉移話題') : '可以說出你的真實懷疑或表示不清楚'}`;
+                    break;
+            }
+
+            const prompt = `你扮演嫌疑人${sus.name}，${sus.age}歲，${sus.occupation}。
+性格：${sus.personality}。說話風格：${sus.speechStyle || '一般'}。
+${sus.isKiller ? '你是真兇，需要掩飾自己，適時提供誤導' : '你是無辜的'}。
+${behaviorModifier}
+現在偵探問你：${uq.question}
+情境：${promptContext}
+
+【重要】請用以下JSON格式回覆：
+\`\`\`json
+{
+  "answer": "你的回答內容（2-3句自然對話）"
+}
+\`\`\``;
+
+            const response = await callAI(prompt);
+            let answer = '';
+
+            // 解析 JSON 格式回覆
+            if (response) {
+                try {
+                    let jsonStr = response;
+                    const match = jsonStr.match(/\`\`\`(?:json)?\s*([\s\S]*?)\s*\`\`\`/);
+                    if (match) jsonStr = match[1];
+                    const firstBrace = jsonStr.indexOf('{');
+                    const lastBrace = jsonStr.lastIndexOf('}');
+                    if (firstBrace !== -1 && lastBrace > firstBrace) {
+                        jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
+                    }
+                    const parsed = JSON.parse(jsonStr);
+                    answer = parsed.answer || '';
+                } catch (e) {
+                    // 如果 JSON 解析失敗，嘗試直接使用回覆
+                    answer = response.replace(/\`\`\`json|\`\`\`|\{|\}|"answer":|"/g, '').trim();
+                }
+            }
+
+            // Handle empty or invalid responses
+            if (!answer || answer.trim() === '' || answer === '...') {
+                // Store retry info for manual refresh
+                gameState.lastFailedDialogue = { uqId, suspectId, prompt };
+                answer = '（對話生成失敗）';
+                addDialogueWithRetry('suspect', answer);
+            } else {
+                // Hostile suspects might provide misleading info
+                if (suspectState === 'hostile' && sus.isKiller && Math.random() < 0.3 && sus.misleadingInfo) {
+                    answer += ' ' + sus.misleadingInfo;
+                }
+                addDialogue('suspect', answer);
+            }
+
+            // Record as testimony for certain questions
+            if (['uq_alibi', 'uq_relationship', 'uq_motive', 'uq_lastSeen'].includes(uqId)) {
+                const label = uqId === 'uq_alibi' ? '不在場證明' :
+                              uqId === 'uq_relationship' ? '與死者關係' :
+                              uqId === 'uq_motive' ? '動機問題' : '最後見面';
+                gameState.testimonies.push({
+                    suspectId: suspectId,
+                    content: `（${label}）${answer.substring(0, 80)}`
+                });
+                renderTestimonies();
+            }
+
+            renderDialogueOptions();
+            updateProgress();
+        }
+
+        // Handle counter-questions from hostile suspects
+        async function handleCounterQuestion(counterQ, sus) {
+            showToast('嫌疑人反問', '需要消耗AP應對', true);
+
+            // Show counter-question options
+            $('dialogueOptions').innerHTML = `
+                <div class="p-2 bg-red-50 dark:bg-red-900/20 border border-red-300 mb-2 text-sm">
+                    <p class="text-red-600 font-medium"><i class="fas fa-question-circle mr-1"></i>嫌疑人反問你：</p>
+                    <p class="text-ink-700 dark:text-ink-300 mt-1 italic">"${counterQ}"</p>
+                </div>
+                <div class="space-y-1">
+                    <button class="choice-btn text-sm flex items-center" onclick="respondToCounter('firm')">
+                        <i class="fas fa-shield mr-2 text-blue-500 w-4"></i>
+                        <span class="flex-1">堅定回應：「我問問題，你回答」</span>
+                        <span class="text-xs text-ink-400">-1AP</span>
+                    </button>
+                    <button class="choice-btn text-sm flex items-center" onclick="respondToCounter('diplomatic')">
+                        <i class="fas fa-handshake mr-2 text-green-500 w-4"></i>
+                        <span class="flex-1">外交回應：「這是例行調查」</span>
+                        <span class="text-xs text-green-600">免費</span>
+                    </button>
+                    <button class="choice-btn text-sm flex items-center" onclick="respondToCounter('retreat')">
+                        <i class="fas fa-arrow-rotate-left mr-2 text-yellow-500 w-4"></i>
+                        <span class="flex-1">暫時退讓：換個問題</span>
+                        <span class="text-xs text-green-600">免費</span>
+                    </button>
+                </div>
+            `;
+        }
+
+        async function respondToCounter(responseType) {
+            const suspectId = gameState.currentSuspectId;
+            const sus = gameState.caseData.suspects.find(s => s.id === suspectId);
+
+            if (responseType === 'firm') {
+                if (!useAP(1)) return;
+                addDialogue('player', '我問問題，你回答。這是調查程序。');
+                modifyTrust(suspectId, -5);
+                const hostileResp = sus.hostileResponses?.[Math.floor(Math.random() * (sus.hostileResponses?.length || 1))] || '好吧...';
+                addDialogue('suspect', hostileResp);
+            } else if (responseType === 'diplomatic') {
+                addDialogue('player', '這只是例行調查，希望你能配合。');
+                modifyTrust(suspectId, 5);
+                const coopResp = sus.cooperativeResponses?.[Math.floor(Math.random() * (sus.cooperativeResponses?.length || 1))] || '好吧，我配合。';
+                addDialogue('suspect', coopResp);
+            } else {
+                addDialogue('player', '好，我們換個話題。');
+            }
+
+            renderDialogueOptions();
+            updateProgress();
+        }
+
+        async function selectOption(optId) {
+            const opts = gameState.caseData.dialogueOptions?.[gameState.currentSuspectId] || [];
+            const opt = opts.find(o => o.id === optId);
+            if (!opt) return;
+            if (!useAP(opt.apCost || 1)) return;
+
+            const sus = gameState.caseData.suspects.find(s => s.id === gameState.currentSuspectId);
+            if (!sus) return;
+
+            addDialogue('player', opt.question);
+            $('dialogueOptions').innerHTML = '<div class="text-center py-3"><span class="loading-dots text-ink-400"><span>.</span><span>.</span><span>.</span></span></div>';
+
+            // 即時調用 AI 生成答案
+            const suspectState = getSuspectState(gameState.currentSuspectId);
+            let behaviorGuide = '';
+            if (suspectState === 'hostile') {
+                behaviorGuide = '你態度不耐煩，回答簡短且帶有防備。';
+            } else if (suspectState === 'cooperative') {
+                behaviorGuide = '你態度合作，願意提供詳細資訊。';
+            } else {
+                behaviorGuide = '你態度謹慎，有選擇性地回答。';
+            }
+
+            const prompt = `你扮演嫌疑人${sus.name}，${sus.age}歲，${sus.occupation}。
+性格：${sus.personality}，說話風格：${sus.speechStyle}。
+與死者關係：${sus.relationship || '未知'}。
+你的不在場證明：${sus.alibi || '未提供'}。
+${sus.isKiller ? '【重要】你是真兇，需要隱藏真相，可能說謊但要自然。' : '你是無辜的，如實回答。'}
+${behaviorGuide}
+
+偵探問你：「${opt.question}」
+
+【重要】請用以下JSON格式回覆：
+\`\`\`json
+{
+  "answer": "你的回答內容（2-3句自然對話）"
+}
+\`\`\``;
+
+            const response = await callAI(prompt);
+            let finalAnswer = '';
+
+            // 解析 JSON 格式回覆
+            if (response) {
+                try {
+                    let jsonStr = response;
+                    const match = jsonStr.match(/\`\`\`(?:json)?\s*([\s\S]*?)\s*\`\`\`/);
+                    if (match) jsonStr = match[1];
+                    const firstBrace = jsonStr.indexOf('{');
+                    const lastBrace = jsonStr.lastIndexOf('}');
+                    if (firstBrace !== -1 && lastBrace > firstBrace) {
+                        jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
+                    }
+                    const parsed = JSON.parse(jsonStr);
+                    finalAnswer = parsed.answer || '';
+                } catch (e) {
+                    // 如果 JSON 解析失敗，嘗試直接使用回覆
+                    finalAnswer = response.replace(/\`\`\`json|\`\`\`|\{|\}|"answer":|"/g, '').trim();
+                }
+            }
+
+            if (!finalAnswer) finalAnswer = '……我不太想回答這個問題。';
+
+            addDialogue('suspect', finalAnswer);
+
+            // 記錄口供
+            gameState.testimonies.push({ suspectId: gameState.currentSuspectId, content: finalAnswer.substring(0, 80) });
+            renderTestimonies();
+
+            renderDialogueOptions();
+            updateProgress();
+        }
+
+        function endInterrogation() {
+            $('sceneView').classList.remove('hidden');
+            $('dialogueView').classList.add('hidden');
+            gameState.currentSuspectId = null;
+            renderScene();
+        }
+
+        // ============ Evidence Confrontation System ============
+        let selectedConfrontationEvidence = null;
+        let selectedConfrontationTestimony = null;
+
+        function openConfrontationModal() {
+            if (!gameState.currentSuspectId) return;
+            if (gameState.collectedEvidence.length === 0) {
+                showToast('無證據', '需要先收集證據', true);
+                return;
+            }
+
+            selectedConfrontationEvidence = null;
+            selectedConfrontationTestimony = null;
+
+            // Render evidence list
+            $('confrontationEvidenceList').innerHTML = gameState.collectedEvidence.map(id => {
+                const ev = gameState.caseData.evidence.find(e => e.id === id);
+                return `<div class="p-2 border border-ink-200 bg-white dark:bg-ink-900 cursor-pointer hover:border-accent-500 text-sm" data-ev-id="${id}" onclick="selectConfrontationEvidence('${id}')">
+                    <i class="fas fa-puzzle-piece text-accent-500 mr-1"></i>${ev?.name || '?'}
+                </div>`;
+            }).join('');
+
+            // Render testimony list (only from current suspect)
+            const suspectTestimonies = gameState.testimonies.filter(t => t.suspectId === gameState.currentSuspectId);
+            if (suspectTestimonies.length === 0) {
+                $('confrontationTestimonyList').innerHTML = '<p class="text-xs text-ink-400">此嫌疑人尚無口供記錄</p>';
+            } else {
+                $('confrontationTestimonyList').innerHTML = suspectTestimonies.map((t, i) => {
+                    const idx = gameState.testimonies.indexOf(t);
+                    return `<div class="p-2 border border-ink-200 bg-white dark:bg-ink-900 cursor-pointer hover:border-accent-500 text-xs" data-testimony-idx="${idx}" onclick="selectConfrontationTestimony(${idx})">
+                        <i class="fas fa-quote-left text-ink-400 mr-1"></i>${t.content.substring(0, 40)}...
+                    </div>`;
+                }).join('');
+            }
+
+            $('confirmConfrontationBtn').disabled = true;
+            $('confrontationModal').classList.remove('hidden');
+        }
+
+        function selectConfrontationEvidence(evId) {
+            selectedConfrontationEvidence = evId;
+            // Update UI
+            $('confrontationEvidenceList').querySelectorAll('[data-ev-id]').forEach(el => {
+                el.classList.toggle('border-accent-500', el.dataset.evId === evId);
+                el.classList.toggle('bg-accent-500/10', el.dataset.evId === evId);
+            });
+            $('confirmConfrontationBtn').disabled = !selectedConfrontationEvidence;
+        }
+
+        function selectConfrontationTestimony(idx) {
+            selectedConfrontationTestimony = idx;
+            // Update UI
+            $('confrontationTestimonyList').querySelectorAll('[data-testimony-idx]').forEach(el => {
+                el.classList.toggle('border-orange-500', el.dataset.testimonyIdx == idx);
+                el.classList.toggle('bg-orange-500/10', el.dataset.testimonyIdx == idx);
+            });
+        }
+
+        async function confirmConfrontation() {
+            if (!selectedConfrontationEvidence) return;
+            if (!useAP(3)) return;
+
+            closeModal('confrontationModal');
+
+            const suspectId = gameState.currentSuspectId;
+            const sus = gameState.caseData.suspects.find(s => s.id === suspectId);
+            const ev = gameState.caseData.evidence.find(e => e.id === selectedConfrontationEvidence);
+
+            if (!sus || !ev) return;
+
+            const testimony = selectedConfrontationTestimony !== null ? gameState.testimonies[selectedConfrontationTestimony] : null;
+
+            addDialogue('player', `（拿出「${ev.name}」進行對質）${testimony ? `你之前說「${testimony.content.substring(0, 30)}...」，但這個證據顯示...` : '請解釋這個證據。'}`);
+            $('dialogueOptions').innerHTML = '<div class="text-center py-3"><span class="loading-dots text-ink-400"><span>.</span><span>.</span><span>.</span></span></div>';
+
+            let response = '';
+            let trustChange = 0;
+            let revealsInfo = null;
+
+            // 全部使用即時 AI 生成對質回應
+            const suspectState = getSuspectState(suspectId);
+            let behaviorGuide = '';
+            if (suspectState === 'hostile') {
+                behaviorGuide = '你很不耐煩，可能拒絕回應或反駁。';
+            } else if (suspectState === 'cooperative') {
+                behaviorGuide = '你願意解釋，但如果是兇手則會編造合理藉口。';
+            } else {
+                behaviorGuide = '你謹慎地回應。';
+            }
+
+            const prompt = `你扮演嫌疑人${sus.name}，${sus.age}歲，${sus.occupation}。
+性格：${sus.personality}。${sus.isKiller ? '你是真兇，面對關鍵證據需要撒謊或轉移話題' : '你是無辜的'}。
+${behaviorGuide}
+
+偵探用證據「${ev.name}」（${ev.description}）來質問你。
+${testimony ? `之前你說過：「${testimony.content}」` : ''}
+
+【重要】請用以下JSON格式回覆：
+\`\`\`json
+{
+  "answer": "你的回答內容（2-3句回應，如果是兇手遇到關鍵證據要表現不自然）"
+}
+\`\`\``;
+
+            const resp = await callAI(prompt);
+
+            // 解析 JSON 格式回覆
+            if (resp) {
+                try {
+                    let jsonStr = resp;
+                    const match = jsonStr.match(/\`\`\`(?:json)?\s*([\s\S]*?)\s*\`\`\`/);
+                    if (match) jsonStr = match[1];
+                    const firstBrace = jsonStr.indexOf('{');
+                    const lastBrace = jsonStr.lastIndexOf('}');
+                    if (firstBrace !== -1 && lastBrace > firstBrace) {
+                        jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
+                    }
+                    const parsed = JSON.parse(jsonStr);
+                    response = parsed.answer || '';
+                } catch (e) {
+                    response = resp.replace(/\`\`\`json|\`\`\`|\{|\}|"answer":|"/g, '').trim();
+                }
+            }
+            if (!response) response = '...我不知道你在說什麼。';
+
+            // If evidence points to this suspect and they're the killer
+            if (ev.pointsTo === suspectId || ev.matchesSuspect === suspectId) {
+                trustChange = -10;
+                if (sus.isKiller) {
+                    revealsInfo = '嫌疑人的反應顯得不自然';
+                }
+            }
+
+            addDialogue('suspect', response);
+
+            if (trustChange !== 0) {
+                modifyTrust(suspectId, trustChange);
+            }
+
+            if (revealsInfo) {
+                showToast('發現線索', revealsInfo);
+                gameState.testimonies.push({
+                    suspectId: 'system',
+                    content: `[對質發現] ${revealsInfo}`
+                });
+                renderTestimonies();
+            }
+
+            // Record testimony from confrontation
+            gameState.testimonies.push({
+                suspectId: suspectId,
+                content: `（對質${ev.name}）${response.substring(0, 60)}`
+            });
+            renderTestimonies();
+
+            renderDialogueOptions();
+            updateProgress();
+        }
+
+
+        // ============ Contradiction System ============
+        function openContradictionModal() {
+            gameState.selectedContradictions = [];
+            const content = gameState.testimonies.map((t, i) => {
+                const sus = gameState.caseData.suspects.find(s => s.id === t.suspectId);
+                return `<div class="contradiction-item text-sm" data-idx="${i}" onclick="toggleContradictionSelect(${i})">
+                    <p class="font-medium text-xs text-accent-600">${sus?.name || '?'}</p>
+                    <p class="text-xs">"${t.content}"</p>
+                </div>`;
+            }).join('');
+            $('contradictionModalContent').innerHTML = content || '<p class="text-sm text-ink-400 text-center py-4">需要先收集口供</p>';
+            $('confirmContradictionBtn').disabled = true;
+            $('contradictionModal').classList.remove('hidden');
+        }
+
+        function toggleContradictionSelect(idx) {
+            const items = $('contradictionModalContent').querySelectorAll('.contradiction-item');
+            const item = items[idx];
+
+            if (gameState.selectedContradictions.includes(idx)) {
+                gameState.selectedContradictions = gameState.selectedContradictions.filter(i => i !== idx);
+                item.classList.remove('selected');
+            } else if (gameState.selectedContradictions.length < 2) {
+                gameState.selectedContradictions.push(idx);
+                item.classList.add('selected');
+            }
+
+            $('confirmContradictionBtn').disabled = gameState.selectedContradictions.length !== 2;
+        }
+
+        async function confirmContradiction() {
+            if (!useAP(1)) return;
+
+            const [i1, i2] = gameState.selectedContradictions;
+            const t1 = gameState.testimonies[i1];
+            const t2 = gameState.testimonies[i2];
+
+            closeModal('contradictionModal');
+
+            // 顯示載入提示
+            showToast('AI正在分析矛盾...', 'fa-spinner fa-spin');
+
+            // 使用AI判定是否有矛盾
+            const aiResult = await detectContradictionWithAI(t1, t2);
+
+            if (aiResult.isContradiction) {
+                // 建立矛盾物件
+                const contradictionId = 'c_' + Date.now();
+                const contradiction = {
+                    id: contradictionId,
+                    testimony1: { suspectId: t1.suspectId, content: t1.content },
+                    testimony2: { suspectId: t2.suspectId, content: t2.content },
+                    truth: aiResult.truth,
+                    analysis: aiResult.analysis
+                };
+
+                // 加入已發現矛盾
+                if (!gameState.caseData.contradictions) gameState.caseData.contradictions = [];
+                gameState.caseData.contradictions.push(contradiction);
+                gameState.discoveredContradictions.push(contradictionId);
+
+                showToast('發現矛盾！', aiResult.truth);
+                renderContradictions();
+                updateProgress();
+
+                // 自動觸發矛盾審問
+                triggerContradictionInterrogation(contradiction, t1, t2);
+            } else {
+                showToast('並無矛盾', aiResult.reason || '這兩條口供沒有衝突', true);
+            }
+        }
+
+        async function detectContradictionWithAI(t1, t2) {
+            const sus1 = gameState.caseData.suspects.find(s => s.id === t1.suspectId);
+            const sus2 = gameState.caseData.suspects.find(s => s.id === t2.suspectId);
+
+            const prompt = `你是一位專業偵探，正在分析兩條口供是否存在矛盾。
+
+口供1：
+來源：${sus1?.name || '系統記錄'}
+內容：${t1.content}
+
+口供2：
+來源：${sus2?.name || '系統記錄'}
+內容：${t2.content}
+
+請分析這兩條口供是否存在邏輯矛盾、時間矛盾、地點矛盾或其他不一致之處。
+
+判斷標準：
+1. 時間上的矛盾（兩人對同一時間的描述不一致）
+2. 地點上的矛盾（兩人對某人位置的描述不一致）
+3. 事件上的矛盾（兩人對同一事件的描述不一致）
+4. 邏輯上的矛盾（兩個陳述無法同時為真）
+
+【重要】請用以下JSON格式回覆：
+\`\`\`json
+{
+  "isContradiction": true/false,
+  "truth": "如果有矛盾，簡述矛盾點（1句話）",
+  "analysis": "詳細分析（2-3句話）",
+  "reason": "如果無矛盾，說明為何沒有矛盾"
+}
+\`\`\``;
+
+            const response = await callAI(prompt);
+            let result = { isContradiction: false, truth: '', analysis: '', reason: '無法分析' };
+
+            if (response) {
+                try {
+                    let jsonStr = response;
+                    const match = jsonStr.match(/\`\`\`(?:json)?\s*([\s\S]*?)\s*\`\`\`/);
+                    if (match) jsonStr = match[1];
+                    const firstBrace = jsonStr.indexOf('{');
+                    const lastBrace = jsonStr.lastIndexOf('}');
+                    if (firstBrace !== -1 && lastBrace > firstBrace) {
+                        jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
+                    }
+                    result = JSON.parse(jsonStr);
+                } catch (e) {
+                    // 嘗試從文字中判斷
+                    const lower = response.toLowerCase();
+                    result.isContradiction = lower.includes('矛盾') || lower.includes('contradiction') || lower.includes('inconsisten');
+                    result.analysis = response.replace(/\`\`\`json|\`\`\`|\{|\}|"/g, '').trim().substring(0, 200);
+                }
+            }
+
+            return result;
+        }
+
+        // ============ Contradiction Interrogation ============
+        async function triggerContradictionInterrogation(contradiction, testimony1, testimony2) {
+            // 找到相關嫌疑人
+            const sus1 = gameState.caseData.suspects.find(s => s.id === contradiction.testimony1.suspectId);
+            const sus2 = gameState.caseData.suspects.find(s => s.id === contradiction.testimony2.suspectId);
+
+            // 顯示審問對話框
+            showContradictionInterrogationModal(contradiction, sus1, sus2, testimony1, testimony2);
+        }
+
+        function showContradictionInterrogationModal(contradiction, sus1, sus2, t1, t2) {
+            const modalHtml = `
+                <div id="contradictionInterrogationModal" class="modal-overlay">
+                    <div class="modal-content animate-slide-up max-w-lg">
+                        <div class="p-4">
+                            <div class="flex items-center gap-2 mb-3">
+                                <i class="fas fa-triangle-exclamation text-red-500 text-xl"></i>
+                                <h3 class="font-serif font-bold text-lg">矛盾審問</h3>
+                            </div>
+                            <div class="bg-red-50 dark:bg-red-900/20 p-3 mb-3 border-l-2 border-red-500">
+                                <p class="text-sm font-medium text-red-700 mb-2">發現口供矛盾！</p>
+                                <div class="text-xs space-y-1">
+                                    <p><i class="fas fa-user mr-1"></i><strong>${sus1?.name}：</strong>${t1.content}</p>
+                                    <p><i class="fas fa-user mr-1"></i><strong>${sus2?.name}：</strong>${t2.content}</p>
+                                </div>
+                            </div>
+                            <div id="interrogationResponse" class="scene-box p-3 mb-3 min-h-[60px]">
+                                <i class="fas fa-spinner fa-spin mr-1"></i>正在審問嫌疑人...
+                            </div>
+                            <button onclick="closeContradictionInterrogation('${contradiction.id}')" class="w-full py-2 bg-accent-500 hover:bg-accent-600 text-white text-sm" id="closeInterrogationBtn" disabled>
+                                <i class="fas fa-check mr-1"></i>記錄為新證據
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.body.insertAdjacentHTML('beforeend', modalHtml);
+
+            // 呼叫AI進行審問
+            performContradictionInterrogation(contradiction, sus1, sus2, t1, t2);
+        }
+
+        async function performContradictionInterrogation(contradiction, sus1, sus2, t1, t2) {
+            const prompt = `你是一位正在審問的偵探。發現了兩位嫌疑人的口供矛盾：
+
+嫌疑人1：${sus1?.name}（${sus1?.relationship}）
+口供1：${t1.content}
+
+嫌疑人2：${sus2?.name}（${sus2?.relationship}）
+口供2：${t2.content}
+
+矛盾點：${contradiction.truth}
+
+請以偵探的身份，解釋這個矛盾可能的原因，並指出哪一方可能在說謊或隱瞞什麼。
+
+【重要】請用以下JSON格式回覆：
+\`\`\`json
+{
+  "analysis": "矛盾分析（2-3句話解釋矛盾的可能原因）",
+  "suspicion": "懷疑對象和理由（指出更可疑的一方）",
+  "newClue": "新線索（從矛盾中發現的新線索或推論）"
+}
+\`\`\``;
+
+            const response = await callAI(prompt);
+            let analysis = { analysis: '', suspicion: '', newClue: '' };
+
+            if (response) {
+                try {
+                    let jsonStr = response;
+                    const match = jsonStr.match(/\`\`\`(?:json)?\s*([\s\S]*?)\s*\`\`\`/);
+                    if (match) jsonStr = match[1];
+                    const firstBrace = jsonStr.indexOf('{');
+                    const lastBrace = jsonStr.lastIndexOf('}');
+                    if (firstBrace !== -1 && lastBrace > firstBrace) {
+                        jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
+                    }
+                    analysis = JSON.parse(jsonStr);
+                } catch (e) {
+                    analysis.analysis = response.replace(/\`\`\`json|\`\`\`|\{|\}|"/g, '').trim();
+                }
+            }
+
+            // 儲存審問結果
+            gameState.contradictionInterrogations[contradiction.id] = {
+                statement1: { suspect: sus1?.name, content: t1.content },
+                statement2: { suspect: sus2?.name, content: t2.content },
+                response: analysis
+            };
+
+            // 更新對話框
+            $('interrogationResponse').innerHTML = `
+                <div class="space-y-2 text-sm">
+                    <div class="border-l-2 border-blue-500 pl-2">
+                        <p class="font-medium text-blue-600 text-xs mb-1"><i class="fas fa-search mr-1"></i>矛盾分析</p>
+                        <p class="text-ink-700 dark:text-ink-300">${analysis.analysis || '無法分析'}</p>
+                    </div>
+                    <div class="border-l-2 border-amber-500 pl-2">
+                        <p class="font-medium text-amber-600 text-xs mb-1"><i class="fas fa-user-secret mr-1"></i>懷疑對象</p>
+                        <p class="text-ink-700 dark:text-ink-300">${analysis.suspicion || '需要更多調查'}</p>
+                    </div>
+                    <div class="border-l-2 border-green-500 pl-2">
+                        <p class="font-medium text-green-600 text-xs mb-1"><i class="fas fa-lightbulb mr-1"></i>新線索</p>
+                        <p class="text-ink-700 dark:text-ink-300">${analysis.newClue || '暫無'}</p>
+                    </div>
+                </div>
+            `;
+            $('closeInterrogationBtn').disabled = false;
+
+            // 將矛盾點作為新證據加入
+            const contradictionEvidence = {
+                id: 'contradiction_' + contradiction.id,
+                name: `矛盾點：${sus1?.name} vs ${sus2?.name}`,
+                description: `【口供1】${sus1?.name}：${t1.content}\n【口供2】${sus2?.name}：${t2.content}\n\n【分析】${analysis.analysis || ''}\n【懷疑】${analysis.suspicion || ''}\n【新線索】${analysis.newClue || ''}`,
+                canAnalyze: false,
+                isContradiction: true
+            };
+            gameState.caseData.evidence.push(contradictionEvidence);
+            gameState.collectedEvidence.push(contradictionEvidence.id);
+            gameState.newEvidenceIds.push(contradictionEvidence.id);
+            renderEvidence();
+        }
+
+        function closeContradictionInterrogation(contradictionId) {
+            const modal = $('contradictionInterrogationModal');
+            if (modal) modal.remove();
+            showToast('矛盾點已記錄為新證據', 'fa-file-alt');
+        }
+
+        // ============ Deduction System ============
+        function openDeductionModal(type) {
+            gameState.currentDeductionType = type;
+            let content = '';
+
+            if (type === 'killer') {
+                content = gameState.caseData.suspects.map(s => `
+                    <button class="choice-btn text-sm" onclick="selectDeduction('${s.id}')">
+                        <span class="suspect-icon text-xs mr-2" style="width:24px;height:24px">${s.name.charAt(0)}</span>
+                        ${s.name} - ${s.relationship}
+                    </button>`).join('');
+                $('deductionModalTitle').textContent = '選擇兇手';
+            } else {
+                // Only show evidence for motive/method selection
+                content = gameState.collectedEvidence.map(id => {
+                    const ev = gameState.caseData.evidence.find(e => e.id === id);
+                    return `<button class="choice-btn text-sm" onclick="selectDeduction('${id}')">
+                        <i class="fas fa-puzzle-piece text-accent-500 mr-2"></i>${ev?.name || '?'}
+                    </button>`;
+                }).join('');
+                $('deductionModalTitle').textContent = type === 'motive' ? '選擇動機證據' : '選擇手法證據';
+            }
+
+            $('deductionModalContent').innerHTML = content || '<p class="text-sm text-ink-400 text-center py-4">需要先收集證據</p>';
+            $('deductionModal').classList.remove('hidden');
+        }
+
+        function selectDeduction(id) {
+            const type = gameState.currentDeductionType;
+            gameState.deduction[type] = id;
+
+            const slot = $(`deduction${type.charAt(0).toUpperCase() + type.slice(1)}`);
+            if (type === 'killer') {
+                const s = gameState.caseData.suspects.find(x => x.id === id);
+                slot.innerHTML = `<i class="fas fa-user-secret text-red-500 mr-1"></i>${s?.name || '?'}`;
+            } else {
+                const ev = gameState.caseData.evidence.find(e => e.id === id);
+                slot.innerHTML = `<i class="fas fa-puzzle-piece text-accent-500 mr-1"></i>${ev?.name || '?'}`;
+            }
+            slot.classList.add('filled');
+
+            closeModal('deductionModal');
+            checkAccuseButton();
+            updateProgress();
+        }
+
+        function showEvidenceDetail(evId) {
+            const ev = gameState.caseData.evidence.find(e => e.id === evId);
+            if (!ev) return;
+
+            // 標記為已讀
+            markEvidenceAsRead(evId);
+
+            $('evidenceModalTitle').textContent = ev.name;
+
+            // Check if this is biological evidence that needs analysis
+            if (ev.canAnalyze) {
+                // Check if this evidence has been compared
+                const comparisonResult = gameState.comparisonResults.find(r => r.evidenceId === evId);
+                if (comparisonResult) {
+                    // Has been analyzed - show result
+                    const matchedSuspect = gameState.caseData.suspects.find(s => s.id === comparisonResult.suspectId);
+                    const resultText = comparisonResult.isMatch
+                        ? `【化驗結果】此證據與 ${matchedSuspect?.name || '?'} 的DNA/指紋吻合！`
+                        : `【化驗結果】此證據與 ${matchedSuspect?.name || '?'} 的樣本不吻合`;
+                    $('evidenceModalDesc').innerHTML = `
+                        <p class="mb-2">${ev.description}</p>
+                        <div class="mt-2 p-2 ${comparisonResult.isMatch ? 'bg-red-50 dark:bg-red-900/20 border-l-2 border-red-500' : 'bg-gray-50 dark:bg-ink-800 border-l-2 border-gray-400'}">
+                            <i class="fas ${comparisonResult.isMatch ? 'fa-check-circle text-red-500' : 'fa-times-circle text-gray-500'} mr-1"></i>
+                            ${resultText}
+                        </div>
+                    `;
+                } else {
+                    // Not yet analyzed - show unknown status
+                    $('evidenceModalDesc').innerHTML = `
+                        <p class="mb-2 text-ink-500">${ev.description}</p>
+                        <div class="mt-2 p-2 bg-yellow-50 dark:bg-yellow-900/20 border-l-2 border-yellow-500">
+                            <i class="fas fa-question-circle text-yellow-500 mr-1"></i>
+                            【來源未知】需要前往鑑證科化驗所進行DNA/指紋比對，確認此證據的來源。
+                        </div>
+                    `;
+                }
+            } else {
+                $('evidenceModalDesc').textContent = ev.description;
+            }
+
+            $('evidenceModal').classList.remove('hidden');
+        }
+
+        // 顯示調查熱點詳情彈窗
+        function showHotspotDetailModal(h) {
+            $('hotspotModalTitle').textContent = h.name;
+            $('hotspotModalDesc').textContent = h.description;
+
+            // 如果有對應證據，顯示證據資訊
+            if (h.evidenceId) {
+                const ev = gameState.caseData.evidence.find(e => e.id === h.evidenceId);
+                if (ev) {
+                    $('hotspotModalEvidenceName').textContent = `已收集證據：${ev.name}`;
+                    $('hotspotModalEvidence').classList.remove('hidden');
+                } else {
+                    $('hotspotModalEvidenceName').textContent = `已收集證據：${h.name}`;
+                    $('hotspotModalEvidence').classList.remove('hidden');
+                }
+            } else {
+                $('hotspotModalEvidence').classList.add('hidden');
+            }
+
+            $('hotspotModal').classList.remove('hidden');
+        }
+
+        // ============ Accusation ============
+        $('accuseBtn').addEventListener('click', () => {
+            const d = gameState.deduction;
+            const killer = gameState.caseData.suspects.find(s => s.id === d.killer);
+            const motive = gameState.caseData.evidence.find(e => e.id === d.motive);
+            const method = gameState.caseData.evidence.find(e => e.id === d.method);
+
+            $('accuseSummary').innerHTML = `
+                <p><strong><i class="fas fa-user-secret text-red-500 mr-1"></i>兇手：</strong>${killer?.name || '未選擇'}</p>
+                <p><strong><i class="fas fa-fire text-orange-500 mr-1"></i>動機：</strong>${motive?.name || '未選擇'}</p>
+                <p><strong><i class="fas fa-skull text-purple-500 mr-1"></i>手法：</strong>${method?.name || '未選擇'}</p>
+            `;
+            $('accuseModal').classList.remove('hidden');
+        });
+
+        async function confirmAccusation() {
+            closeModal('accuseModal');
+
+            // 顯示結果彈窗（載入狀態）
+            $('resultLoading').classList.remove('hidden');
+            $('resultContent').classList.add('hidden');
+            $('resultModal').classList.remove('hidden');
+
+            const sol = gameState.caseData.solution;
+            const d = gameState.deduction;
+
+            // 取得玩家選擇
+            const playerKiller = gameState.caseData.suspects.find(s => s.id === d.killer);
+            const playerMotive = gameState.caseData.evidence.find(e => e.id === d.motive);
+            const playerMethod = gameState.caseData.evidence.find(e => e.id === d.method);
+
+            // 取得正確答案
+            const realKiller = gameState.caseData.suspects.find(s => s.isKiller);
+            const correctMotive = gameState.caseData.evidence.find(e => e.id === sol.motiveEvidence);
+            const correctMethod = gameState.caseData.evidence.find(e => e.id === sol.methodEvidence);
+
+            // 基本比對
+            const killerCorrect = d.killer === sol.killerId;
+            const motiveCorrect = d.motive === sol.motiveEvidence;
+            const methodCorrect = d.method === sol.methodEvidence;
+            const allCorrect = killerCorrect && motiveCorrect && methodCorrect;
+
+            // 呼叫AI審核
+            const aiReview = await performAIReview(playerKiller, playerMotive, playerMethod, realKiller, correctMotive, correctMethod, killerCorrect, motiveCorrect, methodCorrect);
+
+            // 計算分數
+            let score = 0;
+            if (killerCorrect) score += 40;
+            if (motiveCorrect) score += 30;
+            if (methodCorrect) score += 30;
+
+            // AI可接受性加分（如果AI認為推理合理但答案不完全正確）
+            if (aiReview.acceptable && !allCorrect) {
+                score += 15;
+            }
+
+            const apBonus = Math.floor(gameState.actionPoints / 5);
+            score = Math.min(100, score + apBonus);
+
+            const grade = allCorrect ? (score >= 90 ? 'S' : score >= 70 ? 'A' : 'B') : (score >= 50 ? 'C' : 'F');
+
+            // 顯示結果
+            $('resultIcon').textContent = allCorrect ? '🎉' : (aiReview.acceptable ? '🤔' : '😔');
+            $('resultTitle').textContent = allCorrect ? '案件偵破！' : (aiReview.acceptable ? '推理可接受' : '舉證失敗');
+            $('resultMessage').innerHTML = allCorrect
+                ? `成功指認真兇 ${realKiller?.name}！<br><small class="text-ink-500">兇手、動機、手法全部正確</small>`
+                : `<span class="${aiReview.acceptable ? 'text-amber-600' : 'text-red-500'}">真兇是 ${realKiller?.name}</span><br><small class="text-ink-500">${killerCorrect ? '✓兇手正確' : '✗兇手錯誤'} ${motiveCorrect ? '✓動機正確' : '✗動機錯誤'} ${methodCorrect ? '✓手法正確' : '✗手法錯誤'}</small>`;
+
+            // AI審核意見
+            $('resultAIReview').innerHTML = aiReview.review || '無法取得AI審核意見';
+
+            // 建議答案
+            $('resultSuggestedAnswer').innerHTML = `
+                <p class="mb-1"><i class="fas fa-user-secret text-red-500 mr-1"></i><strong>兇手：</strong>${realKiller?.name || '?'}</p>
+                <p class="mb-1"><i class="fas fa-fire text-orange-500 mr-1"></i><strong>動機：</strong>${correctMotive?.name || '?'}</p>
+                <p><i class="fas fa-skull text-purple-500 mr-1"></i><strong>手法：</strong>${correctMethod?.name || '?'}</p>
+            `;
+
+            // 分數
+            $('resultScore').textContent = grade;
+
+            // 案件真相
+            let truthText = gameState.caseData.truth || '';
+            gameState.caseData.suspects.forEach(s => {
+                const idPattern = new RegExp(s.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+                truthText = truthText.replace(idPattern, s.name);
+            });
+            $('resultTruth').textContent = truthText;
+
+            // 故事結局
+            $('resultEnding').textContent = aiReview.ending || '';
+
+            // 切換到結果內容
+            $('resultLoading').classList.add('hidden');
+            $('resultContent').classList.remove('hidden');
+        }
+
+        async function performAIReview(playerKiller, playerMotive, playerMethod, realKiller, correctMotive, correctMethod, killerCorrect, motiveCorrect, methodCorrect) {
+            const collectedEvidenceNames = gameState.collectedEvidence.map(id => {
+                const ev = gameState.caseData.evidence.find(e => e.id === id);
+                return ev?.name || id;
+            }).join('、');
+
+            const prompt = `你是一位資深偵探，正在審核另一位偵探的推理結論。
+
+案件背景：
+${gameState.caseData.title}
+受害者：${gameState.caseData.victim.name}（${gameState.caseData.victim.occupation}）
+死因：${gameState.caseData.victim.deathCause}
+
+玩家的推理結論：
+- 兇手：${playerKiller?.name || '未選擇'}（${killerCorrect ? '正確' : '錯誤'}）
+- 動機證據：${playerMotive?.name || '未選擇'}（${motiveCorrect ? '正確' : '錯誤'}）
+- 手法證據：${playerMethod?.name || '未選擇'}（${methodCorrect ? '正確' : '錯誤'}）
+
+正確答案：
+- 真兇：${realKiller?.name}
+- 動機證據：${correctMotive?.name}
+- 手法證據：${correctMethod?.name}
+
+玩家收集的證據：${collectedEvidenceNames}
+
+案件真相：${gameState.caseData.truth || ''}
+
+請評估玩家的推理是否合理（即使答案不完全正確，推理過程是否有道理），並生成一個符合結果的故事結局。
+
+【重要】請用以下JSON格式回覆：
+\`\`\`json
+{
+  "review": "對玩家推理的評價（2-3句話，指出優點和不足）",
+  "acceptable": true/false（推理是否可接受，即使答案不完全正確但邏輯合理也可為true）,
+  "ending": "故事結局（2-3句話，根據玩家是否成功描述不同的結局）"
+}
+\`\`\``;
+
+            const response = await callAI(prompt);
+            let result = { review: '', acceptable: false, ending: '' };
+
+            if (response) {
+                try {
+                    let jsonStr = response;
+                    const match = jsonStr.match(/\`\`\`(?:json)?\s*([\s\S]*?)\s*\`\`\`/);
+                    if (match) jsonStr = match[1];
+                    const firstBrace = jsonStr.indexOf('{');
+                    const lastBrace = jsonStr.lastIndexOf('}');
+                    if (firstBrace !== -1 && lastBrace > firstBrace) {
+                        jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
+                    }
+                    result = JSON.parse(jsonStr);
+                } catch (e) {
+                    result.review = response.replace(/\`\`\`json|\`\`\`|\{|\}|"/g, '').trim();
+                }
+            }
+
+            return result;
+        }
+
+        function returnToHome() {
+            // 隱藏結果彈窗
+            $('resultModal').classList.add('hidden');
+            // 隱藏遊戲畫面，顯示主頁
+            $('gameContainer').classList.add('hidden');
+            $('startScreen').classList.remove('hidden');
+            // 重置遊戲狀態
+            const preservedAI = gameState.selectedAI;
+            gameState = {
+                caseData: null,
+                currentLocation: null,
+                collectedEvidence: [],
+                testimonies: [],
+                actionPoints: 100,
+                maxActionPoints: 100,
+                discoveredContradictions: [],
+                interrogatedSuspects: [],
+                discoveredHotspots: [],
+                unlockedLocations: ['location_a', 'location_b', 'police_station', 'forensic_lab', 'detective_office'],
+                suspectTrust: {},
+                dialogueHistory: [],
+                currentSuspectId: null,
+                selectedContradictions: [],
+                deduction: { killer: null, motive: null, method: null },
+                selectedSuspectSample: null,
+                selectedEvidenceSample: null,
+                comparisonResults: [],
+                currentDeductionType: null,
+                selectedAI: preservedAI, // 保留選擇的AI
+                askedUniversalQuestions: {},
+                confrontationResults: [],
+                counterQuestionCooldown: {},
+                suspectState: {},
+                lastFailedDialogue: null,
+                newEvidenceIds: [],
+                detailedAnalysisResults: {},
+                contradictionInterrogations: {}
+            };
+            // 隱藏紅點
+            updateNotebookBadge();
+        }
+
+        // ============ Tab Switching ============
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                const tab = btn.dataset.tab;
+                $('notebookTab').classList.toggle('hidden', tab !== 'notebook');
+                $('deductionTab').classList.toggle('hidden', tab !== 'deduction');
+                $('mapTab').classList.toggle('hidden', tab !== 'map');
+            });
+        });
+
+        $('evidenceTabBtn').addEventListener('click', () => {
+            $('evidenceTabBtn').className = 'flex-1 px-2 py-1.5 text-xs font-medium bg-accent-500/10 text-accent-600 border border-accent-500/30 flex items-center justify-center gap-1';
+            $('testimonyTabBtn').className = 'flex-1 px-2 py-1.5 text-xs font-medium bg-ink-100 dark:bg-ink-800 text-ink-600 border border-ink-200 flex items-center justify-center gap-1';
+            $('contradictionTabBtn').className = 'flex-1 px-2 py-1.5 text-xs font-medium bg-ink-100 dark:bg-ink-800 text-ink-600 border border-ink-200 flex items-center justify-center gap-1';
+            $('evidenceList').classList.remove('hidden');
+            $('testimonyList').classList.add('hidden');
+            $('contradictionList').classList.add('hidden');
+        });
+
+        $('testimonyTabBtn').addEventListener('click', () => {
+            $('testimonyTabBtn').className = 'flex-1 px-2 py-1.5 text-xs font-medium bg-accent-500/10 text-accent-600 border border-accent-500/30 flex items-center justify-center gap-1';
+            $('evidenceTabBtn').className = 'flex-1 px-2 py-1.5 text-xs font-medium bg-ink-100 dark:bg-ink-800 text-ink-600 border border-ink-200 flex items-center justify-center gap-1';
+            $('contradictionTabBtn').className = 'flex-1 px-2 py-1.5 text-xs font-medium bg-ink-100 dark:bg-ink-800 text-ink-600 border border-ink-200 flex items-center justify-center gap-1';
+            $('testimonyList').classList.remove('hidden');
+            $('evidenceList').classList.add('hidden');
+            $('contradictionList').classList.add('hidden');
+        });
+
+        $('contradictionTabBtn').addEventListener('click', () => {
+            $('contradictionTabBtn').className = 'flex-1 px-2 py-1.5 text-xs font-medium bg-accent-500/10 text-accent-600 border border-accent-500/30 flex items-center justify-center gap-1';
+            $('evidenceTabBtn').className = 'flex-1 px-2 py-1.5 text-xs font-medium bg-ink-100 dark:bg-ink-800 text-ink-600 border border-ink-200 flex items-center justify-center gap-1';
+            $('testimonyTabBtn').className = 'flex-1 px-2 py-1.5 text-xs font-medium bg-ink-100 dark:bg-ink-800 text-ink-600 border border-ink-200 flex items-center justify-center gap-1';
+            $('contradictionList').classList.remove('hidden');
+            $('evidenceList').classList.add('hidden');
+            $('testimonyList').classList.add('hidden');
+        });
+
+        // ============ AI Model Selection ============
+        document.querySelectorAll('input[name="aiModel"]').forEach(radio => {
+            radio.addEventListener('change', (e) => {
+                gameState.selectedAI = e.target.value;
+                $('selectedAI').textContent = e.target.value;
+            });
+        });
+
+        // ============ 偵探提示庫 ============
+        const detectiveTips = [
+            // 遊戲操作提示
+            '💡 點擊地圖上的地點可以前往調查，每個地點都可能藏有關鍵證據。',
+            '🔍 調查現場時，注意觀察熱點區域，點擊可發現隱藏證據。',
+            '📝 所有發現的證據會自動記錄在「物證」欄，隨時可以查閱。',
+            '🗣️ 審訊嫌疑人時，選擇正確的問題可以獲得更多資訊。',
+            '⚖️ 使用「鑑證化驗」功能，可以比對生物證據與嫌疑人的關聯。',
+
+            // 偵探邏輯技巧
+            '🧠 注意嫌疑人口供中的時間點，與其他證人的   詞交叉比對。',
+            '🕐 建立完整的時間軸是破案關鍵，記錄每個人在案發時的位置。',
+            '🎭 嫌疑人可能說謊，觀察他們的前後矛盾之處。',
+            '🔗 物證本身不會說謊，但要思考它為何出現在那個地點。',
+            '❓ 動機、手段、機會——三者缺一不可，真兇必定同時具備。',
+
+            // 進階技巧
+            '⚠️ 不要被表面證據誤導，有些線索是故意設下的煙霧彈。',
+            '🤔 當所有人都有不在場證明時，思考誰的證明最容易偽造。',
+            '👁️ 觀察嫌疑人之間的關係，有時共犯會互相掩護。',
+            '📊 信任度會影響嫌疑人的配合程度，過度施壓可能適得其反。',
+            '🎯 指控前確保證據鏈完整，錯誤的指控會讓真兇逍遙法外。',
+
+            // 遊戲系統提示
+            '⚡ 每次行動都會消耗行動點數，合理規劃調查順序很重要。',
+            '📋 「筆記」功能可以幫助整理思路，記錄重要發現。',
+            '🔄 證據對質可以揭露嫌疑人口供中的矛盾。',
+            '🏆 完美破案需要：正確指認兇手 + 完整證據鏈 + 合理推理。'
+        ];
+
+        let tipInterval = null;
+        let currentTipIndex = 0;
+
+        function startTipRotation() {
+            const tipElement = $('loadingTip');
+            if (!tipElement) return;
+
+            // 隨機打亂提示順序
+            const shuffledTips = [...detectiveTips].sort(() => Math.random() - 0.5);
+            currentTipIndex = 0;
+
+            // 顯示第一條提示
+            tipElement.style.opacity = '1';
+            tipElement.textContent = shuffledTips[currentTipIndex];
+
+            // 每10秒切換提示
+            tipInterval = setInterval(() => {
+                tipElement.style.opacity = '0';
+                setTimeout(() => {
+                    currentTipIndex = (currentTipIndex + 1) % shuffledTips.length;
+                    tipElement.textContent = shuffledTips[currentTipIndex];
+                    tipElement.style.opacity = '1';
+                }, 500);
+            }, 10000);
+        }
+
+        function stopTipRotation() {
+            if (tipInterval) {
+                clearInterval(tipInterval);
+                tipInterval = null;
+            }
+        }
+
+        // ============ Game Start ============
+        $('startBtn').addEventListener('click', async () => {
+            $('startScreen').classList.add('hidden');
+            $('loadingScreen').classList.remove('hidden');
+
+            // 開始提示輪播
+            startTipRotation();
+
+            // 生成案件（不重試，失敗直接返回主頁）
+            $('loadingStatus').textContent = '構建案件中...';
+            $('loadingProgress').style.width = '50%';
+
+            const caseData = await generateCase();
+
+            $('loadingProgress').style.width = '100%';
+
+            if (!caseData) {
+                stopTipRotation();
+                $('loadingStatus').innerHTML = `
+                    <span class="text-red-500">生成失敗</span>
+                    <br><button onclick="location.reload()" class="mt-2 px-4 py-2 bg-accent-500 text-white text-sm hover:bg-accent-600">
+                        <i class="fas fa-rotate-right mr-1"></i>返回主頁
+                    </button>
+                `;
+                return;
+            }
+
+            gameState.caseData = caseData;
+
+            // Initialize trust
+            caseData.suspects.forEach(s => {
+                gameState.suspectTrust[s.id] = s.initialTrust || 70;
+            });
+
+            // 將時序內容轉換為起始口供
+            if (caseData.timeline && caseData.timeline.length > 0) {
+                caseData.timeline.forEach(t => {
+                    // 嘗試根據witness找到對應的嫌疑人
+                    let witnessId = 'system';
+                    if (t.witness) {
+                        const matchedSuspect = caseData.suspects.find(s => t.witness.includes(s.name));
+                        if (matchedSuspect) witnessId = matchedSuspect.id;
+                    }
+                    gameState.testimonies.push({
+                        suspectId: witnessId,
+                        content: `【${t.time}】${t.event}${t.witness ? ' (' + t.witness + ')' : ''}`,
+                        isTimeline: true
+                    });
+                });
+            }
+
+            // 停止提示輪播
+            stopTipRotation();
+
+            await new Promise(r => setTimeout(r, 300));
+
+            $('loadingScreen').classList.add('hidden');
+            $('gameScreen').classList.remove('hidden');
+
+            $('caseTitle').textContent = caseData.title;
+            $('caseSubtitle').textContent = caseData.caseNumber || 'CASE #001';
+
+            // 預設偵探事務所為第一個顯示地點
+            gameState.currentLocation = 'detective_office';
+            renderLocations();
+            renderScene();
+            renderEvidence();
+            renderTestimonies();
+            renderContradictions();
+            updateAPDisplay();
+        });
+    </script>
+</body>
+</html>
+
