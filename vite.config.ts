@@ -6,7 +6,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    base: '/Dossier-Cipher/',
+    base: './',
     plugins: [
       react(),
       tailwindcss(),
