@@ -1,0 +1,348 @@
+import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AlertTriangle, Check, X } from 'lucide-react';
+import {
+  AccusationPayload,
+  CaseData,
+  EvidenceItem,
+  ForensicComparisonResult,
+} from '../types/game';
+import { CharacterPortrait } from './visuals/CharacterPortrait';
+import { ApBadge } from './visuals/ApBadge';
+
+interface AccuseModalProps {
+  caseData: CaseData;
+  evidenceLibrary: EvidenceItem[];
+  analyzedEvidenceIds: string[];
+  labComparisons?: ForensicComparisonResult[];
+  contradictionCards: EvidenceItem[];
+  credibility: number;
+  maxAp?: number;
+  rebuttalMessage: string | null;
+  onClose: () => void;
+  onSubmit: (payload: AccusationPayload) => void;
+}
+
+export const AccuseModal: React.FC<AccuseModalProps> = ({
+  caseData,
+  evidenceLibrary,
+  analyzedEvidenceIds,
+  labComparisons = [],
+  contradictionCards,
+  credibility,
+  maxAp,
+  rebuttalMessage,
+  onClose,
+  onSubmit,
+}) => {
+  const [suspectId, setSuspectId] = useState('');
+  const [motiveEvidenceId, setMotiveEvidenceId] = useState('');
+  const [trickEvidenceId, setTrickEvidenceId] = useState('');
+  const [weaponEvidenceId, setWeaponEvidenceId] = useState('');
+  const [contradictionId, setContradictionId] = useState('');
+
+  const selectedSuspect = suspectId
+    ? caseData.suspects.find((s) => s.id === suspectId) ?? null
+    : null;
+
+  const sortedLibrary = useMemo(() => {
+    return [...evidenceLibrary].sort((a, b) => {
+      if (a.role === 'contradiction' && b.role !== 'contradiction') return -1;
+      if (a.role !== 'contradiction' && b.role === 'contradiction') return 1;
+      return a.code.localeCompare(b.code, undefined, { numeric: true });
+    });
+  }, [evidenceLibrary]);
+
+  const selectedCxDerivedCardId = useMemo(() => {
+    if (!contradictionId) return null;
+    return (
+      caseData.contradictionPairs.find((p) => p.id === contradictionId)?.derivedCardId ?? null
+    );
+  }, [caseData.contradictionPairs, contradictionId]);
+
+  const canSubmit = Boolean(
+    suspectId && motiveEvidenceId && trickEvidenceId && weaponEvidenceId && contradictionId
+  );
+
+  const renderCardPicker = (
+    title: string,
+    suspectChallenge: string,
+    value: string,
+    onChange: (next: string) => void,
+    disabledIds?: Set<string>
+  ) => {
+    const picked = value ? evidenceLibrary.find((e) => e.id === value) ?? null : null;
+    return (
+      <section className="space-y-2.5 bg-[#0F151D] border border-[#253040] p-4">
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[13px] font-semibold text-[#F4EFE6]">{title}</h3>
+            {picked && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-mono-tabular text-[#86C99E]">
+                <Check className="w-3 h-3" />
+                已選 {picked.code}
+              </span>
+            )}
+          </div>
+          {selectedSuspect && (
+            <blockquote className="px-3 py-2 bg-[#EFE6D5] text-[#1F1B18] border border-[#C9BEA8] font-serif-tc text-[13px] leading-snug">
+              <span className="font-sans text-[10.5px] font-mono-tabular text-[#6C6155] mr-1.5">
+                {selectedSuspect.name}反問：
+              </span>
+              {suspectChallenge}
+            </blockquote>
+          )}
+        </div>
+
+        <div className="max-h-[156px] overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
+          {sortedLibrary.map((item) => {
+            const active = value === item.id;
+            const isDisabled = Boolean(disabledIds?.has(item.id));
+            const isCx = item.role === 'contradiction';
+            const analyzed = analyzedEvidenceIds.includes(item.id);
+            const hasMatch = labComparisons.some(
+              (r) => r.evidenceId === item.id && r.isMatch
+            );
+            return (
+              <button
+                key={item.id}
+                type="button"
+                disabled={isDisabled}
+                onClick={() => onChange(item.id)}
+                className={`text-left px-2.5 py-2 border transition-colors ${
+                  active
+                    ? 'bg-[#2C2418] border-[#C9A063] text-[#FFF8EC]'
+                    : isDisabled
+                      ? 'bg-[#10151C] border-[#1F2733] text-[#556377] cursor-not-allowed'
+                      : isCx
+                        ? 'bg-[#241618] border-[#6E2D31] text-[#F5DDD6] hover:border-[#B93838]'
+                        : 'bg-[#141C26] border-[#263242] text-[#C5D0DF] hover:border-[#4B5E78]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1 text-[10px] font-mono-tabular">
+                  <span className={isCx ? 'text-[#F28B82] font-semibold' : 'text-[#C9A063] font-semibold'}>
+                    {isCx ? '★ ' : ''}
+                    {item.code}
+                  </span>
+                  <span className="opacity-80">
+                    {isDisabled
+                      ? '已用於第4項'
+                      : item.isPhysical
+                        ? hasMatch
+                          ? '樣本吻合'
+                          : analyzed
+                            ? '已化驗'
+                            : '未化驗'
+                        : isCx
+                          ? '矛盾卡'
+                          : item.type === 'testimony'
+                            ? '口供'
+                            : item.type === 'device'
+                              ? '裝置'
+                              : '報告'}
+                  </span>
+                </div>
+                <p className="text-[11.5px] font-medium truncate mt-0.5">{item.title}</p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    );
+  };
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[70] bg-black/78 flex items-center justify-center p-3 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="accuse-v3-title"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-[900px] max-h-[92vh] bg-[#131922] border border-[#2B3646] flex flex-col shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className="px-5 py-4 border-b border-[#253040] flex items-center justify-between gap-3">
+          <div>
+            <h2 id="accuse-v3-title" className="font-serif-tc text-lg font-bold text-[#F4EFE6]">
+              最終對質與結案指認（四要素）
+            </h2>
+            <p className="text-[12px] text-[#9AA8BA] mt-0.5">
+              先指認真兇，再針對對方就「動機、偽造手法、兇器、致命破綻」的四次反問，逐一提交對應證物卡。
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-9 h-9 flex items-center justify-center text-[#9AA8BA] hover:text-[#F4EFE6] border border-[#2B3646]"
+            aria-label="關閉"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </header>
+
+        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {rebuttalMessage && (
+            <div
+              role="alert"
+              className="px-4 py-3 bg-[#2B181A] border border-[#963838] text-[#F6D5D5] text-[13px] flex items-start gap-2.5 animate-noir-shake"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#E07A7A]" />
+              <span>{rebuttalMessage}</span>
+            </div>
+          )}
+
+          {/* 1. Suspect */}
+          <div className="space-y-2">
+            <h3 className="text-[13px] font-medium text-[#E6E8EC]">1. 指認真兇</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {caseData.suspects.map((s) => {
+                const active = suspectId === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setSuspectId(s.id)}
+                    className={`p-2.5 border text-left flex items-center gap-2.5 transition-colors ${
+                      active
+                        ? 'bg-[#2A191B] border-[#B93838] text-[#FFF4EE]'
+                        : 'bg-[#0F151D] border-[#253040] text-[#DCE4EE] hover:border-[#4B5E78]'
+                    }`}
+                  >
+                    <CharacterPortrait
+                      spec={s.portrait}
+                      expression={active ? 'guarded' : 'calm'}
+                      name={s.name}
+                      size="sm"
+                      className="shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <p className="font-serif-tc text-[13.5px] font-bold truncate">{s.name}</p>
+                      <p className="text-[11px] text-[#9AA8BA] truncate">{s.role}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {!selectedSuspect ? (
+            <div className="p-6 text-center bg-[#0F151D] border border-dashed border-[#344256] text-[13px] text-[#9AA8BA]">
+              請先於上方指認一位嫌疑人，對方隨即會就四項關鍵要素提出反駁，等待你逐一提交證據擊破。
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {renderCardPicker(
+                '2. 作案動機（提交書證或關係人口供）',
+                `「我同${caseData.victimName}有咩深仇大恨？你有咩證據證明我有動機？」`,
+                motiveEvidenceId,
+                setMotiveEvidenceId
+              )}
+
+              {renderCardPicker(
+                '3A. 不在場證明偽造手法（提交已化驗裝置紀錄或證人證物）',
+                `「我當晚明明有不在場紀錄，你憑咩話係我做假？」`,
+                trickEvidenceId,
+                setTrickEvidenceId,
+                selectedCxDerivedCardId ? new Set([selectedCxDerivedCardId]) : undefined
+              )}
+
+              {renderCardPicker(
+                '3B. 關鍵兇器（提交已完成化驗與樣本比對吻合之兇器）',
+                `「如果我真係兇手，兇器同化驗比對結果喺邊度？」`,
+                weaponEvidenceId,
+                setWeaponEvidenceId
+              )}
+
+              {/* 4. Fatal Contradiction Card */}
+              <section className="space-y-2.5 bg-[#0F151D] border border-[#6E2D31]/80 p-4">
+                <div className="space-y-1">
+                  <h3 className="text-[13px] font-semibold text-[#FCEEE8]">
+                    4. 致命破綻／決定性矛盾卡
+                  </h3>
+                  <blockquote className="px-3 py-2 bg-[#EFE6D5] text-[#1F1B18] border border-[#C9BEA8] font-serif-tc text-[13px] leading-snug">
+                    <span className="font-sans text-[10.5px] font-mono-tabular text-[#6C6155] mr-1.5">
+                      {selectedSuspect.name}反問：
+                    </span>
+                    「就算攞到呢啲嘢，你究竟有冇一組矛盾證據係真正推翻到我嘅口供？」
+                  </blockquote>
+                </div>
+
+                {contradictionCards.length === 0 ? (
+                  <div className="p-3.5 bg-[#1A222D] border border-[#3B4C62] text-[12.5px] text-[#C5D0DF]">
+                    尚未組合出任何矛盾卡。請先返回「偵探事務所」透過 A / B 對比視窗簽發矛盾卡。
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {contradictionCards.map((cx) => {
+                      const pairId =
+                        caseData.contradictionPairs.find((p) => p.derivedCardId === cx.id)?.id ??
+                        cx.id;
+                      const checked = contradictionId === pairId;
+                      return (
+                        <button
+                          key={cx.id}
+                          type="button"
+                          onClick={() => {
+                            setContradictionId(pairId);
+                            if (trickEvidenceId === cx.id) setTrickEvidenceId('');
+                          }}
+                          className={`w-full text-left px-3.5 py-2.5 border text-[12.5px] transition-colors ${
+                            checked
+                              ? 'bg-[#EFE6D5] border-[#EFE6D5] text-[#1F1B18] font-medium'
+                              : 'bg-[#241618] border-[#6E2D31] text-[#F5DDD6] hover:border-[#B93838]'
+                          }`}
+                        >
+                          <span className="font-mono-tabular mr-2 opacity-80">{cx.code}</span>
+                          <span>{cx.title}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+        </div>
+
+        <footer className="px-5 py-3.5 border-t border-[#253040] bg-[#0F141B] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#9AA8BA]">
+            <ApBadge current={credibility} max={maxAp} size="sm" />
+            <span className="flex items-center gap-1">
+              對質駁回
+              <ApBadge cost={3} />
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-9 px-4 border border-[#2B3646] text-[13px] text-[#B6C2D2] hover:text-[#F4EFE6]"
+            >
+              返回查證
+            </button>
+            <button
+              type="button"
+              disabled={!canSubmit}
+              onClick={() =>
+                canSubmit &&
+                onSubmit({
+                  suspectId,
+                  motiveEvidenceId,
+                  trickEvidenceId,
+                  weaponEvidenceId,
+                  contradictionId,
+                })
+              }
+              className="h-9 px-5 bg-[#B93838] hover:bg-[#C94444] disabled:bg-[#2C3542] disabled:text-[#7A8798] text-[#F9F4EC] text-[13px] font-medium transition-colors"
+            >
+              拍案結案
+            </button>
+          </div>
+        </footer>
+      </div>
+    </div>,
+    document.body
+  );
+};

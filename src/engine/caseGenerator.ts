@@ -1,0 +1,4132 @@
+import {
+  BackgroundId,
+  CaseData,
+  ContradictionPair,
+  Difficulty,
+  EvidenceItem,
+  EvidencePlacementCategory,
+  Expression,
+  Hotspot,
+  MotiveCategory,
+  NameTheme,
+  PortraitSpec,
+  RelationshipEdge,
+  SuspectPersonality,
+  SuspectProfile,
+  TrickSubtype,
+  TruthEvent,
+} from '../types/game';
+import {
+  BACKGROUND_PACKS,
+  FEMALE_GIVEN_NAMES,
+  FEMALE_HAIR_STYLES,
+  HAIR_COLORS,
+  LIAISON_OFFICER,
+  MALE_GIVEN_NAMES,
+  MALE_HAIR_STYLES,
+  SKIN_TONES,
+  SURNAMES,
+} from './backgrounds';
+import { SeededRng } from './prng';
+import { solveCase } from './solver';
+import {
+  SHORT_DRAMA_FEMALE_GIVEN_NAMES,
+  SHORT_DRAMA_FEMALE_SURNAMES,
+  SHORT_DRAMA_MALE_GIVEN_NAMES,
+  SHORT_DRAMA_MALE_SURNAMES,
+  SHORT_DRAMA_UNISEX_SURNAMES,
+} from './nameLibraries';
+
+interface DifficultyConfig {
+  suspectCount: number;
+  hotspotCount: number;
+  maxAp: number;
+  labLimit: number | null;
+  redHerringCount: number;
+  noiseCount: number;
+}
+
+const DIFF_CONFIG: Record<Exclude<Difficulty, 'tutorial'>, DifficultyConfig> = {
+  easy: {
+    suspectCount: 4,
+    hotspotCount: 10,
+    maxAp: 64,
+    labLimit: null,
+    redHerringCount: 1,
+    noiseCount: 1,
+  },
+  normal: {
+    suspectCount: 5,
+    hotspotCount: 11,
+    maxAp: 68,
+    labLimit: null,
+    redHerringCount: 2,
+    noiseCount: 0,
+  },
+  hard: {
+    suspectCount: 6,
+    hotspotCount: 11,
+    maxAp: 74,
+    labLimit: null,
+    redHerringCount: 2,
+    noiseCount: 0,
+  },
+};
+
+const WEEKDAY_TC = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+
+function formatCaseDate(offsetDays = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function formatCaseWeekday(offsetDays = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return WEEKDAY_TC[d.getDay()];
+}
+
+const TRICK_LABELS: Record<TrickSubtype, string> = {
+  clock_tamper: '不在場證明偽造 · 改時鐘',
+  proxy_checkin: '不在場證明偽造 · 找人代刷',
+  forged_access: '不在場證明偽造 · 偽造門禁',
+  delayed_device: '不在場證明偽造 · 定時裝置延遲',
+  loop_recording: '不在場證明偽造 · 錄音／畫面重播',
+  death_time_shift: '不在場證明偽造 · 操縱死亡時間',
+  secret_route: '不在場證明偽造 · 隱藏動線折返',
+  double_decoy: '不在場證明偽造 · 衣著替身誤導',
+  staged_discovery: '不在場證明偽造 · 偽造最後存活訊息',
+  recycled_receipt: '不在場證明偽造 · 挪用舊紀錄',
+};
+
+const PERSONALITY_POOL: SuspectPersonality[] = ['composed', 'defensive', 'anxious', 'gossipy'];
+
+function spokenMotiveSelfHint(cat: MotiveCategory): string {
+  switch (cat) {
+    case '金錢':
+      return '「……啲帳目係有啲周轉壓力，但我自己會處理，唔好將佢同命案扯埋一齊。」';
+    case '利益':
+      return '「合約同位置嘅嘢大家各有諗法，商業社會講數好平常啫。」';
+    case '報復':
+      return '「之前係有啲氣唔順，但過去咗嘅嘢就算數啦，邊會去到殺人咁誇張。」';
+    case '秘密':
+      return '「每個人都有少少唔想公開嘅私事，唔代表我做咗咩見唔得光嘅事。」';
+    default:
+      return '「感情嘅嘢好難同外人解釋，總之我冇諗過要傷害佢。」';
+  }
+}
+
+function spokenMotiveGossip(name: string, cat: MotiveCategory): string {
+  switch (cat) {
+    case '金錢':
+      return `「前排聽講${name}因為條數周轉唔掂，俾死者追得好緊，兩個人試過黑晒面。」`;
+    case '利益':
+      return `「我見過${name}同死者傾權益分配傾到拍檯，聽講佢呢幾個月對件事好唔滿意。」`;
+    case '報復':
+      return `「早排${name}嘅申請俾死者否決咗，之後一直好似懷恨在心，喺走廊撞見都唔打招呼。」`;
+    case '秘密':
+      return `「我試過撞見${name}同死者閉門傾秘密，氣氛緊張到連門外都感覺到。」`;
+    default:
+      return `「佢哋兩個私底下好似一直有心結，前兩日仲見${name}情緒好激動咁搵死者。」`;
+  }
+}
+
+type RoleBucket = 'staff' | 'partner' | 'visitor';
+
+function getRoleBucket(s: { role: string; relation: string }): RoleBucket {
+  if (
+    ['前度關係', '私人關係', '私交關係', '往來人士', '長期熟客', '長期會員', '相識熟客'].includes(
+      s.relation
+    ) ||
+    ['前伴侶', '長期病人家屬', '舊友兼債主', '私人買家', 'VIP 熟客'].includes(s.role)
+  ) {
+    return 'visitor';
+  }
+  if (
+    [
+      '外部合作',
+      '資金拍檔',
+      '外部顧問',
+      '外部供應',
+      '合夥拍檔',
+      '股權拍檔',
+      '投資拍檔',
+      '共同投資',
+      '多年拍檔',
+      '管理拍檔',
+      '外部合夥',
+      '合作夥伴',
+      '董事顧問',
+      '供應商',
+      '技術合夥',
+      '旗下藝人',
+      '創作夥伴',
+    ].includes(s.relation)
+  ) {
+    return 'partner';
+  }
+  return 'staff';
+}
+
+function frictionPhraseCantonese(a: { role: string; relation: string }, b: { role: string; relation: string }): string {
+  const bA = getRoleBucket(a);
+  const bB = getRoleBucket(b);
+  if (bA === 'visitor' || bB === 'visitor') {
+    return '之前喺現場碰面時因為溝通態度同各自立場頂撞過幾次';
+  }
+  if (bA === 'partner' || bB === 'partner') {
+    return '最近喺合作條款同對接進度上一直各執一詞、鬧得唔太愉快';
+  }
+  return '平日喺工作交接同分工安排上成日頂撞';
+}
+
+function fmtTime(totalMinutes: number): string {
+  const m = ((totalMinutes % 1440) + 1440) % 1440;
+  const hh = String(Math.floor(m / 60)).padStart(2, '0');
+  const mm = String(m % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function dayOffsetForMin(totalMinutes: number, baseOffset = 0): number {
+  return baseOffset + Math.floor(totalMinutes / 1440);
+}
+
+function dateIsoForMin(totalMinutes: number, baseOffset = 0): string {
+  return formatCaseDate(dayOffsetForMin(totalMinutes, baseOffset));
+}
+
+function dateSlashForMin(totalMinutes: number, baseOffset = 0): string {
+  return dateIsoForMin(totalMinutes, baseOffset).replace(/-/g, '/');
+}
+
+function dateColonForMin(totalMinutes: number, baseOffset = 0): string {
+  return dateIsoForMin(totalMinutes, baseOffset).replace(/-/g, ':');
+}
+
+function dateCnForMin(totalMinutes: number, baseOffset = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + dayOffsetForMin(totalMinutes, baseOffset));
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+}
+
+function dateMdCnForMin(totalMinutes: number, baseOffset = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + dayOffsetForMin(totalMinutes, baseOffset));
+  return `${d.getMonth() + 1}月${d.getDate()}日`;
+}
+
+function shortSlashDateForMin(totalMinutes: number, baseOffset = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + dayOffsetForMin(totalMinutes, baseOffset));
+  return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function fmtIsoDateTime(totalMinutes: number, baseOffset = 0): string {
+  return `${dateIsoForMin(totalMinutes, baseOffset)} ${fmtTime(totalMinutes)}`;
+}
+
+function fmtReceiptDateTime(totalMinutes: number, baseOffset = 0): string {
+  return `${dateSlashForMin(totalMinutes, baseOffset)} ${fmtTime(totalMinutes)}`;
+}
+
+function fmtExifDateTime(totalMinutes: number, baseOffset = 0): string {
+  return `${dateColonForMin(totalMinutes, baseOffset)} ${fmtTime(totalMinutes)}`;
+}
+
+function fmtChatDateTime(totalMinutes: number, baseOffset = 0): string {
+  return `${dateMdCnForMin(totalMinutes, baseOffset)} ${fmtTime(totalMinutes)}`;
+}
+
+function fmtFormalDateTime(totalMinutes: number, baseOffset = 0): string {
+  return `${dateCnForMin(totalMinutes, baseOffset)} ${fmtTime(totalMinutes)}`;
+}
+
+function fmtFormalWindow(startMinutes: number, endMinutes: number, baseOffset = 0): string {
+  return `${dateCnForMin(startMinutes, baseOffset)} ${fmtTime(startMinutes)}–${fmtTime(endMinutes)}`;
+}
+
+function makePortrait(
+  rng: SeededRng,
+  gender: 'male' | 'female',
+  attire: PortraitSpec['attire'],
+  attireColor: string,
+  accentColor: string,
+  glassesChance: number
+): PortraitSpec {
+  const hairPool = gender === 'female' ? FEMALE_HAIR_STYLES : MALE_HAIR_STYLES;
+  const jawPool: PortraitSpec['jawWidth'][] =
+    gender === 'female' ? ['narrow', 'medium'] : ['medium', 'broad'];
+  return {
+    gender,
+    skin: rng.pick(SKIN_TONES),
+    hair: rng.pick(HAIR_COLORS),
+    hairStyle: rng.pick(hairPool),
+    attire,
+    attireColor,
+    accentColor,
+    glasses: rng.chance(glassesChance),
+    earring: gender === 'female' ? rng.chance(0.55) : false,
+    jawWidth: rng.pick(jawPool),
+  };
+}
+
+function makeUniquePeople(
+  rng: SeededRng,
+  count: number,
+  nameTheme: NameTheme = 'hk'
+): { name: string; gender: 'male' | 'female' }[] {
+  const usedSurnames = new Set<string>(['許']); // Reserve liaison officer surname
+  const usedGivenChars = new Set<string>(['承', '澤']); // Reserve liaison officer given-name characters
+  const out: { name: string; gender: 'male' | 'female' }[] = [];
+  let guard = 0;
+
+  const shortMaleSurnames = [...SHORT_DRAMA_MALE_SURNAMES, ...SHORT_DRAMA_UNISEX_SURNAMES];
+  const shortFemaleSurnames = [...SHORT_DRAMA_FEMALE_SURNAMES, ...SHORT_DRAMA_UNISEX_SURNAMES];
+
+  while (out.length < count && guard < 400) {
+    guard++;
+    const gender: 'male' | 'female' = rng.chance(0.5) ? 'male' : 'female';
+    const rawSurnames =
+      nameTheme === 'short_drama'
+        ? gender === 'female'
+          ? shortFemaleSurnames
+          : shortMaleSurnames
+        : SURNAMES;
+    const surnameCandidates = rawSurnames.filter((s) => !usedSurnames.has(s));
+    const givenPool =
+      nameTheme === 'short_drama'
+        ? gender === 'female'
+          ? SHORT_DRAMA_FEMALE_GIVEN_NAMES
+          : SHORT_DRAMA_MALE_GIVEN_NAMES
+        : gender === 'female'
+          ? FEMALE_GIVEN_NAMES
+          : MALE_GIVEN_NAMES;
+    const givenCandidates = givenPool.filter(
+      (g) => !g.split('').some((ch) => usedGivenChars.has(ch))
+    );
+    if (surnameCandidates.length === 0 || givenCandidates.length === 0) break;
+
+    const surname = rng.pick(surnameCandidates);
+    const given = rng.pick(givenCandidates);
+    usedSurnames.add(surname);
+    given.split('').forEach((ch) => usedGivenChars.add(ch));
+    out.push({ name: `${surname}${given}`, gender });
+  }
+  return out;
+}
+
+function randomHexSerial(rng: SeededRng): string {
+  const h = () => rng.int(16, 255).toString(16).toUpperCase().padStart(2, '0');
+  return `${h()}-${h()}-${h()}-${h()}`;
+}
+
+function mutateLastByte(serial: string, rng: SeededRng): string {
+  const parts = serial.split('-');
+  const last = parseInt(parts[3], 16);
+  const delta = rng.int(1, 7);
+  parts[3] = ((last + delta) % 256).toString(16).toUpperCase().padStart(2, '0');
+  return parts.join('-');
+}
+
+type WeaponKind = 'blunt' | 'sharp' | 'ligature';
+
+function classifyWeaponKind(weaponName: string): WeaponKind {
+  if (/刀|剪|鑿|鉗|劍|瓶頸|裁紙器/.test(weaponName)) return 'sharp';
+  if (/繩|帶|線|索|纜|領帶/.test(weaponName)) return 'ligature';
+  return 'blunt';
+}
+
+function buildCaseAttempt(
+  seed: string,
+  difficulty: Exclude<Difficulty, 'tutorial'>,
+  attempt: number,
+  nameTheme: NameTheme = 'hk'
+): CaseData {
+  const rng = new SeededRng(`${seed}#V3#${difficulty}#${nameTheme}#${attempt}`);
+  const cfg = DIFF_CONFIG[difficulty];
+
+  const ALL_BG_IDS = Object.keys(BACKGROUND_PACKS) as BackgroundId[];
+  const background: BackgroundId = rng.pick(ALL_BG_IDS);
+  const pack = BACKGROUND_PACKS[background];
+  const trickSubtype: TrickSubtype = rng.pick([
+    'clock_tamper',
+    'proxy_checkin',
+    'forged_access',
+    'delayed_device',
+    'loop_recording',
+    'death_time_shift',
+    'secret_route',
+    'double_decoy',
+    'staged_discovery',
+    'recycled_receipt',
+  ]);
+
+  const venueName = rng.pick(pack.venues);
+  const victimRole = rng.pick(pack.victimRoles);
+  const alibiZone = rng.pick(pack.alibiZones);
+  const otherZone = pack.alibiZones.find((z) => z !== alibiZone) ?? '大堂正門';
+  const recordUnit = rng.pick(pack.recordUnitNames);
+  const weapon = rng.pick(pack.weapons);
+  const weaponKind = classifyWeaponKind(weapon);
+  const otherWeapons = rng.shuffle(pack.weapons.filter((w) => w !== weapon));
+  const decoyWeaponName =
+    otherWeapons.find((w) => classifyWeaponKind(w) === weaponKind) ?? otherWeapons[0] ?? '金屬菸灰缸';
+  const decoyWeapon2Name =
+    otherWeapons.find(
+      (w) => w !== decoyWeaponName && classifyWeaponKind(w) !== weaponKind
+    ) ??
+    otherWeapons.find((w) => w !== decoyWeaponName) ??
+    '重型金屬剪刀';
+  const extraOptions = otherWeapons
+    .filter((w) => w !== decoyWeaponName && w !== decoyWeapon2Name)
+    .slice(0, 3);
+  const weaponOptions = rng.shuffle([weapon, decoyWeaponName, decoyWeapon2Name, ...extraOptions]);
+
+  const people = makeUniquePeople(rng, cfg.suspectCount + 1, nameTheme);
+  const victimName = people[0].name;
+  const victimAge = rng.int(39, 58);
+
+  const roles = rng.shuffle(pack.roles).slice(0, cfg.suspectCount);
+  const killerIdx = rng.int(0, cfg.suspectCount - 1);
+  const innocentIndices = roles.map((_, i) => i).filter((i) => i !== killerIdx);
+  const witnessIdx = rng.pick(innocentIndices);
+
+  // Timeline base: wide evening through late-night / early-morning range (19:30 – 02:30)
+  const killMin = 19 * 60 + 30 + rng.int(0, 84) * 5;
+  const killTime = fmtTime(killMin);
+  const deathWindow = `${fmtTime(killMin - 5)}–${fmtTime(killMin + 5)}`;
+  const isTempShift = trickSubtype === 'death_time_shift';
+  const isStagedMsg = trickSubtype === 'staged_discovery';
+  const tempRiseC = (rng.int(55, 70) / 10).toFixed(1);
+  const reportedDeathStartMin = isTempShift ? killMin + 20 : killMin - 5;
+  const reportedDeathEndMin = isTempShift ? killMin + 30 : killMin + 5;
+  const reportedDeathWindow = `${fmtTime(reportedDeathStartMin)}–${fmtTime(reportedDeathEndMin)}`;
+  const alibiFakeMin = isTempShift
+    ? killMin + 25
+    : isStagedMsg
+      ? killMin + 16
+      : killMin - rng.int(2, 5);
+  const alibiFakeTime = fmtTime(alibiFakeMin);
+  const clockShift = rng.pick([25, 30, 35]);
+  const realEventTime = fmtTime(isTempShift || isStagedMsg ? killMin : alibiFakeMin - clockShift);
+  const cloneSwipeTime = fmtTime(alibiFakeMin + 2);
+  const msgTime = fmtTime(isTempShift ? killMin + 10 : isStagedMsg ? killMin + 16 : alibiFakeMin - rng.int(3, 6));
+  const discoveryMin = killMin + (isTempShift ? 45 : rng.int(28, 36));
+  const discoveryTime = fmtTime(discoveryMin);
+  const discoveryPeriodLabel = discoveryMin >= 1440 ? `翌日凌晨 ${discoveryTime}` : discoveryTime;
+  const nightWeather =
+    trickSubtype === 'recycled_receipt'
+      ? '潮濕濃霧，但整晚無降雨紀錄'
+      : rng.pick([
+          '夜間持續微雨，空氣潮濕',
+          '濃霧伴隨細雨，外圍路面濕滑',
+          '陰雨連綿，夜色昏暗潮濕',
+          '間歇降雨伴隨薄霧，能見度偏低',
+        ]);
+  const todayDate = formatCaseDate(0);
+  const tomorrowDate = formatCaseDate(1);
+  const yesterdayDate = formatCaseDate(-1);
+  const twoDaysAgoDate = formatCaseDate(-2);
+  const threeDaysAgoDate = formatCaseDate(-3);
+  const reviewDueDate = formatCaseDate(2);
+  const todayWeekday = formatCaseWeekday(0);
+  const yesterdayWeekday = formatCaseWeekday(-1);
+
+  const BG_PREFIX: Record<BackgroundId, string> = {
+    office: 'OF',
+    hotel: 'HT',
+    gallery: 'GL',
+    library: 'LB',
+    clinic: 'CL',
+    dining: 'DN',
+    studio: 'ST',
+    yacht: 'YC',
+    watchmaker: 'WM',
+    theater: 'TH',
+    startup: 'SU',
+    photo: 'PH',
+    spa: 'SP',
+  };
+  const caseCode = `${BG_PREFIX[background] ?? 'CS'}-${seed.replace(/[^A-Z0-9]/gi, '').slice(0, 5).toUpperCase() || '301'}`;
+
+  const irrelevantPool = rng.shuffle([
+    '「呢樣嘢同我講嘅事冇關係，請唔好亂咁估。」',
+    '「你攞呢件嘢問我做咩？我完全唔明關我咩事。」',
+    '「呢啲紀錄證明唔到任何嘢，麻煩你搵真係有關嘅線索啦。」',
+    '「對唔住，呢樣嘢我真係答唔到你。」',
+    '「唔好將唔關事嘅嘢扯到我身上得唔得？」',
+    '「我同呢樣證物冇任何交集，你問錯人喇。」',
+  ]);
+
+  // Build suspects with neutral physical attributes (heightCm + handedness)
+  // Ensure at least 2 suspects share similar handedness/height range so profile never spoils killer.
+  const baseKillerHeight = people[killerIdx + 1].gender === 'female' ? rng.int(160, 166) : rng.int(174, 180);
+  const killerHanded: 'left' | 'right' = trickSubtype === 'proxy_checkin' || trickSubtype === 'double_decoy' ? 'right' : rng.next() < 0.25 ? 'left' : 'right';
+  const suspects: SuspectProfile[] = roles.map((roleTpl, idx) => {
+    const isKiller = idx === killerIdx;
+    const isWitness = idx === witnessIdx;
+    const isAccomplice = trickSubtype === 'proxy_checkin' && isWitness;
+    const person = people[idx + 1];
+    let heightCm: number;
+    let handedness: 'left' | 'right';
+    if (isKiller) {
+      heightCm = baseKillerHeight;
+      handedness = killerHanded;
+    } else if (isWitness && trickSubtype === 'proxy_checkin') {
+      heightCm = baseKillerHeight - 12;
+      handedness = 'left';
+    } else if (isWitness && trickSubtype === 'double_decoy') {
+      heightCm = baseKillerHeight - 8;
+      handedness = 'left';
+    } else if (idx === innocentIndices.find((i) => i !== witnessIdx)) {
+      // Ensure at least one innocent matches killer's height range & handedness (Decision 3A)
+      heightCm = baseKillerHeight + rng.pick([-1, 0, 1]);
+      handedness = killerHanded;
+    } else {
+      heightCm = person.gender === 'female' ? rng.int(156, 170) : rng.int(166, 184);
+      handedness = rng.next() < 0.3 ? 'left' : 'right';
+    }
+    return {
+      id: `s${idx + 1}`,
+      name: person.name,
+      age: rng.int(26, 52),
+      heightCm,
+      handedness,
+      role: roleTpl.role,
+      relation: roleTpl.relation,
+      motiveCategory: roleTpl.motiveCategory as MotiveCategory,
+      motiveDetail: rng.pick(roleTpl.motivePool),
+      motiveSpokenHint: spokenMotiveSelfHint(roleTpl.motiveCategory as MotiveCategory),
+      motiveGossipLine: spokenMotiveGossip(person.name, roleTpl.motiveCategory as MotiveCategory),
+      personality: rng.pick(PERSONALITY_POOL),
+      isKiller,
+      isAccomplice,
+      portrait: makePortrait(
+        rng,
+        person.gender,
+        roleTpl.attire,
+        roleTpl.attireColor,
+        roleTpl.accentColor,
+        roleTpl.glassesChance
+      ),
+      topics: [],
+      updatedAlibiLine: '',
+      confrontEvidenceIds: [],
+      confrontReactions: {
+        onContradiction: { expression: 'broken', line: '' },
+        onKeyEvidence: { expression: 'nervous', line: '' },
+        onRedHerring: { expression: 'guarded', line: '' },
+        onIrrelevant: {
+          expression: 'calm',
+          line: irrelevantPool[idx % irrelevantPool.length],
+        },
+      },
+    };
+  });
+
+  const killer = suspects[killerIdx];
+  const witness = suspects[witnessIdx];
+  const innocents = suspects.filter((s) => !s.isKiller);
+
+  // Precompute card serials for all suspects (mixed neutral table — zero red flags!)
+  const serialMap: Record<string, string> = {};
+  suspects.forEach((s) => {
+    serialMap[s.id] = randomHexSerial(rng);
+  });
+  const killerFakeSerial = mutateLastByte(serialMap[killer.id], rng);
+
+  const fakeActionMap: Record<TrickSubtype, string> = {
+    clock_tamper: `（表面）經調快的${recordUnit}顯示${killer.name}於 ${fmtTime(alibiFakeMin - 4)}–${alibiFakeTime} 進出${alibiZone}`,
+    proxy_checkin: `（表面）${pack.cardLabel}紀錄顯示${killer.name}於 ${alibiFakeTime} 進入${alibiZone}`,
+    delayed_device: `（表面）定時排程腳本於 ${alibiFakeTime} 自動發送紀錄，顯示${killer.name}似身處${alibiZone}`,
+    forged_access: `（表面）${alibiZone}門禁出現${killer.name}之異常複製卡紀錄`,
+    loop_recording: `（表面）影音緩衝畫面顯示${killer.name}於 ${fmtTime(alibiFakeMin - 12)}–${alibiFakeTime} 持續身處${alibiZone}`,
+    death_time_shift: `（表面）初檢以基準室溫 22°C 推算死亡時間窗為 ${reportedDeathWindow}`,
+    secret_route: `（表面）${killer.name}宣稱由${alibiZone}經主走廊往返${pack.crimeZone}需 14–16 分鐘`,
+    double_decoy: `（表面）目擊紀錄誤將穿同款外套之他人背影辨識為${killer.name}身處${alibiZone}`,
+    staged_discovery: `（表面）死者裝置於 ${alibiFakeTime} 顯示發出短訊，製造尚在房內假象`,
+    recycled_receipt: `（表面）${killer.name}提交消費單據聲稱 ${alibiFakeTime} 身處館外商戶`,
+  };
+  const mechActionMap: Record<TrickSubtype, string> = {
+    clock_tamper: `${killer.name}將${alibiZone}${recordUnit}手動調快 ${clockShift} 分鐘，實際刷卡時間為 ${realEventTime}`,
+    proxy_checkin: `${witness.name}（${witness.heightCm}cm／慣用左手）受託於 ${alibiFakeTime} 在${alibiZone}代刷${killer.name}之${pack.cardLabel}`,
+    delayed_device: `${killer.name}提早於 ${realEventTime} 在${alibiZone}終端預設定時排程，令系統於 ${alibiFakeTime} 自動發出紀錄`,
+    forged_access: `${killer.name}以複製卡（序號 ${killerFakeSerial}）於${alibiZone}製造假紀錄，並於 2 分鐘後在${pack.crimeZone}刷正本卡（${serialMap[killer.id]}）`,
+    loop_recording: `${killer.name}截取${alibiZone}早前片段進行循環重播，令 ${alibiFakeTime} 畫面重複顯示舊活動影格`,
+    death_time_shift: `${killer.name}行兇後調高${pack.crimeZone}溫控 +${tempRiseC}°C 減慢屍體冷卻，使初檢誤判死亡窗口晚移至 ${reportedDeathWindow}`,
+    secret_route: `${killer.name}透過未設讀卡之消防服務通道於 ${killTime} 折返行兇（實測單程僅需約 50 秒，來回 1 分 40 秒）`,
+    double_decoy: `${killer.name}藉同款深色外套令目擊者於逆光走廊將${witness.name}之背影誤認為本人`,
+    staged_discovery: `${killer.name}於行兇後利用死者裝置之雲端排程草稿，於 ${alibiFakeTime} 自動送出最後訊息；裝置自 ${killTime} 起已無觸控解鎖`,
+    recycled_receipt: `${killer.name}挪用 ${yesterdayDate} 同商戶之舊消費收據（附雨天外帶備註與舊批次碼）充當當晚不在場證明`,
+  };
+  const truth: TruthEvent[] = [
+    {
+      id: 'T-KILL',
+      time: killTime,
+      minutes: killMin,
+      actorId: killer.id,
+      location: pack.crimeZone,
+      action: `${killer.name}因${killer.motiveCategory}問題，於${pack.crimeZone}以「${weapon}」行兇`,
+      isFake: false,
+    },
+    {
+      id: 'T-FAKE-ALIBI',
+      time: alibiFakeTime,
+      minutes: alibiFakeMin,
+      actorId: killer.id,
+      location: alibiZone,
+      action: fakeActionMap[trickSubtype],
+      isFake: true,
+    },
+    {
+      id: 'T-MECHANISM',
+      time:
+        trickSubtype === 'clock_tamper' || trickSubtype === 'delayed_device'
+          ? realEventTime
+          : trickSubtype === 'proxy_checkin'
+            ? alibiFakeTime
+            : trickSubtype === 'forged_access'
+              ? cloneSwipeTime
+              : killTime,
+      minutes:
+        trickSubtype === 'clock_tamper' || trickSubtype === 'delayed_device'
+          ? alibiFakeMin - clockShift
+          : trickSubtype === 'proxy_checkin'
+            ? alibiFakeMin
+            : trickSubtype === 'forged_access'
+              ? alibiFakeMin + 2
+              : killMin,
+      actorId: trickSubtype === 'proxy_checkin' ? witness.id : killer.id,
+      location:
+        trickSubtype === 'forged_access' || trickSubtype === 'death_time_shift'
+          ? pack.crimeZone
+          : alibiZone,
+      action: mechActionMap[trickSubtype],
+      isFake: false,
+    },
+  ];
+
+  innocents.forEach((inn, i) => {
+    const tMin = killMin - 24 + i * 5;
+    truth.push({
+      id: `T-INN-${i}`,
+      time: fmtTime(tMin),
+      minutes: tMin,
+      actorId: inn.id,
+      location: i === 0 ? otherZone : pack.noiseItems[i % pack.noiseItems.length].location,
+      action: `${inn.name}於正常區域活動，並未涉入行兇事件`,
+      isFake: false,
+    });
+  });
+
+  // Step 2: Evidence items (ZERO delegate list — scene physical items + lab analysis + interrogation testimonies)
+  const evidence: EvidenceItem[] = [];
+
+  const evIntro: EvidenceItem = {
+    id: 'EV-INTRO',
+    code: 'F-01',
+    type: 'report',
+    role: 'auxiliary',
+    title: '警方初步勘察單',
+    subtitle: `重案組 · ${fmtFormalDateTime(discoveryMin)} 建檔`,
+    description: `死者${victimName}（${victimAge} 歲，${victimRole}），陳屍於${venueName}${pack.crimeZone}，於 ${fmtFormalDateTime(discoveryMin)} 由當值人員發現。`,
+    sourceTruthId: 'T-KILL',
+    sourceKind: 'scene_intro',
+    timelineEvents: [
+      {
+        id: 'TL-DISCOVERY',
+        dateLabel: shortSlashDateForMin(discoveryMin),
+        time: discoveryTime,
+        sortMinutes: discoveryMin,
+        actor: '當值巡樓員',
+        location: pack.crimeZone,
+        summary: `例行巡查發現死者${victimName}遇害並通報重案組`,
+        sourceCode: 'F-01',
+        kind: 'record',
+      },
+    ],
+    data: {
+      reportCode: `PRE-${rng.int(100, 999)}`,
+      reportBody: [
+        `發現經過：於 ${fmtFormalDateTime(discoveryMin)} 由當值人員例行巡查時發現，隨即封鎖現場並通報重案組。`,
+        `案發夜天候：${nightWeather}（天文台及現場外圍巡查紀錄均一致）。`,
+        '環境狀態：門窗未發現由外部強行撬開痕跡，現場燈光維持開啟。',
+      ],
+    },
+  };
+
+  // Structured forensic autopsy report WITHOUT naming the specific weapon
+  const evAutopsy: EvidenceItem = {
+    id: 'EV-AUTOPSY',
+    code: 'F-02',
+    type: 'report',
+    role: 'auxiliary',
+    title: '法醫驗屍初步報告',
+    subtitle: `法醫科 · ${dateCnForMin(reportedDeathStartMin)} 結構化初檢紀錄`,
+    description:
+      weaponKind === 'sharp'
+        ? `死者${victimName}軀幹遭銳利器具刺割致急性大出血身亡；依標準室溫 22.0°C 屍溫下降模型推估死亡時間窗為 ${fmtFormalWindow(reportedDeathStartMin, reportedDeathEndMin)}。`
+        : weaponKind === 'ligature'
+          ? `死者${victimName}頸部遭細長帶狀物緊勒致機械性窒息身亡；依標準室溫 22.0°C 屍溫下降模型推估死亡時間窗為 ${fmtFormalWindow(reportedDeathStartMin, reportedDeathEndMin)}。`
+          : `死者${victimName}後枕部遭重型鈍器擊中致急性顱內出血身亡；依標準室溫 22.0°C 屍溫下降模型推估死亡時間窗為 ${fmtFormalWindow(reportedDeathStartMin, reportedDeathEndMin)}。`,
+    sourceTruthId: 'T-KILL',
+    sourceKind: 'scene_intro',
+    timelineEvents: [
+      {
+        id: 'TL-DEATH',
+        dateLabel: shortSlashDateForMin(isTempShift ? killMin + 25 : killMin),
+        time: reportedDeathWindow,
+        sortMinutes: isTempShift ? killMin + 25 : killMin,
+        actor: `死者 ${victimName}`,
+        location: pack.crimeZone,
+        summary: isTempShift
+          ? '法醫初報推估死亡時間窗（採標準室溫 22.0°C 假設，未計實際溫控變化）'
+          : weaponKind === 'sharp'
+            ? '法醫推估死亡時間窗（軀幹利器創傷）'
+            : weaponKind === 'ligature'
+              ? '法醫推估死亡時間窗（頸部勒創引致窒息）'
+              : '法醫推估死亡時間窗（後枕部鈍器重創）',
+        sourceCode: 'F-02',
+        kind: 'forensic',
+        layer: isTempShift ? 'surface' : undefined,
+        supersededByEvidenceId: isTempShift ? 'EV-CHIP' : undefined,
+      },
+    ],
+    data: {
+      reportCode: `MED-${rng.int(200, 899)}`,
+      metaFields:
+        weaponKind === 'sharp'
+          ? [
+              { label: '【頭部】', value: '未見嚴重凹陷性骨折或鈍器重創' },
+              { label: '【面部】', value: '膚色蒼白，口腔未見明顯窒息出血點' },
+              { label: '【頸部】', value: '未見繩索勒痕或指壓瘀傷' },
+              { label: '【胸腹】', value: '上胸及側腹見銳器割刺創口，創緣齊整且伴大量出血' },
+              { label: '【背部】', value: '衣物平整完整，未見遠距離拖行磨擦痕' },
+              { label: '【四肢／防衛傷】', value: '前臂及虎口見輕微割劃跡，疑有瞬間格擋動作' },
+              { label: '【初步死因】', value: '軀幹受銳利器具刺割引致急性大出血' },
+              { label: '【環境基準假設】', value: '標準室溫 22.0°C（若有異常溫差需重新校算）' },
+              { label: '【初步死亡時間窗】', value: `${fmtFormalWindow(reportedDeathStartMin, reportedDeathEndMin)}（依屍溫及屍僵程度推估）` },
+            ]
+          : weaponKind === 'ligature'
+            ? [
+                { label: '【頭部】', value: '未見開放性傷口或凹陷性鈍創' },
+                { label: '【面部】', value: '眼瞼結膜及口周見明顯點狀淤血' },
+                { label: '【頸部】', value: '頸前及兩側見水平帶狀壓勒痕，皮下出血清晰' },
+                { label: '【胸腹】', value: '軀幹無銳器穿刺傷或嚴重挫壓傷' },
+                { label: '【背部】', value: '衣物平整完整，未見遠距離拖行磨擦痕' },
+                { label: '【四肢／防衛傷】', value: '頸側見輕微爪痕，疑曾嘗試掙脫勒壓物' },
+                { label: '【初步死因】', value: '頸部遭細長柔軟帶狀物緊勒引致機械性窒息' },
+                { label: '【環境基準假設】', value: '標準室溫 22.0°C（若有異常溫差需重新校算）' },
+                { label: '【初步死亡時間窗】', value: `${fmtFormalWindow(reportedDeathStartMin, reportedDeathEndMin)}（依屍溫及屍僵程度推估）` },
+              ]
+            : [
+                { label: '【頭部】', value: '後枕部見單一凹陷性鈍創，創緣不規則且皮下出血集中' },
+                { label: '【面部】', value: '眼瞼及口腔黏膜未見明顯窒息出血點' },
+                { label: '【頸部】', value: '未見繩索勒痕或指壓瘀傷' },
+                { label: '【胸腹】', value: '軀幹無銳器穿刺傷或嚴重挫壓傷' },
+                { label: '【背部】', value: '衣物平整完整，未見遠距離拖行磨擦痕' },
+                { label: '【四肢／防衛傷】', value: '雙手掌側與前臂未見格擋傷痕，疑為遭突襲所致' },
+                { label: '【初步死因】', value: '後腦受具相當重量之鈍器重擊引致顱內出血' },
+                { label: '【環境基準假設】', value: '標準室溫 22.0°C（若有異常溫差需重新校算）' },
+                { label: '【初步死亡時間窗】', value: `${fmtFormalWindow(reportedDeathStartMin, reportedDeathEndMin)}（依屍溫及屍僵程度推估）` },
+              ],
+      reportBody: [
+        weaponKind === 'sharp'
+          ? '血跡呈飛濺與流淌分佈，創口寬度與刃邊特徵顯示致死物屬單刃或雙刃利器。'
+          : weaponKind === 'ligature'
+            ? '現場地面無大量血跡，勒痕寬度均勻，顯示致死物為具韌性之線帶類物件。'
+            : '血跡呈集中噴濺分佈，創口顯示致死物具一定重量與鈍角邊緣，可排除意外跌撞。',
+        '詳細兇器比對仍須待現場檢獲之可疑物證完成化驗與跡痕比對後確認。',
+      ],
+    },
+  };
+
+  // Option 3 (Item #12): NO F-03 police-curated motive memo!
+  // Instead, scatter realistic dispute fragments across the scene (killer + decoy innocent!)
+  const decoySuspect = innocents.find((s) => s.id !== witness.id) ?? witness;
+  const decoySuspect2 =
+    innocents.find((s) => s.id !== decoySuspect.id && s.id !== witness.id) ??
+    innocents.find((s) => s.id !== decoySuspect.id) ??
+    decoySuspect;
+
+  const killerBucket = getRoleBucket(killer);
+  const decoyBucket = getRoleBucket(decoySuspect);
+  const decoyCounterpart = decoySuspect.id !== witness.id ? witness : killer;
+  const threeDaysAgoCn = formatCaseDate(-3).replace(/^(\d+)-0?(\d+)-0?(\d+)$/, '$1年$2月$3日');
+  const twoDaysAgoCn = formatCaseDate(-2).replace(/^(\d+)-0?(\d+)-0?(\d+)$/, '$1年$2月$3日');
+  const reviewDueCn = formatCaseDate(2).replace(/^(\d+)-0?(\d+)-0?(\d+)$/, '$1年$2月$3日');
+
+  const evMotiveDoc: EvidenceItem = {
+    id: 'EV-MOTIVE-DOC',
+    code: 'E-00',
+    type: 'physical',
+    role: 'auxiliary',
+    title: killerBucket === 'visitor' ? '撕碎的異常往來跟進備忘' : '撕碎的內部備忘殘頁',
+    subtitle: `${pack.secondaryZone} · ${threeDaysAgoCn} 內部覆核文件`,
+    description:
+      killerBucket === 'visitor'
+        ? `於${pack.secondaryZone}尋獲之皺褶紙本跟進備忘，內文指名${killer.name}（${killer.role}）與${victimName}（${victimRole}）之爭議事項，並蓋有發件人簽署。`
+        : killerBucket === 'partner'
+          ? `於${pack.secondaryZone}尋獲之皺褶紙本備忘殘頁，指名${killer.name}（${killer.role}）處理合作覆核問題，紙尾附有${victimName}簽署。`
+          : `於${pack.secondaryZone}尋獲之皺褶紙本備忘殘頁，指名${killer.name}（${killer.role}）限期提交說明，紙尾附有${victimName}（${victimRole}）簽署。`,
+    sourceTruthId: 'T-KILL',
+    sourceKind: 'hotspot',
+    sceneZone: 'secondary',
+    placementCategory: 'paper_doc',
+    isPhysical: true,
+    needsLabForClue: false,
+    supportsMotiveOf: [killer.id],
+    labResult: {
+      summary: '紙張為一般辦公列印紙，未檢出血液或異常化學殘留。',
+      isAbnormal: false,
+      tone: 'normal',
+      chartKind: 'trace',
+      metricLabel: '紙張鑑識篩檢',
+      normalLabel: '基準狀態',
+      normalValue: '一般列印紙',
+      measuredLabel: '檢測結果',
+      measuredValue: '未見塗改或生物殘留',
+      ratio: 14,
+      stampText: '初檢完成 · 已建檔紀錄',
+    },
+    data: {
+      reportCode: `DC-${rng.int(100, 999)}`,
+      metaFields: [
+        { label: '發件人', value: `${victimName}（${venueName} · ${victimRole}）` },
+        { label: '收件人', value: `${killer.name}（${killer.role}／${killer.relation}）` },
+        { label: '文件日期', value: threeDaysAgoCn },
+        {
+          label: '主旨',
+          value:
+            killerBucket === 'visitor'
+              ? '【內部跟進】涉外爭議與待覆核事項備忘'
+              : '【機密】內部事項限期覆核通知',
+        },
+      ],
+      reportBody:
+        killerBucket === 'visitor'
+          ? [
+              `${killer.name}（${killer.role}）台鑒：`,
+              `經本人覆核近日場內往來與投訴紀錄，涉及閣下之爭議事項如下：${killer.motiveDetail}。另外，${witness.name}（${witness.role}）亦反映雙方早前於現場協調時多次推卸責任，令跟進程序一再停滯。`,
+              `上述事宜已列入正式跟進議程，請於 ${reviewDueCn} 前彙整書面回覆並交回本人，逾期將按規定轉交法律及管理部門處理。`,
+              `—— ${victimRole} ${victimName}`,
+            ]
+          : killerBucket === 'partner'
+            ? [
+                `${killer.name}（${killer.role}）台鑒：`,
+                `經本人覆閱近日合作及帳務紀錄，發現與貴方相關之異常事項：${killer.motiveDetail}。此外，${witness.name}（${witness.role}）呈交之對接清單亦指貴方進度與單據多有延誤推託。`,
+                `上述事宜已列入內部正式審查議程，請務必於 ${reviewDueCn} 前向本人提交完整書面說明及佐證文件。逾期未覆，將按規定交由相關委員會處理。`,
+                `—— ${victimRole} ${victimName}`,
+              ]
+            : [
+                `${killer.name}（${killer.role}）台鑒：`,
+                `經本人覆閱近日紀錄，發現與閣下職責相關之異常事項：${killer.motiveDetail}。另據 ${witness.name}（${witness.role}）反映，近期多項部門交接安排亦因貴處拖延而引發爭議。`,
+                `上述事宜已列入內部正式審查議程，請務必於 ${reviewDueCn} 前向本人提交完整書面說明及佐證文件。逾期未覆，將按規定交由相關委員會處理。`,
+                `—— ${victimRole} ${victimName}`,
+              ],
+    },
+  };
+
+  const evDecoyMotiveDoc: EvidenceItem = {
+    id: 'EV-DECOY-MOTIVE',
+    code: 'E-00',
+    type: 'physical',
+    role: 'auxiliary',
+    title: '未寄出之投訴信影本',
+    subtitle: `${pack.secondaryZone} · ${twoDaysAgoCn} 投訴函影本`,
+    description: `於${pack.secondaryZone}夾層檢獲之影印信件，由${decoySuspect.name}（${decoySuspect.role}）具名致函${victimName}，內容同時指向與${decoyCounterpart.name}（${decoyCounterpart.role}）的協作紛爭。`,
+    sourceTruthId: 'T-INN-0',
+    sourceKind: 'hotspot',
+    sceneZone: 'secondary',
+    placementCategory: 'paper_doc',
+    isPhysical: true,
+    needsLabForClue: false,
+    supportsMotiveOf: [decoySuspect.id],
+    labResult: {
+      summary: '影印紙面未檢出血液或異常物質殘留。',
+      isAbnormal: false,
+      tone: 'normal',
+      chartKind: 'trace',
+      metricLabel: '紙張鑑識篩檢',
+      normalLabel: '基準狀態',
+      normalValue: '一般影印紙',
+      measuredLabel: '檢測結果',
+      measuredValue: '未見塗改或生物殘留',
+      ratio: 16,
+      stampText: '初檢完成 · 已建檔紀錄',
+    },
+    data: {
+      reportCode: `DC-${rng.int(100, 999)}`,
+      metaFields: [
+        { label: '收件人', value: `${victimName}（${venueName} · ${victimRole}）` },
+        { label: '發函人', value: `${decoySuspect.name}（${decoySuspect.role}）` },
+        { label: '文件日期', value: twoDaysAgoCn },
+        { label: '主旨', value: '有關權益及安排爭議之書面申訴' },
+      ],
+      reportBody: [
+        `致 ${venueName} ${victimRole} ${victimName}：`,
+        `本人${decoySuspect.name}就近日之安排深表不滿。事實上，${decoySuspect.motiveDetail}，至今仍未獲正面答覆或合理交代。此外，本人與${decoyCounterpart.name}（${decoyCounterpart.role}）多番在協作對接上各執一詞、互相推卸責任，令內部矛盾持續加劇。`,
+        `請於收到本函後儘速召開會議跟進。如情況再無改善，本人將保留一切申訴及追究權利。`,
+        `此致\n${decoySuspect.name}（${decoySuspect.role}）`,
+      ],
+    },
+  };
+
+  const evDecoyWeapon: EvidenceItem = {
+    id: 'EV-DECOY-WEAPON',
+    code: 'E-00',
+    type: 'physical',
+    role: 'red_herring',
+    title: `沾有深色痕跡的${decoyWeaponName}`,
+    subtitle: `${pack.crimeZone} · 實體證物`,
+    description: `於${pack.crimeZone}內發現的「${decoyWeaponName}」，表面留有暗沉污漬與潛伏指紋，形狀具一定重量。`,
+    sourceTruthId: 'T-INN-0',
+    sourceKind: 'hotspot',
+    sceneZone: 'primary',
+    placementCategory: 'weapon',
+    isPhysical: true,
+    needsLabForClue: true,
+    isDecoyWeapon: true,
+    canMatchSample: true,
+    matchesSuspectId: decoySuspect.id,
+    matchesVictim: false,
+    sampleLabels: ['BLD-01（表面深色污漬）', 'FP-01（握持面潛伏指紋）'],
+    labResult: {
+      summary: '已提取未知深色污漬樣本（BLD-01）與握持面潛伏指紋（FP-01）。單一跡痕未能獨立確認案發時間與經過，請於「樣本比對」核對各相關人士樣本。',
+      isAbnormal: false,
+      tone: 'info',
+      chartKind: 'trace',
+      metricLabel: '跡痕與指紋提取狀態',
+      normalLabel: '樣本數量',
+      normalValue: '2 組待比對',
+      measuredLabel: `${decoyWeaponName}樣本`,
+      measuredValue: 'BLD-01 · FP-01 已提取',
+      ratio: 72,
+      stampText: '初檢完成 · 已提取樣本',
+    },
+    data: {
+      reportCode: `OB-${rng.int(200, 899)}`,
+      reportBody: ['物件表面留有深褐色污漬與明顯指紋，須送交化驗所確認成分與接觸者樣本是否吻合。'],
+    },
+  };
+
+  const decoyWeapon2Kind = classifyWeaponKind(decoyWeapon2Name);
+  const decoy2Stain = rng.pick(['深色茶漬與油痕', '乾涸紅酒斑跡', '深啡色咖啡與鏽跡', '暗色顏料／墨漬']);
+  const evDecoyWeapon2: EvidenceItem = {
+    id: 'EV-DECOY-WEAPON-2',
+    code: 'E-00',
+    type: 'physical',
+    role: 'red_herring',
+    title: `沾有殘跡的${decoyWeapon2Name}`,
+    subtitle: `${pack.secondaryZone} · 實體證物`,
+    description: `於${pack.secondaryZone}尋獲的「${decoyWeapon2Name}」，表面可見${decoy2Stain}及疑似握持指紋。`,
+    sourceTruthId: 'T-INN-0',
+    sourceKind: 'hotspot',
+    sceneZone: 'secondary',
+    placementCategory: 'weapon',
+    isPhysical: true,
+    needsLabForClue: true,
+    isDecoyWeapon: true,
+    canMatchSample: true,
+    matchesSuspectId: decoySuspect2.id,
+    matchesVictim: false,
+    sampleLabels:
+      decoyWeapon2Kind === 'ligature'
+        ? ['FIB-01（纖維與暗色污漬）', 'FP-01（兩端捏持指紋）']
+        : ['BLD-01（表面暗沉殘跡）', 'FP-01（握持面潛伏指紋）'],
+    labResult: {
+      summary:
+        decoyWeapon2Kind === 'ligature'
+          ? '已提取表面污漬／纖維樣本（FIB-01）與兩端捏持指紋（FP-01）。請於「樣本比對」確認與各相關人士之關係。'
+          : '已提取未知表面殘跡（BLD-01）與握持面潛伏指紋（FP-01）。單一跡痕未能獨立確認案發時間，請於「樣本比對」核實。',
+      isAbnormal: false,
+      tone: 'info',
+      chartKind: 'trace',
+      metricLabel: '跡痕與指紋提取狀態',
+      normalLabel: '樣本數量',
+      normalValue: '2 組待比對',
+      measuredLabel: `${decoyWeapon2Name}樣本`,
+      measuredValue:
+        decoyWeapon2Kind === 'ligature' ? 'FIB-01 · FP-01 已提取' : 'BLD-01 · FP-01 已提取',
+      ratio: 54,
+      stampText: '初檢完成 · 已提取樣本',
+    },
+    data: {
+      reportCode: `OB-${rng.int(200, 899)}`,
+      reportBody: [`物件表面見${decoy2Stain}及指紋殘留，須送交化驗所確認成分與接觸者樣本是否吻合。`],
+    },
+  };
+
+  // Physical Weapon — initial screening extracts UNKNOWN samples ONLY (NO killer name spoiler!)
+  const evWeapon: EvidenceItem = {
+    id: 'EV-WEAPON',
+    code: 'P-01',
+    type: 'physical',
+    role: 'core',
+    title: `染跡${weapon}`,
+    subtitle: `${pack.crimeZone} · 實體證物`,
+    description:
+      weaponKind === 'sharp'
+        ? `於${pack.crimeZone}發現的「${weapon}」，刃緣與握柄可見暗紅血跡及疑似潛伏指紋。`
+        : weaponKind === 'ligature'
+          ? `於${pack.crimeZone}發現的「${weapon}」，中段留有拉扯磨痕、皮屑微粒與兩端捏持紋路。`
+          : `於${pack.crimeZone}發現的「${weapon}」，表面可見撞擊痕跡、暗紅殘跡及疑似潛伏指紋。`,
+    sourceTruthId: 'T-KILL',
+    sourceKind: 'hotspot',
+    sceneZone: 'primary',
+    placementCategory: 'weapon',
+    isPhysical: true,
+    needsLabForClue: true,
+    canMatchSample: true,
+    matchesSuspectId: killer.id,
+    matchesVictim: true,
+    sampleLabels:
+      weaponKind === 'ligature'
+        ? ['DNA-01（中段皮屑與微量血跡）', 'FP-01（兩端纏繞握持指紋）']
+        : ['BLD-01（邊緣殘留血跡）', 'FP-01（握持面潛伏指紋）'],
+    labResult: {
+      summary:
+        weaponKind === 'ligature'
+          ? '已提取未知生物樣本（DNA-01）與兩端握持指紋（FP-01）。單一跡痕未能獨立確認案發時間與經過，請於「樣本比對」核對各相關人士樣本。'
+          : '已提取未知血跡樣本（BLD-01）與握持面潛伏指紋（FP-01）。單一跡痕未能獨立確認案發時間與經過，請於「樣本比對」核對各相關人士樣本。',
+      isAbnormal: false,
+      tone: 'info',
+      chartKind: 'trace',
+      metricLabel: '跡痕與指紋提取狀態',
+      normalLabel: '樣本數量',
+      normalValue: '2 組待比對',
+      measuredLabel: `${weapon}樣本`,
+      measuredValue: weaponKind === 'ligature' ? 'DNA-01 · FP-01 已提取' : 'BLD-01 · FP-01 已提取',
+      ratio: 85,
+      stampText: '初檢完成 · 已提取樣本',
+    },
+    data: {
+      reportCode: `OB-${rng.int(200, 899)}`,
+      reportBody: [
+        weaponKind === 'sharp'
+          ? '刃身留有血跡與細微擦痕，須送交政府化驗所提取樣本並比對接觸者身份。'
+          : weaponKind === 'ligature'
+            ? '物件中段見拉緊磨損痕跡與生物微粒，須送交政府化驗所提取樣本並比對接觸者身份。'
+            : '物件表面留有撞擊凹痕與生物殘跡，須送交政府化驗所提取樣本並比對接觸者身份。',
+      ],
+    },
+  };
+
+  // Physical Chip / Card Log (with MIXED neutral tables — NO red flags!)
+  let evChip: EvidenceItem;
+  let evWitnessReveal: EvidenceItem;
+  const contradictionPairs: ContradictionPair[] = [];
+
+  const killerOrderNum = String(killerIdx + 1).padStart(2, '0');
+  const killerAlibiDescMap: Record<TrickSubtype, string> = {
+    clock_tamper: `${killer.name}於警署筆錄中宣稱 ${fmtTime(alibiFakeMin - 4)} 至 ${alibiFakeTime} 身處${alibiZone}，並要求核對${recordUnit}進出紀錄。`,
+    proxy_checkin: `${killer.name}於警署筆錄中宣稱 ${alibiFakeTime} 親自於${alibiZone}刷卡進入。`,
+    delayed_device: `${killer.name}於警署筆錄中宣稱 ${alibiFakeTime} 親自於${alibiZone}終端操作回報。`,
+    forged_access: `${killer.name}於警署筆錄中宣稱 ${alibiFakeTime} 本人持${pack.cardLabel}身處${alibiZone}。`,
+    loop_recording: `${killer.name}於警署筆錄中宣稱 ${fmtTime(alibiFakeMin - 12)}–${alibiFakeTime} 均在${alibiZone}活動，可查看影音畫面核實。`,
+    death_time_shift: `${killer.name}於警署筆錄中宣稱 ${alibiFakeTime} 身處${alibiZone}，並指法醫初報死亡時間窗（${reportedDeathWindow}）與其位置不符。`,
+    secret_route: `${killer.name}於警署筆錄中宣稱案發前後身處${alibiZone}，指兩區經主走廊往返需時 14–16 分鐘不可能折返。`,
+    double_decoy: `${killer.name}於警署筆錄中宣稱當晚全程留於${alibiZone}，稱證人所見之同款外套背影足以證明自己未曾離開。`,
+    staged_discovery: `${killer.name}於警署筆錄中強調死者於 ${alibiFakeTime} 仍曾發送短訊，主張自己離開後死者仍然在生。`,
+    recycled_receipt: `${killer.name}於警署筆錄中呈交外賣／消費單據，聲稱 ${alibiFakeTime} 身處館外商戶購買餐飲。`,
+  };
+  const killerAlibiQuoteMap: Record<TrickSubtype, string> = {
+    clock_tamper: `「${fmtTime(alibiFakeMin - 4)} 到 ${alibiFakeTime} 我一直喺${alibiZone}做緊嘢，${recordUnit}有晒進出紀錄，你可以自己去核對。」`,
+    proxy_checkin: `「${alibiFakeTime} 我真係喺${alibiZone}，張${pack.cardLabel}都係我本人拍嘅，絕對冇行開過。」`,
+    delayed_device: `「${alibiFakeTime} 我喺${alibiZone}部終端仲有系統發送紀錄，點可能同時出現喺${pack.crimeZone}？」`,
+    forged_access: `「${alibiFakeTime} 我張${pack.cardLabel}喺${alibiZone}刷過卡，點會係我。」`,
+    loop_recording: `「${fmtTime(alibiFakeMin - 12)} 到 ${alibiFakeTime} 我一直喺${alibiZone}，條錄影帶／錄音有晒紀錄，自己睇啦。」`,
+    death_time_shift: `「驗屍初報都寫咗 ${reportedDeathWindow} 先出事啦，${alibiFakeTime} 我喺${alibiZone}做緊嘢，點關我事？」`,
+    secret_route: `「由${alibiZone}行大路過${pack.crimeZone}來回最少十五分鐘，${alibiFakeTime} 我啱啱仲喺呢邊，點可能折返？」`,
+    double_decoy: `「嗰晚有同事喺${alibiZone}走廊見過著同款外套嘅人，我一直都喺嗰區，你唔好亂咁拉我落水。」`,
+    staged_discovery: `「${victimName}喺 ${alibiFakeTime} 仲有發短訊出嚟報平安喎，嗰陣我已經行開咗，點會係我？」`,
+    recycled_receipt: `「我有單據做證！${alibiFakeTime} 我喺出面買緊嘢飲同晚餐，落住大雨先趕住返嚟。」`,
+  };
+  const evKillerAlibiTestimony: EvidenceItem = {
+    id: 'EV-T-KILLER',
+    code: `T-${killerOrderNum}a`,
+    type: 'testimony',
+    role: 'alibi_fake',
+    title: `${killer.name}口供（行蹤）`,
+    subtitle: `警署筆錄 · ${dateCnForMin(alibiFakeMin)} 行蹤陳述`,
+    description: `${dateCnForMin(alibiFakeMin)}：${killerAlibiDescMap[trickSubtype]}`,
+    sourceTruthId: 'T-FAKE-ALIBI',
+    sourceKind: 'interrogation',
+    timelineEvents: [
+      {
+        id: 'TL-KILLER-ALIBI',
+        dateLabel: shortSlashDateForMin(alibiFakeMin),
+        time: alibiFakeTime,
+        sortMinutes: alibiFakeMin,
+        actor: killer.name,
+        location: alibiZone,
+        summary: `口供宣稱：${killerAlibiDescMap[trickSubtype].replace(`${killer.name}於警署筆錄中`, '')}`,
+        sourceCode: `T-${killerOrderNum}a`,
+        kind: 'testimony',
+        layer: 'surface',
+        supersededByEvidenceId: 'EV-CHIP',
+      },
+    ],
+    data: {
+      speakerId: killer.id,
+      speakerName: `${killer.name}（${killer.role}）`,
+      quote: killerAlibiQuoteMap[trickSubtype],
+    },
+  };
+
+  if (trickSubtype === 'clock_tamper') {
+    evChip = {
+      id: 'EV-CHIP',
+      code: 'P-02',
+      type: 'physical',
+      role: 'core',
+      title: '樓層門禁讀卡機儲存晶片',
+      subtitle: '門禁系統 · 實體儲存元件',
+      description: `自走廊${recordUnit}拆出之儲存晶片。下表為系統顯示的當晚刷卡進出紀錄；晶片內嵌的「終端校時紀錄」須送交政府化驗所讀取。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'hotspot',
+      sceneZone: 'primary',
+      placementCategory: 'device_chip',
+      isPhysical: true,
+      needsLabForClue: true,
+      timelineEvents: [
+        {
+          id: 'TL-CHIP-S1',
+          dateLabel: shortSlashDateForMin(alibiFakeMin - 28),
+          time: fmtTime(alibiFakeMin - 28),
+          sortMinutes: alibiFakeMin - 28,
+          actor: innocents[0].name,
+          location: otherZone,
+          summary: `門禁終端顯示${innocents[0].name}進入${otherZone}`,
+          sourceCode: 'P-02',
+          kind: 'record',
+        },
+        {
+          id: 'TL-CHIP-S2',
+          dateLabel: shortSlashDateForMin(alibiFakeMin - 18),
+          time: fmtTime(alibiFakeMin - 18),
+          sortMinutes: alibiFakeMin - 18,
+          actor: innocents[0].name,
+          location: otherZone,
+          summary: `門禁終端顯示${innocents[0].name}離開${otherZone}`,
+          sourceCode: 'P-02',
+          kind: 'record',
+        },
+        {
+          id: 'TL-CHIP-S3',
+          dateLabel: shortSlashDateForMin(alibiFakeMin - 4),
+          time: fmtTime(alibiFakeMin - 4),
+          sortMinutes: alibiFakeMin - 4,
+          actor: killer.name,
+          location: alibiZone,
+          summary: `門禁終端顯示${killer.name}進入${alibiZone}`,
+          sourceCode: 'P-02',
+          kind: 'record',
+          layer: 'surface',
+          supersededByEvidenceId: 'EV-CHIP',
+        },
+        {
+          id: 'TL-CHIP-RAW',
+          dateLabel: shortSlashDateForMin(alibiFakeMin),
+          time: alibiFakeTime,
+          sortMinutes: alibiFakeMin,
+          actor: killer.name,
+          location: alibiZone,
+          summary: `門禁終端顯示${killer.name}於 ${fmtTime(alibiFakeMin - 4)} 進入、${alibiFakeTime} 離開${alibiZone}`,
+          sourceCode: 'P-02',
+          kind: 'record',
+          layer: 'surface',
+          supersededByEvidenceId: 'EV-CHIP',
+        },
+        {
+          id: 'TL-CHIP-S5',
+          dateLabel: shortSlashDateForMin(discoveryMin),
+          time: discoveryTime,
+          sortMinutes: discoveryMin,
+          actor: '當值巡樓員',
+          location: pack.crimeZone,
+          summary: `巡樓員總卡開啟${pack.crimeZone}進入`,
+          sourceCode: 'P-02',
+          kind: 'record',
+        },
+        {
+          id: 'TL-CHIP-LAB',
+          dateLabel: shortSlashDateForMin(alibiFakeMin - clockShift - 6),
+          time: fmtTime(alibiFakeMin - clockShift - 6),
+          sortMinutes: alibiFakeMin - clockShift - 6,
+          actor: `${alibiZone}${recordUnit}`,
+          location: alibiZone,
+          summary: `校時紀錄：標準時間 ${fmtIsoDateTime(alibiFakeMin - clockShift - 6)} 時機器顯示 ${fmtTime(alibiFakeMin - 6)}`,
+          sourceCode: 'P-02',
+          kind: 'forensic',
+          requiresLab: true,
+          layer: 'revised',
+        },
+        {
+          id: 'TL-CHIP-LAB-1',
+          dateLabel: shortSlashDateForMin(alibiFakeMin - clockShift - 4),
+          time: fmtTime(alibiFakeMin - clockShift - 4),
+          sortMinutes: alibiFakeMin - clockShift - 4,
+          actor: killer.name,
+          location: alibiZone,
+          summary: `換算標準時間後${killer.name}實際於 ${fmtTime(alibiFakeMin - clockShift - 4)} 進入${alibiZone}`,
+          sourceCode: 'P-02',
+          kind: 'forensic',
+          requiresLab: true,
+          layer: 'revised',
+        },
+        {
+          id: 'TL-CHIP-LAB-2',
+          dateLabel: shortSlashDateForMin(alibiFakeMin - clockShift),
+          time: realEventTime,
+          sortMinutes: alibiFakeMin - clockShift,
+          actor: killer.name,
+          location: alibiZone,
+          summary: `換算標準時間後${killer.name}實際於 ${realEventTime} 離開${alibiZone}`,
+          sourceCode: 'P-02',
+          kind: 'forensic',
+          requiresLab: true,
+          layer: 'revised',
+        },
+      ],
+      labResult: {
+        summary: '讀法：下表記錄表層各次刷卡動作在當晚的「當時機器時間」與「真實標準時間」（依真實時間先後排序）。',
+        isAbnormal: true,
+        tone: 'info',
+        chartKind: 'clock',
+        metricLabel: '各終端時間對照紀錄',
+        headers: ['終端位置', '當時機器時間', '真實標準時間'],
+        extraRows: [
+          {
+            sortMin: alibiFakeMin - 28,
+            colA: `${otherZone}${recordUnit}（進入）`,
+            colB: fmtIsoDateTime(alibiFakeMin - 28),
+            colC: fmtIsoDateTime(alibiFakeMin - 28),
+          },
+          {
+            sortMin: alibiFakeMin - 18,
+            colA: `${otherZone}${recordUnit}（離開）`,
+            colB: fmtIsoDateTime(alibiFakeMin - 18),
+            colC: fmtIsoDateTime(alibiFakeMin - 18),
+          },
+          {
+            sortMin: alibiFakeMin - clockShift - 4,
+            colA: `${alibiZone}${recordUnit}（進入）`,
+            colB: fmtIsoDateTime(alibiFakeMin - 4),
+            colC: fmtIsoDateTime(alibiFakeMin - clockShift - 4),
+          },
+          {
+            sortMin: alibiFakeMin - clockShift,
+            colA: `${alibiZone}${recordUnit}（離開）`,
+            colB: fmtIsoDateTime(alibiFakeMin),
+            colC: fmtIsoDateTime(alibiFakeMin - clockShift),
+          },
+          {
+            sortMin: discoveryMin,
+            colA: `${pack.crimeZone}${recordUnit}（進入）`,
+            colB: fmtIsoDateTime(discoveryMin),
+            colC: fmtIsoDateTime(discoveryMin),
+          },
+        ]
+          .sort((a, b) => a.sortMin - b.sortMin)
+          .map(({ colA, colB, colC }) => ({ colA, colB, colC })),
+        stampText: '檢驗完成 · 校時紀錄已提取',
+      },
+      data: {
+        metaFields: [
+          { label: '設備範圍', value: '樓層各區門禁讀卡終端' },
+          { label: '原始狀態', value: '下表僅為表面刷卡清單；校時日誌需化驗讀取' },
+        ],
+        headers: ['刷卡時間', '登記卡主', '區域', '動作'],
+        rows: [
+          [fmtIsoDateTime(alibiFakeMin - 28), innocents[0].name, otherZone, '進入'],
+          [fmtIsoDateTime(alibiFakeMin - 18), innocents[0].name, otherZone, '離開'],
+          [fmtIsoDateTime(alibiFakeMin - 4), killer.name, alibiZone, '進入'],
+          [fmtIsoDateTime(alibiFakeMin), killer.name, alibiZone, '離開'],
+          [fmtIsoDateTime(discoveryMin), '當值巡樓員（總卡）', pack.crimeZone, '進入'],
+        ],
+      },
+    };
+
+    evWitnessReveal = {
+      id: 'EV-W-REVEAL',
+      code: 'M-01',
+      type: 'device',
+      role: 'core',
+      title: `${witness.name}手機照片與 EXIF`,
+      subtitle: `證人提供 · ${fmtExifDateTime(alibiFakeMin - clockShift)} 網路自動校時`,
+      description: `${witness.name}交出當晚於走廊處理私事時拍攝的原始照片，EXIF 內嵌標準網路時間戳。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'interrogation',
+      timelineEvents: [
+        {
+          id: 'TL-WIT-PHOTO',
+          dateLabel: shortSlashDateForMin(alibiFakeMin - clockShift),
+          time: realEventTime,
+          sortMinutes: alibiFakeMin - clockShift,
+          actor: killer.name,
+          location: `${alibiZone}門口`,
+          summary: `${witness.name}手機照片 EXIF 記錄 ${realEventTime} 拍攝（背景螢幕顯示 ${alibiFakeTime}）`,
+          sourceCode: 'M-01',
+          kind: 'device',
+        },
+      ],
+      data: {
+        deviceTitle: '自動對時照片（UTC+8）',
+        exif: [
+          { label: '拍攝對象', value: `${killer.name}離開${alibiZone}門口` },
+          { label: '手機記錄時間', value: `${fmtExifDateTime(alibiFakeMin - clockShift)}（自動校時）` },
+          { label: '相片背景螢幕', value: fmtIsoDateTime(alibiFakeMin) },
+        ],
+      },
+    };
+
+    contradictionPairs.push(
+      {
+        id: 'CP-1',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evChip.id,
+        correctReason: 'spacetime',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        requiresLabOnB: true,
+        title: `矛盾發現：${alibiZone}時鐘遭調快 ${clockShift} 分鐘`,
+        clashLine: `${killer.name}聲稱 ${alibiFakeTime} 身處${alibiZone}，但化驗所提取之校時日誌顯示該機被手動調快 ${clockShift} 分鐘。`,
+        detailLine: `真實刷卡時間為 ${realEventTime}，案發時段（${deathWindow}）並無有效不在場證明。`,
+        derivedCardId: 'CX-1',
+      },
+      {
+        id: 'CP-2',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evWitnessReveal.id,
+        correctReason: 'spacetime',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        title: `矛盾發現：EXIF 標準時間相差 ${clockShift} 分鐘`,
+        clashLine: `${witness.name}手機照片證實 ${killer.name} 於標準時間 ${realEventTime} 已離開${alibiZone}，與宣稱之 ${alibiFakeTime} 矛盾。`,
+        detailLine: '背景顯示時間與網路標準時間存在明顯人為偏移。',
+        derivedCardId: 'CX-2',
+      }
+    );
+  } else if (trickSubtype === 'proxy_checkin') {
+    const refInnocent = innocents[innocents.length - 1];
+    const earliestSwipeTime = fmtTime(alibiFakeMin - 15);
+    evChip = {
+      id: 'EV-CHIP',
+      code: 'P-02',
+      type: 'physical',
+      role: 'core',
+      title: '樓層門禁與監控儲存卡',
+      subtitle: '安保系統 · 實體記憶卡',
+      description: `自走廊安保主機取出之記憶卡。一般終端僅能讀取表層「刷卡日誌」（無畫面）；與刷卡同時間寫入之監控影像測量數據存放於隱藏分區，須送交化驗所還原。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'hotspot',
+      sceneZone: 'primary',
+      placementCategory: 'device_chip',
+      isPhysical: true,
+      needsLabForClue: true,
+      timelineEvents: [
+        {
+          id: 'TL-CHIP-S1',
+          dateLabel: shortSlashDateForMin(alibiFakeMin - 15),
+          time: earliestSwipeTime,
+          sortMinutes: alibiFakeMin - 15,
+          actor: refInnocent.name,
+          location: otherZone,
+          summary: `門禁系統顯示${refInnocent.name}於${otherZone}刷卡進入`,
+          sourceCode: 'P-02',
+          kind: 'record',
+        },
+        {
+          id: 'TL-CHIP-RAW',
+          dateLabel: shortSlashDateForMin(alibiFakeMin),
+          time: alibiFakeTime,
+          sortMinutes: alibiFakeMin,
+          actor: killer.name,
+          location: alibiZone,
+          summary: `門禁系統顯示${killer.name}刷卡進入${alibiZone}`,
+          sourceCode: 'P-02',
+          kind: 'record',
+          layer: 'surface',
+          supersededByEvidenceId: 'EV-CHIP',
+        },
+        {
+          id: 'TL-CHIP-S3',
+          dateLabel: shortSlashDateForMin(discoveryMin),
+          time: discoveryTime,
+          sortMinutes: discoveryMin,
+          actor: '當值巡樓員',
+          location: pack.crimeZone,
+          summary: `巡樓員總卡開啟${pack.crimeZone}巡查`,
+          sourceCode: 'P-02',
+          kind: 'record',
+        },
+        {
+          id: 'TL-CHIP-LAB',
+          dateLabel: shortSlashDateForMin(alibiFakeMin),
+          time: alibiFakeTime,
+          sortMinutes: alibiFakeMin,
+          actor: `${alibiZone}監控`,
+          location: alibiZone,
+          summary: `影像測量：該時段實測 1 人，身高約 ${witness.heightCm} cm、慣用左手刷卡`,
+          sourceCode: 'P-02',
+          kind: 'forensic',
+          requiresLab: true,
+          layer: 'revised',
+        },
+      ],
+      labResult: {
+        summary: '已從隱藏分區還原與上方 3 筆刷卡時間逐一對應之監控測量結果。請對照卡主名單及各嫌疑人身高／慣用手檔案自行核實。',
+        isAbnormal: true,
+        tone: 'info',
+        chartKind: 'count',
+        metricLabel: '同步監控畫面人數與特徵紀錄',
+        headers: ['時間與區域', '實測人數', '估算身高', '刷卡慣用手'],
+        extraRows: [
+          {
+            colA: `${fmtIsoDateTime(alibiFakeMin - 15)} ${otherZone}`,
+            colB: '1 人',
+            colC: `${refInnocent.heightCm ?? 170} cm`,
+            colD: refInnocent.handedness === 'left' ? '左手' : '右手',
+          },
+          {
+            colA: `${fmtIsoDateTime(alibiFakeMin)} ${alibiZone}`,
+            colB: '1 人',
+            colC: `${witness.heightCm} cm`,
+            colD: '左手',
+          },
+          {
+            colA: `${fmtIsoDateTime(discoveryMin)} ${pack.crimeZone}`,
+            colB: '1 人',
+            colC: '176 cm',
+            colD: '右手',
+          },
+        ],
+        stampText: '檢驗完成 · 同步影像數據已提取',
+      },
+      data: {
+        metaFields: [
+          { label: '紀錄日期', value: dateIsoForMin(alibiFakeMin) },
+          { label: '設備範圍', value: `${otherZone}、${alibiZone}及${pack.crimeZone}` },
+          { label: '讀取限制', value: '表層僅含刷卡文字日誌；隱藏影像分區待化驗提取' },
+        ],
+        headers: ['時間', '區域', '登記卡主', '動作'],
+        rows: [
+          [fmtIsoDateTime(alibiFakeMin - 15), otherZone, refInnocent.name, '刷卡進入'],
+          [fmtIsoDateTime(alibiFakeMin), alibiZone, killer.name, '刷卡進入'],
+          [fmtIsoDateTime(discoveryMin), pack.crimeZone, '當值巡樓員（總卡）', '開啟巡查'],
+        ],
+      },
+    };
+
+    evWitnessReveal = {
+      id: 'EV-W-REVEAL',
+      code: 'M-01',
+      type: 'device',
+      role: 'core',
+      title: `${witness.name}手機代刷對話紀錄`,
+      subtitle: `證人交出 · ${fmtChatDateTime(alibiFakeMin - 4)} 即時通訊備份`,
+      description: `${witness.name}因擔心擅自代刷受處分而隱瞞，遭追問後承認替${killer.name}代刷${pack.cardLabel}並交出對話備份。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'interrogation',
+      timelineEvents: [
+        {
+          id: 'TL-WIT-CHAT-REQ',
+          dateLabel: shortSlashDateForMin(alibiFakeMin - 8),
+          time: fmtTime(alibiFakeMin - 8),
+          sortMinutes: alibiFakeMin - 8,
+          actor: killer.name,
+          location: '即時通訊',
+          summary: `${killer.name}傳訊請求${witness.name}於 ${alibiFakeTime} 代刷卡`,
+          sourceCode: 'M-01',
+          kind: 'device',
+        },
+        {
+          id: 'TL-WIT-CHAT',
+          dateLabel: shortSlashDateForMin(alibiFakeMin - 4),
+          time: msgTime,
+          sortMinutes: alibiFakeMin - 4,
+          actor: witness.name,
+          location: alibiZone,
+          summary: `${witness.name}於通訊紀錄回報已替${killer.name}完成代刷`,
+          sourceCode: 'M-01',
+          kind: 'device',
+        },
+      ],
+      data: {
+        deviceTitle: `與「${killer.name}」的對話`,
+        chat: [
+          {
+            sender: killer.name,
+            time: fmtChatDateTime(alibiFakeMin - 8),
+            text: `唔該陣間 ${alibiFakeTime} 幫我喺${alibiZone}拍一下張卡，我趕住處理急事。`,
+          },
+          {
+            sender: witness.name,
+            time: fmtChatDateTime(alibiFakeMin - 4),
+            text: `好啦，卡我幫你刷咗啦，你快啲返嚟。`,
+            mine: true,
+          },
+        ],
+      },
+    };
+
+    contradictionPairs.push(
+      {
+        id: 'CP-1',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evChip.id,
+        correctReason: 'physical',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        requiresLabOnB: true,
+        title: `矛盾發現：${alibiFakeTime} ${alibiZone}僅得一人`,
+        clashLine: `${killer.name}聲稱當時身在${alibiZone}，但監控人數表證實現場僅有${witness.name}一人。`,
+        detailLine: '持卡紀錄並不能證明持卡人本人到場。',
+        derivedCardId: 'CX-1',
+      },
+      {
+        id: 'CP-2',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evWitnessReveal.id,
+        correctReason: 'cognition',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        title: `矛盾發現：${pack.cardLabel}係由他人代刷`,
+        clashLine: `通訊紀錄證實 ${alibiFakeTime} 之打卡操作由${witness.name}代勞，${killer.name}本人並不在場。`,
+        detailLine: '假不在場證明已被證人及對話紀錄推翻。',
+        derivedCardId: 'CX-2',
+      }
+    );
+  } else if (trickSubtype === 'delayed_device') {
+    evChip = {
+      id: 'EV-CHIP',
+      code: 'P-02',
+      type: 'physical',
+      role: 'core',
+      title: '終端排程與快取儲存模組',
+      subtitle: '系統紀錄 · 實體快取晶片',
+      description: `由${alibiZone}終端機取出之快取模組。表面只列出訊息與作業觸發時間，真正的「排程建立時間」與手動／自動標記須由化驗所讀取。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'hotspot',
+      sceneZone: 'primary',
+      placementCategory: 'device_chip',
+      isPhysical: true,
+      needsLabForClue: true,
+      timelineEvents: [
+        {
+          id: 'TL-CHIP-S1',
+          dateLabel: shortSlashDateForMin(alibiFakeMin - 18),
+          time: fmtTime(alibiFakeMin - 18),
+          sortMinutes: alibiFakeMin - 18,
+          actor: innocents[0].name,
+          location: alibiZone,
+          summary: `終端顯示${innocents[0].name}提交常規紀錄`,
+          sourceCode: 'P-02',
+          kind: 'record',
+        },
+        {
+          id: 'TL-CHIP-RAW',
+          dateLabel: shortSlashDateForMin(alibiFakeMin),
+          time: alibiFakeTime,
+          sortMinutes: alibiFakeMin,
+          actor: killer.name,
+          location: alibiZone,
+          summary: `系統紀錄顯示${killer.name}名下帳號於${alibiZone}送出作業`,
+          sourceCode: 'P-02',
+          kind: 'record',
+          layer: 'surface',
+          supersededByEvidenceId: 'EV-CHIP',
+        },
+        {
+          id: 'TL-CHIP-S3',
+          dateLabel: shortSlashDateForMin(discoveryMin),
+          time: discoveryTime,
+          sortMinutes: discoveryMin,
+          actor: '當值巡樓員',
+          location: alibiZone,
+          summary: '終端發送異常通報紀錄',
+          sourceCode: 'P-02',
+          kind: 'record',
+        },
+        {
+          id: 'TL-CHIP-LAB',
+          dateLabel: shortSlashDateForMin(alibiFakeMin - clockShift),
+          time: realEventTime,
+          sortMinutes: alibiFakeMin - clockShift,
+          actor: `${alibiZone}終端`,
+          location: alibiZone,
+          summary: `排程日誌：作業早於 ${fmtIsoDateTime(alibiFakeMin - clockShift)} 預設，${alibiFakeTime} 為自動觸發`,
+          sourceCode: 'P-02',
+          kind: 'forensic',
+          requiresLab: true,
+          layer: 'revised',
+        },
+      ],
+      labResult: {
+        summary: '已還原作業觸發日誌：下表列出「表面觸發時間」、「指令建立時間」及執行模式，請自行核對是否屬於本人即時操作。',
+        isAbnormal: true,
+        tone: 'info',
+        chartKind: 'clock',
+        metricLabel: '排程任務建立與觸發對照',
+        headers: ['帳戶', '建立時間', '表面觸發', '執行模式'],
+        extraRows: rng.shuffle([
+          { colA: innocents[0].name, colB: fmtIsoDateTime(alibiFakeMin - 18), colC: fmtIsoDateTime(alibiFakeMin - 18), colD: '即時手動' },
+          { colA: killer.name, colB: fmtIsoDateTime(alibiFakeMin - clockShift), colC: fmtIsoDateTime(alibiFakeMin), colD: '定時排程' },
+          { colA: '系統自動備份', colB: fmtIsoDateTime(killMin - 90), colC: fmtIsoDateTime(killMin + 30), colD: '定時排程' },
+        ]),
+        stampText: '檢驗完成 · 排程日誌已提取',
+      },
+      data: {
+        metaFields: [
+          { label: '設備範圍', value: `${alibiZone}工作終端` },
+          { label: '原始狀態', value: '下表僅顯示表面觸發時間；排程來源須化驗讀取' },
+        ],
+        headers: ['表面時間', '帳戶持有人', '作業內容'],
+        rows: [
+          [fmtIsoDateTime(alibiFakeMin - 18), innocents[0].name, '提交常規紀錄'],
+          [fmtIsoDateTime(alibiFakeMin), killer.name, '發送狀態回報'],
+          [fmtIsoDateTime(discoveryMin), '當值巡樓員', '通報異常'],
+        ],
+      },
+    };
+
+    evWitnessReveal = {
+      id: 'EV-W-REVEAL',
+      code: 'M-01',
+      type: 'device',
+      role: 'core',
+      title: `${witness.name}走廊目擊照片與 EXIF`,
+      subtitle: `證人交出 · ${fmtExifDateTime(alibiFakeMin)} 自動校時照片`,
+      description: `${witness.name}交出當晚行經走廊時拍下之照片，證實 ${alibiFakeTime} 當刻${alibiZone}燈光全黑、根本無人操作終端。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'interrogation',
+      timelineEvents: [
+        {
+          id: 'TL-WIT-EMPTY',
+          dateLabel: shortSlashDateForMin(alibiFakeMin),
+          time: alibiFakeTime,
+          sortMinutes: alibiFakeMin,
+          actor: alibiZone,
+          location: `${alibiZone}門口`,
+          summary: `自動校時照片顯示 ${alibiFakeTime} 時${alibiZone}內完全空無一人`,
+          sourceCode: 'M-01',
+          kind: 'device',
+        },
+      ],
+      data: {
+        deviceTitle: '自動對時照片（UTC+8）',
+        exif: [
+          { label: '拍攝時間', value: `${fmtExifDateTime(alibiFakeMin)}（網路自動校時）` },
+          { label: '畫面地點', value: `${alibiZone}入口與內部` },
+          { label: '畫面異常', value: '燈光全暗且終端前無人，僅見螢幕亮起自動傳送' },
+        ],
+      },
+    };
+
+    contradictionPairs.push(
+      {
+        id: 'CP-1',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evChip.id,
+        correctReason: 'physical',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        requiresLabOnB: true,
+        title: `矛盾發現：${alibiFakeTime} 紀錄實為 ${realEventTime} 預設定時排程`,
+        clashLine: `${killer.name}聲稱 ${alibiFakeTime} 親自於${alibiZone}操作終端，但快取日誌證實該作業早在 ${realEventTime} 設定，屬於自動定時觸發。`,
+        detailLine: `案發時段（${deathWindow}）並無任何證據證明本人身處${alibiZone}。`,
+        derivedCardId: 'CX-1',
+      },
+      {
+        id: 'CP-2',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evWitnessReveal.id,
+        correctReason: 'spacetime',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        title: `矛盾發現：照片證實 ${alibiFakeTime} ${alibiZone}空無一人`,
+        clashLine: `${witness.name}提供之自動校時照片證實 ${alibiFakeTime} 時${alibiZone}無人操作，直接推翻${killer.name}之口供。`,
+        detailLine: '所謂在場紀錄只是無人看守的終端自動發出。',
+        derivedCardId: 'CX-2',
+      }
+    );
+  } else if (trickSubtype === 'loop_recording') {
+    const loopStart = fmtTime(alibiFakeMin - 12);
+    const loopMid = fmtTime(alibiFakeMin - 6);
+    evChip = {
+      id: 'EV-CHIP',
+      code: 'P-02',
+      type: 'physical',
+      role: 'core',
+      title: '監控影音緩衝記憶卡',
+      subtitle: '安保系統 · 實體影音儲存元件',
+      description: `自${alibiZone}監控主機拆出之緩衝記憶卡。下表為表面連續播放時段；影格雜湊值、背景空調頻譜與報時訊號對照須送交化驗所讀取。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'hotspot',
+      sceneZone: 'primary',
+      placementCategory: 'device_chip',
+      isPhysical: true,
+      needsLabForClue: true,
+      timelineEvents: [
+        {
+          id: 'TL-CHIP-S1',
+          dateLabel: shortSlashDateForMin(alibiFakeMin - 24),
+          time: fmtTime(alibiFakeMin - 24),
+          sortMinutes: alibiFakeMin - 24,
+          actor: `${alibiZone}監控畫面`,
+          location: alibiZone,
+          summary: `早段監控存檔：${fmtTime(alibiFakeMin - 24)}–${loopStart} 走廊無人經過`,
+          sourceCode: 'P-02',
+          kind: 'record',
+        },
+        {
+          id: 'TL-CHIP-RAW',
+          dateLabel: shortSlashDateForMin(alibiFakeMin),
+          time: `${loopStart}–${alibiFakeTime}`,
+          sortMinutes: alibiFakeMin,
+          actor: `${alibiZone}監控畫面`,
+          location: alibiZone,
+          summary: `表面連續片段顯示${alibiZone}內維持活動影像`,
+          sourceCode: 'P-02',
+          kind: 'record',
+          layer: 'surface',
+          supersededByEvidenceId: 'EV-CHIP',
+        },
+        {
+          id: 'TL-CHIP-S3',
+          dateLabel: shortSlashDateForMin(discoveryMin),
+          time: discoveryTime,
+          sortMinutes: discoveryMin,
+          actor: '巡樓員',
+          location: alibiZone,
+          summary: '監控存檔記錄巡樓員通報現場',
+          sourceCode: 'P-02',
+          kind: 'record',
+        },
+        {
+          id: 'TL-CHIP-LAB',
+          dateLabel: shortSlashDateForMin(alibiFakeMin - 6),
+          time: loopMid,
+          sortMinutes: alibiFakeMin - 6,
+          actor: '影音緩衝檢驗',
+          location: alibiZone,
+          summary: `影格雜湊對照：${loopMid}–${alibiFakeTime} 區段與 ${loopStart}–${loopMid} 數據完全相同，且空調底噪中斷`,
+          sourceCode: 'P-02',
+          kind: 'forensic',
+          requiresLab: true,
+          layer: 'revised',
+        },
+      ],
+      labResult: {
+        summary: '已提取各時段影格雜湊碼（Hash）、背景空調底噪頻譜及報時訊號紀錄，請自行對照連續性。',
+        isAbnormal: true,
+        tone: 'info',
+        chartKind: 'audio',
+        metricLabel: '影格與環境音頻對照表',
+        headers: ['播放時段', '影格雜湊碼', '空調底噪', '報時訊號'],
+        extraRows: [
+          { colA: `${fmtIsoDateTime(alibiFakeMin - 12)}–${loopMid}`, colB: 'H-7A2F', colC: '連續 52dB', colD: `吻合 ${loopStart}` },
+          { colA: `${fmtIsoDateTime(alibiFakeMin - 6)}–${alibiFakeTime}`, colB: 'H-7A2F', colC: '第 1 分中斷後循環', colD: `偏移 6 分（${loopStart}）` },
+          { colA: `${fmtIsoDateTime(alibiFakeMin)} 後`, colB: 'H-9C1E', colC: '恢復連續', colD: `吻合 ${alibiFakeTime}` },
+        ],
+        stampText: '檢驗完成 · 影音緩衝數據已提取',
+      },
+      data: {
+        metaFields: [
+          { label: '設備位置', value: `${alibiZone}監控緩衝主機` },
+          { label: '原始狀態', value: '表面時間軸連續，底層影格與音頻須化驗讀取' },
+        ],
+        headers: ['時間區段', '畫面顯示內容', '檔案狀態'],
+        rows: [
+          [`${fmtIsoDateTime(alibiFakeMin - 24)}–${loopStart}`, '走廊無人經過', '已存檔'],
+          [`${fmtIsoDateTime(alibiFakeMin - 12)}–${alibiFakeTime}`, `${killer.name}區內活動影格`, '連續播放'],
+          [fmtIsoDateTime(discoveryMin), '巡樓員通報現場', '已存檔'],
+        ],
+      },
+    };
+    evWitnessReveal = {
+      id: 'EV-W-REVEAL',
+      code: 'M-01',
+      type: 'device',
+      role: 'core',
+      title: `${witness.name}廣播報時訊息紀錄`,
+      subtitle: `證人提供 · ${fmtChatDateTime(alibiFakeMin)} 即時通訊時間戳`,
+      description: `${witness.name}交出當晚行經${alibiZone}附近時發送的即時訊息，記錄當刻大廈整點報時與空調突然停擺的實際時間。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'interrogation',
+      timelineEvents: [
+        {
+          id: 'TL-WIT-LOOP',
+          dateLabel: shortSlashDateForMin(alibiFakeMin),
+          time: alibiFakeTime,
+          sortMinutes: alibiFakeMin,
+          actor: witness.name,
+          location: `${alibiZone}外走廊`,
+          summary: `即時訊息記錄 ${alibiFakeTime} 樓層冷氣曾短暫重啟且廣播播放正常報時`,
+          sourceCode: 'M-01',
+          kind: 'device',
+        },
+      ],
+      data: {
+        deviceTitle: '即時環境記錄訊息（UTC+8）',
+        chat: [
+          { sender: witness.name, time: fmtChatDateTime(alibiFakeMin), text: `啱啱 ${alibiFakeTime} 廣播報完時，冷氣突然停咗兩分鐘，走廊仲聽唔見入面有聲。`, mine: true },
+          { sender: '值班群組', time: fmtChatDateTime(alibiFakeMin + 1), text: '收到，應該例行自動除霜重啟。' },
+        ],
+      },
+    };
+    contradictionPairs.push(
+      {
+        id: 'CP-1',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evChip.id,
+        correctReason: 'physical',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        requiresLabOnB: true,
+        title: `矛盾發現：${loopMid}–${alibiFakeTime} 影像雜湊值完全重複`,
+        clashLine: `${killer.name}援引監控片段證明 ${alibiFakeTime} 身處${alibiZone}，但化驗顯示該段影格雜湊值與 ${loopStart}–${loopMid} 完全重複且底噪斷裂。`,
+        detailLine: '兩組獨立來源對照顯示該段畫面並非即時紀錄。',
+        derivedCardId: 'CX-1',
+      },
+      {
+        id: 'CP-2',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evWitnessReveal.id,
+        correctReason: 'spacetime',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        title: `矛盾發現：現場報時與即時環境訊息不符`,
+        clashLine: `${witness.name}於 ${alibiFakeTime} 的即時訊息證實當時空調重啟且區內無動靜，與${killer.name}宣稱之連續活動說法矛盾。`,
+        detailLine: '環境時間座標推翻原宣稱之在場時段。',
+        derivedCardId: 'CX-2',
+      }
+    );
+  } else if (trickSubtype === 'death_time_shift') {
+    const heatStart = fmtTime(killMin + 4);
+    const heatPeak = fmtTime(killMin + 22);
+    evChip = {
+      id: 'EV-CHIP',
+      code: 'P-02',
+      type: 'physical',
+      role: 'core',
+      title: '中央溫控與環境日誌模組',
+      subtitle: '環控系統 · 實體儲存晶片',
+      description: `自${pack.crimeZone}溫控面板後方取出之日誌模組。面板表面只顯示目前設定；案發前後室內溫度變化曲線須送交化驗所讀取並重新核對冷卻模型。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'hotspot',
+      sceneZone: 'primary',
+      placementCategory: 'device_chip',
+      isPhysical: true,
+      needsLabForClue: true,
+      timelineEvents: [
+        {
+          id: 'TL-CHIP-S1',
+          dateLabel: shortSlashDateForMin(killMin - 10),
+          time: fmtTime(killMin - 10),
+          sortMinutes: killMin - 10,
+          actor: `${otherZone}溫控`,
+          location: otherZone,
+          summary: '溫控模組記錄基準室溫維持 22.0°C',
+          sourceCode: 'P-02',
+          kind: 'record',
+        },
+        {
+          id: 'TL-CHIP-S2',
+          dateLabel: shortSlashDateForMin(discoveryMin),
+          time: discoveryTime,
+          sortMinutes: discoveryMin,
+          actor: `${pack.crimeZone}溫控`,
+          location: pack.crimeZone,
+          summary: '發現現場時表面顯示回復 22.5°C',
+          sourceCode: 'P-02',
+          kind: 'record',
+        },
+        {
+          id: 'TL-CHIP-LAB',
+          dateLabel: shortSlashDateForMin(killMin),
+          time: deathWindow,
+          sortMinutes: killMin,
+          actor: '環境溫控修正',
+          location: pack.crimeZone,
+          summary: `室溫於 ${heatStart} 後上升 +${tempRiseC}°C（由 22.0°C 升至 ${(22 + Number(tempRiseC)).toFixed(1)}°C）；依實測曲線重算死亡窗口為 ${deathWindow}`,
+          sourceCode: 'P-02',
+          kind: 'forensic',
+          requiresLab: true,
+          layer: 'revised',
+        },
+      ],
+      labResult: {
+        summary: `已提取當晚室溫變化曲線及法醫冷卻係數換算表（初報基準為 22.0°C），請自行對照初步死亡窗口（${reportedDeathWindow}）。`,
+        isAbnormal: true,
+        tone: 'info',
+        chartKind: 'temp',
+        metricLabel: '室溫紀錄與冷卻修正表',
+        headers: ['紀錄時間', '實測室溫', '調節動作', '重算死亡窗口參考'],
+        extraRows: [
+          { colA: fmtIsoDateTime(killMin - 10), colB: '22.0°C', colC: '恒溫自動模式', colD: '基準參數' },
+          { colA: fmtIsoDateTime(killMin + 4), colB: '22.4°C', colC: '手動調升暖風/停冷', colD: '冷卻速率放緩' },
+          { colA: fmtIsoDateTime(killMin + 22), colB: `${(22 + Number(tempRiseC)).toFixed(1)}°C`, colC: '高溫維持 18 分鐘', colD: `對應 ${deathWindow}` },
+        ],
+        stampText: '檢驗完成 · 溫控曲線已提取',
+      },
+      data: {
+        metaFields: [
+          { label: '設備範圍', value: `${pack.crimeZone}獨立溫控終端` },
+          { label: '原始狀態', value: '表面顯示目前室溫；歷史曲線須化驗讀取' },
+        ],
+        headers: ['時間', '位置', '表面讀數'],
+        rows: [
+          [fmtIsoDateTime(killMin - 10), otherZone, '22.0°C'],
+          [fmtIsoDateTime(discoveryMin), pack.crimeZone, '22.5°C（發現時已回復常溫）'],
+        ],
+      },
+    };
+    evWitnessReveal = {
+      id: 'EV-W-REVEAL',
+      code: 'M-01',
+      type: 'device',
+      role: 'core',
+      title: `${witness.name}走廊體感備忘與溫控照片`,
+      subtitle: `證人提供 · ${fmtExifDateTime(killMin + 4)} 自動校時相片`,
+      description: `${witness.name}交出當晚行經${pack.crimeZone}門外時因感覺異常悶熱而隨手拍下之公共走廊電子溫度計相片。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'interrogation',
+      timelineEvents: [
+        {
+          id: 'TL-WIT-TEMP',
+          dateLabel: shortSlashDateForMin(killMin + 4),
+          time: heatStart,
+          sortMinutes: killMin + 4,
+          actor: witness.name,
+          location: `${pack.crimeZone}外溫控指示`,
+          summary: `證人相片記錄 ${heatStart} 現場周邊顯示異常升溫至 ${(22 + Number(tempRiseC)).toFixed(1)}°C`,
+          sourceCode: 'M-01',
+          kind: 'device',
+        },
+      ],
+      data: {
+        deviceTitle: '自動對時照片（UTC+8）',
+        exif: [
+          { label: '拍攝時間', value: `${fmtExifDateTime(killMin + 4)}（網路自動校時）` },
+          { label: '顯示溫度', value: `${(22 + Number(tempRiseC)).toFixed(1)}°C（高於鄰室 6°C 以上）` },
+          { label: '證人備註', value: '當時感應出風口已無冷風，室內明顯悶熱' },
+        ],
+      },
+    };
+    contradictionPairs.push(
+      {
+        id: 'CP-1',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evChip.id,
+        correctReason: 'physical',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        requiresLabOnB: true,
+        title: `矛盾發現：環境升溫 +${tempRiseC}°C 改變死亡窗口`,
+        clashLine: `${killer.name}以初報死亡窗口（${reportedDeathWindow}）作為不在場證明依據，但溫控日誌證實室溫於 ${heatStart} 異常升高，修正後窗口前移至 ${deathWindow}。`,
+        detailLine: '初報採標準室溫 22.0°C 推估，與實測環境條件不符。',
+        derivedCardId: 'CX-1',
+      },
+      {
+        id: 'CP-2',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evWitnessReveal.id,
+        correctReason: 'spacetime',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        title: `矛盾發現：異常升溫發生時間早於宣稱在場時刻`,
+        clashLine: `${witness.name}於 ${heatStart} 拍下異常悶熱與高溫紀錄，顯示${pack.crimeZone}環境於 ${alibiFakeTime} 前已被干擾，與表面死亡窗口前提不符。`,
+        detailLine: '當事人引述之表面時段不足以構成有效不在場證明。',
+        derivedCardId: 'CX-2',
+      }
+    );
+  } else if (trickSubtype === 'secret_route') {
+    const openSec = rng.int(90, 110);
+    evChip = {
+      id: 'EV-CHIP',
+      code: 'P-02',
+      type: 'physical',
+      role: 'core',
+      title: '消防防火門磁力啟閉紀錄卡',
+      subtitle: '消防防盜系統 · 無身份辨識機能',
+      description: `自後勤服務通道防火門取出之磁力警報日誌（僅記錄異常推開時間與秒數，無刷卡讀寫功能）。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'hotspot',
+      sceneZone: 'primary',
+      placementCategory: 'device_chip',
+      isPhysical: true,
+      needsLabForClue: true,
+      timelineEvents: [
+        {
+          id: 'TL-CHIP-LAB',
+          time: killTime,
+          sortMinutes: killMin,
+          actor: '消防防火門磁力紀錄',
+          location: '服務通道捷徑',
+          summary: `無讀卡通道於 ${fmtTime(killMin - 1)} 被推開 ${openSec} 秒；實測通道往返${alibiZone}與${pack.crimeZone}僅需 1 分 40 秒`,
+          sourceCode: 'P-02',
+          kind: 'forensic',
+          requiresLab: true,
+          layer: 'revised',
+        },
+      ],
+      labResult: {
+        summary: '已提取防火門磁力啟閉秒數及兩區距離實測表（註：防火門並無身份識別晶片），請自行與宣稱之移動耗時核對。',
+        isAbnormal: true,
+        tone: 'info',
+        chartKind: 'route',
+        metricLabel: '動線距離與防火門啟閉紀錄',
+        headers: ['路線 / 事件', '啟閉時間', '實測耗時 / 秒數', '備註'],
+        extraRows: [
+          { colA: '主走廊大路', colB: '常規動線', colC: '單程 7–8 分（來回 15 分）', colD: '設電子門禁' },
+          { colA: '後勤消防通道', colB: fmtTime(killMin - 1), colC: `門扇推開 ${openSec} 秒`, colD: '實測來回 1 分 40 秒' },
+          { colA: '日間巡檢紀錄', colB: '18:00', colC: '門扇推開 24 秒', colD: '保潔員登記' },
+        ],
+        stampText: '檢驗完成 · 磁力啟閉日誌已提取',
+      },
+      data: {
+        metaFields: [
+          { label: '設備性質', value: '消防防火門磁力感應器（無身份辨識）' },
+          { label: '通道位置', value: `連接${alibiZone}後方與${pack.crimeZone}側廊` },
+        ],
+        headers: ['時間', '位置', '狀態'],
+        rows: [
+          ['18:00', '消防通道防火門', '日間例行檢查'],
+          [discoveryTime, '主走廊門禁', '重案組封鎖'],
+        ],
+      },
+    };
+    evWitnessReveal = {
+      id: 'EV-W-REVEAL',
+      code: 'M-01',
+      type: 'device',
+      role: 'core',
+      title: `${witness.name}後樓梯鞋印與門栓相片`,
+      subtitle: '證人提供 · 自動校時相片',
+      description: `${witness.name}聽到後樓梯傳來急促門響後拍下防火門底墊上尚未乾透的潮濕鞋印與未歸位之門栓照片。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'interrogation',
+      timelineEvents: [
+        {
+          id: 'TL-WIT-ROUTE',
+          time: fmtTime(killMin + 2),
+          sortMinutes: killMin + 2,
+          actor: '後勤消防通道',
+          location: '消防通道門邊',
+          summary: `證人相片顯示防火門底墊留有新鮮潮濕鞋印且門栓未完全復位`,
+          sourceCode: 'M-01',
+          kind: 'device',
+        },
+      ],
+      data: {
+        deviceTitle: '自動對時照片（UTC+8）',
+        exif: [
+          { label: '拍攝時間', value: `${fmtTime(killMin + 2)}（網路自動校時）` },
+          { label: '畫面地點', value: `連接${alibiZone}與${pack.crimeZone}之消防門` },
+          { label: '異常細節', value: '門鎖緩衝器剛回彈，地面見新鮮腳印' },
+        ],
+      },
+    };
+    contradictionPairs.push(
+      {
+        id: 'CP-1',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evChip.id,
+        correctReason: 'spacetime',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        requiresLabOnB: true,
+        title: `矛盾發現：隱藏通道往返僅需 1 分 40 秒`,
+        clashLine: `${killer.name}聲稱兩區往返需 15 分鐘不可能折返，但防火門磁力紀錄顯示案發窗口門扇曾開啟 ${openSec} 秒且實測通道來回僅需 1 分 40 秒。`,
+        detailLine: '表面移動時間限制僅適用於主走廊大路，不適用於捷徑通道。',
+        derivedCardId: 'CX-1',
+      },
+      {
+        id: 'CP-2',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evWitnessReveal.id,
+        correctReason: 'physical',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        title: `矛盾發現：後樓梯新鮮鞋印推翻「無人通行」說法`,
+        clashLine: `${witness.name}於 ${fmtTime(killMin + 2)} 拍下消防門未復位門栓與新鮮濕鞋印，顯示當晚案發前後確實有人經此通道折返。`,
+        detailLine: '物理痕跡與「未曾跨區」之陳述存在矛盾。',
+        derivedCardId: 'CX-2',
+      }
+    );
+  } else if (trickSubtype === 'double_decoy') {
+    evChip = {
+      id: 'EV-CHIP',
+      code: 'P-02',
+      type: 'physical',
+      role: 'core',
+      title: '置物櫃登記與衣料纖維樣本袋',
+      subtitle: '後勤更衣區 · 實體證物紀錄',
+      description: `自後勤置物櫃收集之領用紀錄與門框刮落纖維樣本。表面僅列制服型號；纖維成分、施力高度與慣用手方向須由化驗所讀取。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'hotspot',
+      sceneZone: 'secondary',
+      placementCategory: 'paper_doc',
+      isPhysical: true,
+      needsLabForClue: true,
+      timelineEvents: [
+        {
+          id: 'TL-CHIP-LAB',
+          time: alibiFakeTime,
+          sortMinutes: alibiFakeMin,
+          actor: '纖維與身形鑑識',
+          location: alibiZone,
+          summary: `對照顯示走廊刮落纖維屬 ${witness.heightCm} cm ± 2／左側袖口磨損之混紡外套`,
+          sourceCode: 'P-02',
+          kind: 'forensic',
+          requiresLab: true,
+          layer: 'revised',
+        },
+      ],
+      labResult: {
+        summary: '已提取外套袖口纖維成分、門側觸碰高度及施力慣用手分析，請自行與各嫌疑人基本檔案（身高／慣用手）核對。',
+        isAbnormal: true,
+        tone: 'info',
+        chartKind: 'fiber',
+        metricLabel: '衣料纖維與身形測量表',
+        headers: ['採樣項目', '實測特徵', '身高估測', '施力側'],
+        extraRows: [
+          { colA: '走廊轉角刮落纖維', colB: '混紡防風布（暗灰）', colC: `${witness.heightCm} cm ± 2`, colD: '左側袖口磨損' },
+          { colA: `${killer.role}標準外套`, colB: '純棉斜紋布（藏青）', colC: `${killer.heightCm} cm ± 2`, colD: '右側袖口磨損' },
+        ],
+        stampText: '檢驗完成 · 纖維與身形數據已提取',
+      },
+      data: {
+        metaFields: [
+          { label: '採集來源', value: `後勤置物櫃與${alibiZone}轉角` },
+          { label: '原始狀態', value: '多款深色外套外觀相似；細部成分須化驗比對' },
+        ],
+        headers: ['型號', '顏色', '存放位置'],
+        rows: [
+          ['標準防風外套', '深色', '公共置物架（多名人員共用）'],
+          ['斜紋工作外套', '深色', '固定儲物櫃'],
+        ],
+      },
+    };
+    evWitnessReveal = {
+      id: 'EV-W-REVEAL',
+      code: 'M-01',
+      type: 'device',
+      role: 'core',
+      title: `${witness.name}走廊清晰角度截圖`,
+      subtitle: '證人提供 · 修正辨識紀錄',
+      description: `${witness.name}經重新核對手機連拍之清晰角度相片後，發現當時逆光所見之同款外套背影並非${killer.name}本人。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'interrogation',
+      timelineEvents: [
+        {
+          id: 'TL-WIT-DECOY',
+          time: alibiFakeTime,
+          sortMinutes: alibiFakeMin,
+          actor: witness.name,
+          location: alibiZone,
+          summary: `清晰角度相片顯示被目擊背影實為左手持袋且身高明顯較矮，與初報辨識不符`,
+          sourceCode: 'M-01',
+          kind: 'device',
+        },
+      ],
+      data: {
+        deviceTitle: '自動對時連拍原圖（UTC+8）',
+        exif: [
+          { label: '拍攝時間', value: `${alibiFakeTime}（網路自動校時）` },
+          { label: '畫面細節', value: `背影著同款深色外套，身高約 ${witness.heightCm} cm，左手持物` },
+          { label: '證人補充', value: '當時逆光且僅見背影，誤以為同款外套即為當事人' },
+        ],
+      },
+    };
+    contradictionPairs.push(
+      {
+        id: 'CP-1',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evChip.id,
+        correctReason: 'physical',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        requiresLabOnB: true,
+        title: `矛盾發現：現場纖維與身形數據不符`,
+        clashLine: `${killer.name}以走廊目擊作為不在場證明，但纖維與施力測量顯示現場衣料特徵屬身高 ${witness.heightCm} cm、慣用左手者，與其檔案（${killer.heightCm} cm／慣用右手）不符。`,
+        detailLine: '兩組獨立資料顯示被目擊者之客觀物理特徵與當事人不同。',
+        derivedCardId: 'CX-1',
+      },
+      {
+        id: 'CP-2',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evWitnessReveal.id,
+        correctReason: 'cognition',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        title: `矛盾發現：清晰角度推翻逆光背影誤認`,
+        clashLine: `${witness.name}連拍清晰畫面證明原本認錯之同款外套背影並非${killer.name}本人，修正原先錯誤認知。`,
+        detailLine: '不可再用已被證人撤回之誤認作為不在場證明。',
+        derivedCardId: 'CX-2',
+      }
+    );
+  } else if (trickSubtype === 'staged_discovery') {
+    evChip = {
+      id: 'EV-CHIP',
+      code: 'P-02',
+      type: 'physical',
+      role: 'core',
+      title: '死者裝置同步與觸控紀錄模組',
+      subtitle: '數碼證物 · 系統底層日誌',
+      description: `自${victimName}隨身裝置提取之操作與雲端同步快取紀錄。表面僅列短訊送出時間；實體觸控解鎖與雲端排程來源須送交化驗所讀取。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'hotspot',
+      sceneZone: 'secondary',
+      placementCategory: 'digital_item',
+      isPhysical: true,
+      needsLabForClue: true,
+      timelineEvents: [
+        {
+          id: 'TL-CHIP-RAW',
+          time: alibiFakeTime,
+          sortMinutes: alibiFakeMin,
+          actor: `死者 ${victimName} 裝置`,
+          location: '通訊紀錄',
+          summary: `表面顯示死者帳號於 ${alibiFakeTime} 送出短訊`,
+          sourceCode: 'P-02',
+          kind: 'record',
+          layer: 'surface',
+          supersededByEvidenceId: 'EV-CHIP',
+        },
+        {
+          id: 'TL-CHIP-LAB',
+          time: killTime,
+          sortMinutes: killMin,
+          actor: '裝置底層觸控日誌',
+          location: pack.crimeZone,
+          summary: `最後一次實體觸控解鎖為 ${fmtTime(killMin - 3)}；${alibiFakeTime} 短訊係由雲端排程自動送出`,
+          sourceCode: 'P-02',
+          kind: 'forensic',
+          requiresLab: true,
+          layer: 'revised',
+        },
+      ],
+      labResult: {
+        summary: '已還原死者裝置的實體觸控與雲端自動送出對照紀錄，請自行比對表面短訊時間。',
+        isAbnormal: true,
+        tone: 'info',
+        chartKind: 'sync',
+        metricLabel: '裝置操作與雲端排程對照表',
+        headers: ['紀錄時間', '事件類型', '觸發來源', '解鎖狀態'],
+        extraRows: [
+          { colA: fmtTime(killMin - 3), colB: '讀取訊息並鎖屏', colC: '實體觸控／生物辨識', colD: '已解鎖' },
+          { colA: fmtTime(killMin + 2), colB: '建立排程草稿', colC: '雲端佇列介面', colD: '無指紋驗證' },
+          { colA: alibiFakeTime, colB: '送出「仍在房內」訊息', colC: '雲端排程自動發送', colD: '螢幕全程黑屏' },
+        ],
+        stampText: '檢驗完成 · 裝置同步日誌已提取',
+      },
+      data: {
+        metaFields: [
+          { label: '設備對象', value: `${victimName}之隨身通訊裝置` },
+          { label: '原始狀態', value: '表面顯示送訊時間；觸控與排程來源須化驗讀取' },
+        ],
+        headers: ['表面時間', '訊息摘要'],
+        rows: [
+          [fmtTime(killMin - 3), '收到一般工作通知'],
+          [alibiFakeTime, '「我仲喺入面，陣間再聯絡」'],
+        ],
+      },
+    };
+    evWitnessReveal = {
+      id: 'EV-W-REVEAL',
+      code: 'M-01',
+      type: 'device',
+      role: 'core',
+      title: `${witness.name}門外敲門無回應紀錄`,
+      subtitle: '證人提供 · 通訊時間戳',
+      description: `${witness.name}在收到「仍在房內」短訊同一分鐘敲門確認，但房內一片漆黑且完全無任何動靜。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'interrogation',
+      timelineEvents: [
+        {
+          id: 'TL-WIT-MSG',
+          time: alibiFakeTime,
+          sortMinutes: alibiFakeMin,
+          actor: witness.name,
+          location: `${pack.crimeZone}門外`,
+          summary: `證人於收到訊息當刻敲門未獲回應，室內完全靜音`,
+          sourceCode: 'M-01',
+          kind: 'device',
+        },
+      ],
+      data: {
+        deviceTitle: '通訊與走廊確認紀錄（UTC+8）',
+        chat: [
+          { sender: victimName, time: alibiFakeTime, text: '我仲喺入面，陣間再聯絡。' },
+          { sender: witness.name, time: fmtTime(alibiFakeMin + 1), text: '我頭先企喺門口敲咗幾下冇人應，亦聽唔到入面有聲。', mine: true },
+        ],
+      },
+    };
+    contradictionPairs.push(
+      {
+        id: 'CP-1',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evChip.id,
+        correctReason: 'cognition',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        requiresLabOnB: true,
+        title: `矛盾發現：最後短訊屬雲端排程自動送出`,
+        clashLine: `${killer.name}以 ${alibiFakeTime} 短訊證明死者尚在生，但裝置底層紀錄證實該訊息由排程自動送出，且自 ${fmtTime(killMin - 3)} 起已無實體觸控解鎖。`,
+        detailLine: '發送時間不等同死者本人操作裝置之存活時間。',
+        derivedCardId: 'CX-1',
+      },
+      {
+        id: 'CP-2',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evWitnessReveal.id,
+        correctReason: 'spacetime',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        title: `矛盾發現：收訊同刻門外敲門毫無動靜`,
+        clashLine: `${witness.name}證實 ${alibiFakeTime} 收到短訊當刻於門外敲門毫無回應且房內漆黑，與${killer.name}宣稱死者當時仍在活動之說法矛盾。`,
+        detailLine: '時間點之現場狀態推翻假「最後存活」前提。',
+        derivedCardId: 'CX-2',
+      }
+    );
+  } else if (trickSubtype === 'recycled_receipt') {
+    evChip = {
+      id: 'EV-CHIP',
+      code: 'P-02',
+      type: 'physical',
+      role: 'core',
+      title: '商戶收銀授權與批次核驗單',
+      subtitle: '館外商戶 · 實體熱感收據',
+      description: `嫌疑人呈交之消費收據，表面僅印交易時間與外帶備註（「大雨請加雙層袋」）。收據批次序號與銀行清算日期須送交化驗所查驗。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'hotspot',
+      sceneZone: 'secondary',
+      placementCategory: 'receipt',
+      isPhysical: true,
+      needsLabForClue: true,
+      timelineEvents: [
+        {
+          id: 'TL-CHIP-RAW',
+          time: alibiFakeTime,
+          sortMinutes: alibiFakeMin,
+          actor: killer.name,
+          location: '館外商戶',
+          summary: `表面單據印有交易時間 ${alibiFakeTime}（附大雨備註）`,
+          sourceCode: 'P-02',
+          kind: 'record',
+          layer: 'surface',
+          supersededByEvidenceId: 'EV-CHIP',
+        },
+        {
+          id: 'TL-CHIP-LAB',
+          time: `${yesterdayDate} 同段`,
+          sortMinutes: killMin - 40,
+          actor: '收銀批次核驗',
+          location: '館外商戶',
+          summary: `授權碼批次 #D-1 屬 ${yesterdayDate} 營業批次；當晚（${todayDate}）營業批次為 #D-2 且僅有潮濕濃霧、無降雨紀錄`,
+          sourceCode: 'P-02',
+          kind: 'forensic',
+          requiresLab: true,
+          layer: 'revised',
+        },
+      ],
+      labResult: {
+        summary: '已核對收銀授權批次號與銀行結算日期（請配合警方勘察單 F-01 之當晚天候紀錄自行對照）。',
+        isAbnormal: true,
+        tone: 'info',
+        chartKind: 'batch',
+        metricLabel: '收據授權批次與營業日對照',
+        headers: ['單據項目', '批次代碼', '授權營業日', '天候／備註'],
+        extraRows: [
+          { colA: '呈交收據', colB: '#D-1-0482', colC: yesterdayDate, colD: '備註：大雨外帶' },
+          { colA: '當晚同期抽樣', colB: '#D-2-0117', colC: todayDate, colD: '無雨天備註' },
+        ],
+        stampText: '檢驗完成 · 批次序號已提取',
+      },
+      data: {
+        metaFields: [
+          { label: '商戶名稱', value: '鄰街夜間咖啡小館' },
+          { label: '外帶備註', value: `大雨請加雙層防水袋 · ${yesterdayWeekday}限定餐` },
+        ],
+        headers: ['時間', '項目', '備註'],
+        rows: [
+          [alibiFakeTime, '晚餐套餐及熱飲', '大雨備註（批次須化驗）'],
+        ],
+      },
+    };
+    evWitnessReveal = {
+      id: 'EV-W-REVEAL',
+      code: 'M-01',
+      type: 'device',
+      role: 'core',
+      title: `${witness.name}當晚商戶門口與天候照片`,
+      subtitle: '證人提供 · 自動校時相片',
+      description: `${witness.name}交出當晚於外圍買飲料時拍下之街景與商戶牌價相片，顯示夜色雖有薄霧潮氣但路面並無降雨積水，且當晚並無「${yesterdayWeekday}限定餐」供應。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'interrogation',
+      timelineEvents: [
+        {
+          id: 'TL-WIT-RCPT',
+          time: alibiFakeTime,
+          sortMinutes: alibiFakeMin,
+          actor: witness.name,
+          location: '鄰街夜間咖啡小館',
+          summary: `證人相片證實當晚僅有薄霧無雨且商戶供應常規菜單，與呈交單據備註不符`,
+          sourceCode: 'M-01',
+          kind: 'device',
+        },
+      ],
+      data: {
+        deviceTitle: '自動對時街景原圖（UTC+8）',
+        exif: [
+          { label: '拍攝日期', value: `${todayDate}（${todayWeekday}）` },
+          { label: '拍攝時間', value: `${alibiFakeTime}（網路自動校時）` },
+          { label: '天氣與地面', value: '夜間薄霧潮濕，地面未見降雨積水' },
+          { label: '牌價告示', value: `${todayWeekday}常規菜單（非${yesterdayWeekday}限定餐）` },
+        ],
+      },
+    };
+    contradictionPairs.push(
+      {
+        id: 'CP-1',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evChip.id,
+        correctReason: 'physical',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        requiresLabOnB: true,
+        title: `矛盾發現：單據批次與授權營業日屬 ${yesterdayDate}`,
+        clashLine: `${killer.name}以收據證明 ${alibiFakeTime} 身處館外，但化驗顯示授權批次（#D-1）屬 ${yesterdayDate} 且附雨天備註，與當晚（${todayDate}）批次（#D-2）及 F-01 無降雨紀錄不符。`,
+        detailLine: '客觀批次序號與天候基準排除該單據作為當晚證明。',
+        derivedCardId: 'CX-1',
+      },
+      {
+        id: 'CP-2',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evWitnessReveal.id,
+        correctReason: 'cognition',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        title: `矛盾發現：當晚菜單與無雨霧夜戳穿舊單說詞`,
+        clashLine: `${witness.name}當晚拍得商戶門外僅有薄霧無雨及${todayWeekday}常規菜單，直接反駁${killer.name}聲稱「落大雨買${yesterdayWeekday}限定餐」的說法。`,
+        detailLine: `所述環境細節屬於 ${yesterdayDate} 記憶而非當晚實況。`,
+        derivedCardId: 'CX-2',
+      }
+    );
+  } else {
+    // forged_access
+    evChip = {
+      id: 'EV-CHIP',
+      code: 'P-02',
+      type: 'physical',
+      role: 'core',
+      title: '門禁 UID 審計晶片',
+      subtitle: `${pack.cardLabel}系統 · 實體晶片`,
+      description: `由門鎖控制盒取出之原始晶片，記錄所有進出卡片之十六進制 UID 序號與對應員工正本名冊。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'hotspot',
+      sceneZone: 'primary',
+      placementCategory: 'device_chip',
+      isPhysical: true,
+      needsLabForClue: true,
+      timelineEvents: [
+        {
+          id: 'TL-CHIP-RAW1',
+          time: alibiFakeTime,
+          sortMinutes: alibiFakeMin,
+          actor: killer.name,
+          location: alibiZone,
+          summary: `系統記錄${killer.name}之${pack.cardLabel}於${alibiZone}刷卡`,
+          sourceCode: 'P-02',
+          kind: 'record',
+          layer: 'surface',
+          supersededByEvidenceId: 'EV-CHIP',
+        },
+        {
+          id: 'TL-CHIP-RAW2',
+          time: cloneSwipeTime,
+          sortMinutes: alibiFakeMin + 2,
+          actor: killer.name,
+          location: pack.crimeZone,
+          summary: `兩分鐘後同一名卡主於${pack.crimeZone}刷卡（兩區步行至少 7 分鐘）`,
+          sourceCode: 'P-02',
+          kind: 'record',
+        },
+        {
+          id: 'TL-CHIP-LAB',
+          time: alibiFakeTime,
+          sortMinutes: alibiFakeMin,
+          actor: 'UID 審計讀取',
+          location: alibiZone,
+          summary: `實測讀取序號 ${killerFakeSerial}，與發卡正本 ${serialMap[killer.id]} 末碼及金鑰欄位不符`,
+          sourceCode: 'P-02',
+          kind: 'forensic',
+          requiresLab: true,
+          layer: 'revised',
+        },
+      ],
+      labResult: {
+        summary: '已讀取各筆感應卡號與發卡名冊，請逐字核對「實測 UID」與「發卡正本 UID」。',
+        isAbnormal: true,
+        tone: 'info',
+        chartKind: 'serial',
+        metricLabel: '門禁卡片 UID 對照紀錄',
+        headers: ['持卡人', '時間與地點', '實測 UID', '發卡正本 UID'],
+        extraRows: rng.shuffle([
+          { colA: innocents[0].name, colB: `${fmtTime(alibiFakeMin - 18)} ${otherZone}`, colC: serialMap[innocents[0].id], colD: serialMap[innocents[0].id] },
+          { colA: killer.name, colB: `${alibiFakeTime} ${alibiZone}`, colC: killerFakeSerial, colD: serialMap[killer.id] },
+          { colA: killer.name, colB: `${cloneSwipeTime} ${pack.crimeZone}`, colC: serialMap[killer.id], colD: serialMap[killer.id] },
+        ]),
+        stampText: '檢驗完成 · 紀錄已提取',
+      },
+      data: {
+        metaFields: [
+          { label: '設備範圍', value: `${alibiZone}與${pack.crimeZone}外通道` },
+          { label: '步行距離', value: '兩區相距約 7–9 分鐘步行時間' },
+        ],
+        headers: ['時間', '登記卡主', '區域'],
+        rows: [
+          [fmtTime(alibiFakeMin - 18), innocents[0].name, otherZone],
+          [alibiFakeTime, killer.name, alibiZone],
+          [cloneSwipeTime, killer.name, pack.crimeZone],
+        ],
+      },
+    };
+
+    // Match witness evidence title/context to witness's ACTUAL job role!
+    const isSecurityWitness =
+      witness.role.includes('保安') ||
+      witness.role.includes('領班') ||
+      witness.role.includes('主管');
+
+    evWitnessReveal = {
+      id: 'EV-W-REVEAL',
+      code: 'M-01',
+      type: 'device',
+      role: 'core',
+      title: isSecurityWitness
+        ? `${witness.name}巡邏記錄截圖`
+        : `${witness.name}手機走廊相片`,
+      subtitle: isSecurityWitness
+        ? '證人交出 · 值班走廊截圖'
+        : '證人交出 · 離場手機原檔',
+      description: isSecurityWitness
+        ? `${witness.name}（${witness.role}）交出值班巡視走廊時記錄之畫面，證實兩區之間當時並無捷徑開放。`
+        : `${witness.name}（${witness.role}）交代當晚於走廊處理私事時以手機拍下之畫面，意外拍得${killer.name}出現於${pack.crimeZone}門外。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'interrogation',
+      timelineEvents: [
+        {
+          id: 'TL-WIT-CORRIDOR',
+          time: cloneSwipeTime,
+          sortMinutes: alibiFakeMin + 2,
+          actor: killer.name,
+          location: `${pack.crimeZone}門外`,
+          summary: `${witness.name}畫面顯示${killer.name}此時正於${pack.crimeZone}門外刷卡`,
+          sourceCode: 'M-01',
+          kind: 'device',
+        },
+      ],
+      data: {
+        deviceTitle: isSecurityWitness ? '走廊巡視截圖（UTC+8）' : '手機原圖 EXIF（UTC+8）',
+        exif: [
+          { label: '畫面時間', value: cloneSwipeTime },
+          { label: '出現人物', value: `${killer.name}正於${pack.crimeZone}門外刷卡` },
+          { label: '距離備註', value: `與${alibiZone}相距至少 7 分鐘步行路程` },
+        ],
+      },
+    };
+
+    contradictionPairs.push(
+      {
+        id: 'CP-1',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evChip.id,
+        correctReason: 'physical',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        requiresLabOnB: true,
+        title: `矛盾發現：${alibiZone}刷卡序號不吻合`,
+        clashLine: `${alibiFakeTime} 於${alibiZone}讀取之卡片序號（${killerFakeSerial}）與${killer.name}正本（${serialMap[killer.id]}）最後碼不符，且兩分鐘後正本出現於${pack.crimeZone}。`,
+        detailLine: '兩組獨立紀錄對照顯示所刷卡片序號與正本不符。',
+        derivedCardId: 'CX-1',
+      },
+      {
+        id: 'CP-2',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evWitnessReveal.id,
+        correctReason: 'spacetime',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        title: `矛盾發現：兩分鐘跨區物理上不可能`,
+        clashLine: `${witness.name}提供之截圖證實 ${killer.name} 於 ${cloneSwipeTime} 正身處${pack.crimeZone}，與 ${alibiFakeTime} 身處${alibiZone}相隔僅 2 分鐘。`,
+        detailLine: '兩區步行耗時至少 7 分鐘，宣稱之不在場證明無法成立。',
+        derivedCardId: 'CX-2',
+      }
+    );
+  }
+
+  evidence.push(
+    evIntro,
+    evAutopsy,
+    evMotiveDoc,
+    evDecoyMotiveDoc,
+    evWeapon,
+    evDecoyWeapon,
+    evDecoyWeapon2,
+    evChip,
+    evKillerAlibiTestimony,
+    evWitnessReveal
+  );
+
+  // Killer relation & witness testimony cards (all 3 interrogation topics generate dossier cards!)
+  const killerFrictionDecoy = frictionPhraseCantonese(killer, decoySuspect);
+  const killerRelReply = rng.pick([
+    `「我同${victimName}最多只係意見唔合，根本唔至於動手。講真，${decoySuspect.name}同${witness.name}近排同我一樣對佢好唔滿意，而且我同${decoySuspect.name}${killerFrictionDecoy}。」`,
+    `「平時有啲爭執唔代表會殺人。其實唔止我，${decoySuspect.name}同${witness.name}自己同${victimName}都講唔埋，我同佢哋之間關係一向幾緊繃。」`,
+    `「${victimName}平日處事咁強硬，我對佢冇必要落毒手。反而${decoySuspect.name}同我${killerFrictionDecoy}，${witness.name}近排亦一樣情緒唔穩定。」`,
+  ]);
+  const killerWitReply = rng.pick([
+    `「冇呀，我一直留喺${alibiZone}。${witness.name}嗰晚應該都仲喺呢層。」`,
+    `「我當晚淨係專心處理手頭上嘅嘢，真係冇留意其他人幾時出入過${pack.crimeZone}。」`,
+    `「走廊燈光暗暗地，我印象中好似聽過腳步聲，但睇唔清楚係邊個。」`,
+  ]);
+
+  const evKillerRelId = 'EV-T-KILLER-REL';
+  const evKillerWitId = 'EV-T-KILLER-WIT';
+  evidence.push(
+    {
+      id: evKillerRelId,
+      code: `T-${killerOrderNum}b`,
+      type: 'testimony',
+      role: 'auxiliary',
+      title: `${killer.name}口供（關係）`,
+      subtitle: '警署筆錄 · 關係陳述',
+      description: `${killer.name}否認與死者${victimName}有嚴重私怨，並提及自己與${decoySuspect.name}、${witness.name}之間同樣存有摩擦。`,
+      sourceTruthId: 'T-FAKE-ALIBI',
+      sourceKind: 'interrogation',
+      data: {
+        speakerId: killer.id,
+        speakerName: `${killer.name}（${killer.role}）`,
+        quote: killerRelReply,
+      },
+    },
+    {
+      id: evKillerWitId,
+      code: `T-${killerOrderNum}c`,
+      type: 'testimony',
+      role: 'auxiliary',
+      title: `${killer.name}口供（異常目擊）`,
+      subtitle: '警署筆錄 · 目擊陳述',
+      description: `${killer.name}聲稱當晚並未目擊其他人接近${pack.crimeZone}。`,
+      sourceTruthId: 'T-FAKE-ALIBI',
+      sourceKind: 'interrogation',
+      data: {
+        speakerId: killer.id,
+        speakerName: `${killer.name}（${killer.role}）`,
+        quote: killerWitReply,
+      },
+    }
+  );
+
+  // Set up killer interrogation topics (Cantonese dialogue only!)
+  killer.topics = [
+    {
+      id: 'alibi',
+      label: '詢問當晚行蹤',
+      questionLine: `「${killer.name}，${reportedDeathWindow} 呢段時間你身處邊度？」`,
+      replyLine: evKillerAlibiTestimony.data.quote ?? '',
+      unlocksEvidenceId: evKillerAlibiTestimony.id,
+      contradictableByIds: ['CX-1', 'CX-2'],
+    },
+    {
+      id: 'relation',
+      label: '詢問與死者關係',
+      questionLine: `「你同${victimName}最近有冇咩利益或者工作摩擦？」`,
+      replyLine: killerRelReply,
+      unlocksEvidenceId: evKillerRelId,
+    },
+    {
+      id: 'witness',
+      label: '詢問是否見過異常',
+      questionLine: `「當晚你有冇見到其他人接近${pack.crimeZone}？」`,
+      replyLine: killerWitReply,
+      unlocksEvidenceId: evKillerWitId,
+    },
+  ];
+  const updatedAlibiMap: Record<TrickSubtype, string> = {
+    clock_tamper: `「……好，我認係較快咗${recordUnit}個鐘！但我唔係兇手，我嗰晚只係唔想俾人知我行開過！」`,
+    proxy_checkin: `「……唔好拉${witness.name}落水，張卡係我叫佢幫我拍。但咁唔代表人係我殺嘅！」`,
+    delayed_device: `「……好，段定時腳本係我提早寫落嘅！我只係想早啲行開，但唔代表我殺咗人！」`,
+    forged_access: `「……冇錯，張複製卡係我整嘅。但係避開門禁紀錄唔等於我動過手！」`,
+    loop_recording: `「……好，段畫面係我重播咗前面嗰節！我只係怕主管知我偷懶，唔代表我殺咗人！」`,
+    death_time_shift: `「……嗰陣我只係覺得冷氣太凍結尾調高咗少少！溫差唔係我有意搞出嚟嘅！」`,
+    secret_route: `「……係，我係知道後樓梯條防火門可以慳時間，但行快啲唔等於我入過房動手！」`,
+    double_decoy: `「……可能佢睇錯咗同款外套嘅人啫，我嗰晚確實有喺附近經過，但絕對冇動過手！」`,
+    staged_discovery: `「……段排程短訊唔關我事！佢可能平時自己習慣咗較定時間報平安呢！」`,
+    recycled_receipt: `「……哎呀，可能係我喺銀包攞錯咗前一日張單咋！邊至於話我專登造假？」`,
+  };
+  const onContradictionMap: Record<TrickSubtype, string> = {
+    clock_tamper: `「……好，我認係將${recordUnit}調快咗 ${clockShift} 分鐘！我只係唔想俾人知我嗰段時間行開過……但係你單憑個鐘就話我殺人，會唔會太武斷？」`,
+    proxy_checkin: `「……唔好再逼${witness.name}喇。張卡係我拜託佢代拍嘅，佢唔知發生咗咩事……但係咁都證明唔到我入過${pack.crimeZone}動手。」`,
+    delayed_device: `「……算你狠，連定時排程日誌都挖得出！我係預先較好自動回報，但你點證明人係我殺？」`,
+    forged_access: `「……連序號差一碼同跨區時間差都俾你對晒？我認張副卡係我嘅，但係咁只證明我隱瞞行蹤，唔代表我殺咗人！」`,
+    loop_recording: `「……連重複影格同空調底噪都對到？係，段片唔係即時，但係隱瞞偷懶唔等於我係兇手！」`,
+    death_time_shift: `「……就算間房真係升溫令死亡時間唔同，亦可能只係冷氣故障或者其他原因，你憑咩一口咬定係我調高？」`,
+    secret_route: `「……好啦，條防火門捷徑的確行得通，但係成層樓咁多人都知呢條路，點解淨係針對我？」`,
+    double_decoy: `「……好，我認嗰個著同款外套嘅人唔係我，但咁只證明證人睇錯，一樣證明唔到我喺現場動手！」`,
+    staged_discovery: `「……連雲端排程都俾你查出？就算短訊唔係佢本人即時發，又點證明係我設落去嘅？」`,
+    recycled_receipt: `「……我係唔小心遞錯咗尋日張雨天單據，但咁最多係記錯，唔可以就此定我罪呀！」`,
+  };
+  const chipReactionMap: Record<TrickSubtype, string> = {
+    clock_tamper: `「部${recordUnit}有時係會自己慢幾分鐘或者快幾分鐘，你攞塊晶片出嚟想說明乜嘢？」`,
+    proxy_checkin: `「監控影唔清楚人好正常呀，我嗰陣可能啱啱企咗喺死角呢。」`,
+    delayed_device: `「系統後台成日有自動維護任務啦，點可以話係我預先設定？」`,
+    forged_access: `「系統讀取卡號有時會跳碼或者重疊，點可以就憑一組號碼認定係我做假？」`,
+    loop_recording: `「監控壓縮卡頓有時會停格啦，你唔好樣樣當人造假。」`,
+    death_time_shift: `「冷氣機夜晚自動調節或者跳掣好平常，唔好賴落我度。」`,
+    secret_route: `「保潔員平日成日都會推開道防火門透氣啦，開過門有咩咁出奇？」`,
+    double_decoy: `「同款深色外套成層樓都有好多人著，一兩條纖維證明到啲咩？」`,
+    staged_discovery: `「手機排程同雲端同步成日自己行，死前較落都唔出奇。」`,
+    recycled_receipt: `「商戶收銀機未過數印錯日期都見過唔少，你問商戶好過問我。」`,
+  };
+  killer.updatedAlibiLine = updatedAlibiMap[trickSubtype];
+  killer.confrontEvidenceIds = [evChip.id, evWeapon.id, evWitnessReveal.id, evMotiveDoc.id, 'CX-1', 'CX-2'];
+  killer.confrontReactions.onContradiction = {
+    expression: 'broken',
+    line: onContradictionMap[trickSubtype],
+  };
+  killer.confrontReactions.onKeyEvidence = {
+    expression: 'nervous',
+    line: '「……你攞呢件證據出嚟問，係咪想屈我？唔好靠估呀！」',
+  };
+  killer.confrontReactionsByEvidenceId = {
+    [evWeapon.id]: {
+      expression: 'nervous',
+      line: `「件${weapon}平時就擺喺${pack.crimeZone}，大把人都接觸過，你連樣本比對都未做就攞嚟問我？」`,
+      matchedLine: `「……就算上面驗到有我指紋又點？我平日成日入房同${victimName}開會，摸過件${weapon}有咩咁出奇？你唔好急住定罪！」`,
+    },
+    [evChip.id]: {
+      expression: 'nervous',
+      line: chipReactionMap[trickSubtype],
+    },
+    [evWitnessReveal.id]: {
+      expression: 'angry',
+      line:
+        trickSubtype === 'proxy_checkin'
+          ? `「……${witness.name}連段對話紀錄都交咗俾你？係，我係有搵過佢幫手，但咁唔等於我係兇手！」`
+          : `「……你點會搵到${witness.name}呢份紀錄？佢都只係估估下，唔代表我有入過房動手！」`,
+    },
+    [evMotiveDoc.id]: {
+      expression: 'guarded',
+      line: `「……係，我同${victimName}之前確係為咗呢件事有啲爭執。但係邊個返工唔會同老細鬧意見？咁就叫殺人動機咩？」`,
+    },
+  };
+
+  // Set up witness (Q16c: reveals evWitnessReveal when confronted with relevant item or red herring!)
+  const shuffledRH = rng.shuffle(pack.redHerrings);
+  const rhItems: EvidenceItem[] = [];
+  const witnessRH = shuffledRH[0];
+
+  const buildRedHerringData = (
+    owner: SuspectProfile,
+    counterpart: SuspectProfile,
+    tpl: (typeof pack.redHerrings)[number],
+    time: string
+  ): EvidenceItem['data'] => {
+    const ownerName = owner.name;
+    const ownerRole = owner.role;
+    const ownerBucket = getRoleBucket(owner);
+    const counterpartBucket = getRoleBucket(counterpart);
+    const sameInternal = ownerBucket !== 'visitor' && counterpartBucket !== 'visitor';
+
+    if (tpl.displayKind === 'chat' && tpl.chatLine) {
+      const chat = [
+        { sender: ownerName, time, text: tpl.chatLine, mine: true },
+        ...(tpl.chatReply
+          ? [{ sender: tpl.contactName ?? '聯絡人', time: fmtTime(killMin - 10), text: tpl.chatReply }]
+          : []),
+      ];
+      return {
+        deviceTitle: `${tpl.contactName ?? '私人對話'} · 通訊紀錄`,
+        chat,
+      };
+    }
+    if (tpl.displayKind === 'email') {
+      return {
+        metaFields: [
+          { label: ownerBucket === 'visitor' ? '寄件人' : '發件帳號', value: `${ownerName}（${ownerRole}）` },
+          ...(sameInternal
+            ? [{ label: '涉及往來方', value: `${counterpart.name}（${counterpart.role}）` }]
+            : []),
+          ...(tpl.metaFields ?? []),
+        ],
+        reportBody: sameInternal
+          ? [
+              tpl.docDescription,
+              `草稿附註曾與 ${counterpart.name}（${counterpart.role}）就近期事務安排產生分歧。`,
+            ]
+          : [tpl.docDescription],
+      };
+    }
+    if (tpl.displayKind === 'transfer') {
+      return {
+        metaFields: [
+          { label: '帳戶持有人', value: ownerName },
+          ...(tpl.metaFields ?? []),
+        ],
+        reportBody: [
+          tpl.docDescription,
+          `備註：對帳附言提及 ${counterpart.name}（${counterpart.role}）早前曾就款項去向提出質疑，雙方為此頗有微詞。`,
+        ],
+      };
+    }
+    const isPrintOrLog =
+      tpl.docTitle.includes('列印') || tpl.docTitle.includes('日誌') || tpl.docTitle.includes('紀錄');
+    const isStockOrItem =
+      tpl.docTitle.includes('盤點') || tpl.docTitle.includes('庫存') || tpl.docTitle.includes('酒水');
+    let indirectNote: string;
+    if (ownerBucket === 'visitor') {
+      indirectNote = sameInternal
+        ? `備註：現場接待紀錄顯示當晚 ${ownerName}（${ownerRole}）曾於場內留低此紙本註記，並曾與 ${counterpart.name}（${counterpart.role}）口頭爭執。`
+        : `備註：現場登記與接待備註顯示該紙本內容與 ${ownerName}（${ownerRole}）當晚訴求及到訪紀錄相符。`;
+    } else if (isPrintOrLog) {
+      indirectNote = sameInternal
+        ? `備註：終端登入紀錄顯示該時段僅 ${ownerName}（${ownerRole}）工號曾啟用列印佇列；另有紀錄顯示當日曾與 ${counterpart.name}（${counterpart.role}）因文件事宜口頭爭執。`
+        : `備註：終端登入紀錄顯示該時段僅 ${ownerName}（${ownerRole}）工號曾啟用列印佇列。`;
+    } else if (isStockOrItem) {
+      indirectNote = sameInternal
+        ? `備註：交更清單註明當班期間僅 ${ownerName}（${ownerRole}）曾領用該區備用鑰匙，且其與 ${counterpart.name}（${counterpart.role}）就盤點責任歸屬存有書面異議。`
+        : `備註：交更清單註明當班期間僅 ${ownerName}（${ownerRole}）曾領用該區備用鑰匙，已通知其補回相關登記。`;
+    } else {
+      indirectNote = sameInternal
+        ? `備註：文件邊緣留有 ${ownerName}（${ownerRole}）當班簽收筆跡，並附記與 ${counterpart.name}（${counterpart.role}）尚未排解的爭議備忘。`
+        : `備註：文件邊緣留有 ${ownerName}（${ownerRole}）當班簽收及經手筆跡。`;
+    }
+    return {
+      metaFields: [...(tpl.metaFields ?? [])],
+      reportBody: [tpl.docDescription, indirectNote],
+    };
+  };
+
+  const witnessCounterpart = decoySuspect.id !== witness.id ? decoySuspect : killer;
+  const evWitnessRH: EvidenceItem = {
+    id: 'EV-RH-1',
+    code: 'P-03',
+    type: witnessRH.displayKind === 'chat' ? 'device' : 'physical',
+    role: 'red_herring',
+    title: witnessRH.docTitle,
+    subtitle: witnessRH.docSubtitle,
+    description:
+      witnessRH.displayKind === 'chat'
+        ? `${witnessRH.docDescription}（紀錄另顯示其近期與${witnessCounterpart.name}關係緊繃。）`
+        : witnessRH.docDescription,
+    sourceTruthId: 'T-INN-0',
+    sourceKind: 'hotspot',
+    sceneZone: 'secondary',
+    placementCategory: witnessRH.placementCategory,
+    isPhysical: true,
+    needsLabForClue: false,
+    labResult: {
+      summary: '未檢出與本案相關之生物跡痕或竄改痕跡，內容屬一般內部／私人紀錄。',
+      isAbnormal: false,
+      tone: 'normal',
+      chartKind: 'trace',
+      metricLabel: '跡痕篩檢',
+      normalLabel: '基準值',
+      normalValue: '常規物件',
+      measuredLabel: '樣本結果',
+      measuredValue: '未見異常',
+      ratio: 12,
+      stampText: '檢驗完成 · 未見異常',
+    },
+    data: buildRedHerringData(witness, witnessCounterpart, witnessRH, msgTime),
+  };
+  rhItems.push(evWitnessRH);
+  evidence.push(evWitnessRH);
+
+  const witnessReplyAlibi =
+    trickSubtype === 'proxy_checkin'
+      ? `「我嗰晚一直喺${alibiZone}執緊嘢，其他嘢……唔方便講太多。」`
+      : `「我當時喺${otherZone}忙緊，之後就行走廊走咗，真係冇見過乜嘢特別事。」`;
+  const motiveHearsayLine = (target: SuspectProfile): string => {
+    switch (target.motiveCategory) {
+      case '金錢':
+        return `近期聽講${target.name}因為條數同周轉問題，俾${victimName}追得好緊。`;
+      case '利益':
+        return `前排聽見${target.name}同${victimName}傾合約同權益分配，好似講到面左左。`;
+      case '報復':
+        return `早排聽講${target.name}因為之前被否決定投訴單嘢，對${victimName}一直好唔忿氣。`;
+      case '秘密':
+        return `我見過${target.name}同${victimName}閉門嘈過一次，好似係驚有內部秘密會被踢爆。`;
+      default:
+        return `佢哋兩個私底下好似一直有心結，前兩日仲見${target.name}情緒好激動咁搵${victimName}。`;
+    }
+  };
+
+  const baseWitnessRel = witness.motiveSpokenHint
+    ? witness.motiveSpokenHint.replace(/[。！？]*」$/, '')
+    : `「我同${victimName}係有過少少摩擦，不過早幾日已經交咗俾上面處理`;
+  const witnessPeerMention =
+    decoySuspect.id !== witness.id
+      ? `另外我同${decoySuspect.name}${frictionPhraseCantonese(witness, decoySuspect)}；至於${killer.name}，`
+      : '';
+  const witnessReplyRelation = `${baseWitnessRel}；${witnessPeerMention}${motiveHearsayLine(killer)}」`;
+  const witnessAnomalyHintMap: Record<TrickSubtype, string> = {
+    clock_tamper: `「我離開前望過一眼，覺得${alibiZone}個${recordUnit}顯示嘅時間好似快過我手機少少，但冇特別在意。」`,
+    proxy_checkin: '「……唔好意思，嗰晚啲事我唔想惹麻煩，唔好再問咁多得唔得？」',
+    delayed_device: `「嗰陣行經${alibiZone}覺得裡面全黑，淨係得部終端機無端端自己閃燈。」`,
+    forged_access: `「我離開之前好似見過${alibiZone}個門禁燈連閃咗兩下，但冇行近睇。」`,
+    loop_recording: '「嗰晚我好似聽見廣播報時聲有少少怪，而且空調聲中間停咗一陣，總覺得唔太尋常。」',
+    death_time_shift: `「經過${pack.crimeZone}門外嗰陣覺得特別悶熱，似係開咗暖風或者冷氣熄咗，同平時好唔同。」`,
+    secret_route: '「我好似聽到後樓梯道防火門有人急速推開過一下，仲好快冇晒聲。」',
+    double_decoy: '「逆光嗰陣見過個著同款深色外套嘅背影，但身形同走路姿勢好似有少少怪，我唔敢肯定係邊個。」',
+    staged_discovery: `「我係收到${victimName}嘅短訊，但行過去敲門完全冇人應，入面仲靜到好詭異。」`,
+    recycled_receipt: '「出面整晚天朗氣清乾爽爽，亦唔記得當晚商戶有供應什麼限定套餐呀。」',
+  };
+  const witnessReplyWitness = witnessAnomalyHintMap[trickSubtype];
+
+  const witnessTestimonyId = 'EV-T-INN-0';
+  const witnessRelId = 'EV-T-INN-0-REL';
+  const witnessWitId = 'EV-T-INN-0-WIT';
+  const witnessCodeNum = String(witnessIdx + 1).padStart(2, '0');
+  evidence.push(
+    {
+      id: witnessTestimonyId,
+      code: `T-${witnessCodeNum}a`,
+      type: 'testimony',
+      role: 'auxiliary',
+      title: `${witness.name}口供（行蹤）`,
+      subtitle: '警署筆錄 · 行蹤陳述',
+      description:
+        trickSubtype === 'proxy_checkin'
+          ? `${witness.name}於警署聲稱當晚於${alibiZone}整理物品。`
+          : `${witness.name}於警署聲稱案發時段身處${otherZone}，其後經走廊離開。`,
+      sourceTruthId: 'T-INN-0',
+      sourceKind: 'interrogation',
+      data: {
+        speakerId: witness.id,
+        speakerName: `${witness.name}（${witness.role}）`,
+        quote: witnessReplyAlibi,
+      },
+    },
+    {
+      id: witnessRelId,
+      code: `T-${witnessCodeNum}b`,
+      type: 'testimony',
+      role: 'auxiliary',
+      title: `${witness.name}口供（關係）`,
+      subtitle: '警署筆錄 · 關係陳述',
+      description:
+        decoySuspect.id !== witness.id
+          ? `${witness.name}表示與${decoySuspect.name}之間曾因溝通與立場產生摩擦，亦提及近期${killer.name}與死者${victimName}之間的衝突傳聞。`
+          : `${witness.name}表示與死者${victimName}僅屬普通工作往來，並提及近期${killer.name}與死者之間的摩擦傳聞。`,
+      sourceTruthId: 'T-INN-0',
+      sourceKind: 'interrogation',
+      supportsMotiveOf: [killer.id],
+      data: {
+        speakerId: witness.id,
+        speakerName: `${witness.name}（${witness.role}）`,
+        quote: witnessReplyRelation,
+      },
+    },
+    {
+      id: witnessWitId,
+      code: `T-${witnessCodeNum}c`,
+      type: 'testimony',
+      role: 'auxiliary',
+      title: `${witness.name}口供（異常目擊）`,
+      subtitle: '警署筆錄 · 目擊陳述',
+      description: `${witness.name}於問話中對當晚異常情況有所保留，語氣略顯猶豫。`,
+      sourceTruthId: 'T-INN-0',
+      sourceKind: 'interrogation',
+      data: {
+        speakerId: witness.id,
+        speakerName: `${witness.name}（${witness.role}）`,
+        quote: witnessReplyWitness,
+      },
+    }
+  );
+
+  witness.topics = [
+    {
+      id: 'alibi',
+      label: '詢問當晚行蹤',
+      questionLine: `「${witness.name}，案發時段你喺邊度？」`,
+      replyLine: witnessReplyAlibi,
+      unlocksEvidenceId: witnessTestimonyId,
+    },
+    {
+      id: 'relation',
+      label: '詢問與死者關係',
+      questionLine: `「你同${victimName}關係點樣？」`,
+      replyLine: witnessReplyRelation,
+      unlocksEvidenceId: witnessRelId,
+    },
+    {
+      id: 'witness',
+      label: '詢問是否見過異常',
+      questionLine: `「你有冇見過${killer.name}或者其他人做過奇怪嘢？」`,
+      replyLine: witnessReplyWitness,
+      unlocksEvidenceId: witnessWitId,
+    },
+  ];
+  const witnessUpdatedMap: Record<TrickSubtype, string> = {
+    clock_tamper: `「既然你查到我當晚偷走去處理私事，我都無謂再隱瞞……我當時影低咗一張連背景時鐘嘅相，你睇下係咪有關。」`,
+    proxy_checkin: `「算啦，唔瞞你喇……我怕借卡幫人打卡俾公司追究，所以頭先唔敢認。${alibiFakeTime} 張卡確實係我幫${killer.name}代拍，對話紀錄喺度。」`,
+    delayed_device: `「既然你查到我當晚經過走廊，我交出當時拍到${alibiZone}無人燈全黑嘅原圖，你自己睇下。」`,
+    forged_access: `「既然你查到我當晚偷走去處理私事，我都無謂再隱瞞……我怕俾人知先唔敢主動交出走廊張相，其實當時剛巧拍到${pack.crimeZone}門外嘅畫面。」`,
+    loop_recording: `「唔瞞你喇，我嗰陣行過走廊有即時發訊息講起冷氣突然停咗同廣播報時，時間紀錄喺度。」`,
+    death_time_shift: `「好啦，我之前怕多事冇主動講——我經過覺得間房異常悶熱，順手拍咗走廊電子溫度計，相片交俾你。」`,
+    secret_route: `「唔再收埋喇，嗰晚我聽到後樓梯防火門急促響過，影咗張鞋印同門栓未歸位嘅相，你自己對下。」`,
+    double_decoy: `「其實我手機仲有連拍清晰角度，重新放大睇返個背影身形同左手拎袋，唔似原本以為嗰個人，原圖交俾你。」`,
+    staged_discovery: `「我收到嗰條短訊同一分鐘敲門其實完全冇人應，我當時留咗段對話紀錄，你參考下。」`,
+    recycled_receipt: `「唔好意思頭先怕惹事冇講盡——我當晚喺商戶門口影咗街景相，雖然有啲霧氣但根本冇落雨，亦冇供應嗰個限定套餐。」`,
+  };
+  const witnessKeyMap: Record<TrickSubtype, string> = {
+    clock_tamper: `「你連讀卡機校時晶片都查咗……好啦，嗰晚我剛巧拍低咗連背景時間嘅相，交俾你核對。」`,
+    proxy_checkin: `「吓？連監控紀錄都睇得出只有一個人……好啦，我唔敢再隱瞞！${alibiFakeTime} 張卡係我幫${killer.name}代拍嘅，對話紀錄喺呢度！」`,
+    delayed_device: `「你連排程快取日誌都提取埋……好啦，嗰晚我拍到${alibiZone}無人操作嘅原圖交俾你。」`,
+    forged_access: `「你連門禁晶片都查咗……好啦，我唔想再因為自己私事阻住你查案。嗰晚我喺走廊剛巧影低咗一張相，你睇下幫唔幫到手！」`,
+    loop_recording: `「你連影音緩衝記憶卡都驗埋……我當時發咗即時訊息提過廣播報時同冷氣重啟，紀錄俾你核實。」`,
+    death_time_shift: `「你連溫控曲線都提取出嚟……好啦，我嗰晚覺得異常悶熱順手拍咗電子溫度計相片，交俾你睇。」`,
+    secret_route: `「你連防火門磁力紀錄都拎到……好，我後樓梯影到新鮮鞋印同門栓嘅相交俾你對照。」`,
+    double_decoy: `「你連衣料纖維同身形數據都驗出嚟……我手機連拍嘅清晰角度原圖俾你重新辨認。」`,
+    staged_discovery: `「你連裝置觸控同雲端排程都查到……我收訊同一分鐘敲門無回應嘅紀錄交俾你。」`,
+    recycled_receipt: `「你連收據授權批次號都核驗埋……我當晚喺門口拍到薄霧無雨同常規菜單嘅原圖俾你對照。」`,
+  };
+  witness.updatedAlibiLine = witnessUpdatedMap[trickSubtype];
+  witness.confrontEvidenceIds =
+    trickSubtype === 'proxy_checkin' ? [evChip.id] : [evWitnessRH.id, evChip.id];
+  witness.revealEvidenceIdOnConfront = evWitnessReveal.id;
+  witness.confrontReactions.onRedHerring = {
+    expression: 'nervous',
+    line:
+      trickSubtype === 'proxy_checkin'
+        ? `「……算啦，我係驚公司處分私下幫人打卡先口啞啞！${alibiFakeTime} 張卡係我幫${killer.name}代拍嘅，但係我完全唔知佢之後做過啲咩，對話紀錄喺呢度！」`
+        : `${witnessRH.admitCantonese} ${witnessUpdatedMap[trickSubtype].replace(/^「/, '')}`,
+  };
+  witness.confrontReactions.onKeyEvidence = {
+    expression: 'nervous',
+    line: witnessKeyMap[trickSubtype],
+  };
+
+  // Distinct HK Cantonese dialogue pools with plausible resolvable gaps for innocent suspects
+  const innocentAlibiPool = rng.shuffle([
+    `「我嗰段時間一直喺${otherZone}整理報表——中途係有行過門口去攞鎖匙，但只係兩分鐘左右，完全冇入過去。」`,
+    `「我喺${otherZone}覆緊供應商電話，可能記錯咗幾分鐘收線時間，但絕對冇行近過${pack.crimeZone}。」`,
+    `「我原本話九點走，其實中間返過嚟一次執番私人物件，怕同事誤會先冇即刻講，之後就直接返屋企喇。」`,
+    `「嗰陣我喺${otherZone}點齊物料準備收工，期間去過洗手間同茶水間，不過冇見過${victimName}。」`,
+    `「我坐喺${otherZone}隔籬偷懶覆緊私人訊息，唔想俾老細知先至報遲少少離開時間，但我真係冇入過去。」`,
+  ]);
+  const innocentWitnessPool = rng.shuffle([
+    `「夜晚層樓好靜，我臨走前好似聽過遠處門鎖響咗一下，但睇唔清楚邊個。」`,
+    `「${alibiZone}嗰邊燈光一直著住，我以為仲有人加班，冇特別行過去望。」`,
+    `「我印象中當晚九點幾走廊好冷清，不過我低頭覆訊息冇點留意到身邊有冇人行過。」`,
+    `「我淨係見過${otherZone}有人出入，至於${pack.crimeZone}門口就一直關實，仲好似有人喺入面講嘢。」`,
+    `「唔太肯定喎，不過我返去攞袋嗰陣，覺得今晚空氣比平時靜咗好多，有啲唔尋常。」`,
+  ]);
+
+  // Remaining innocent suspects
+  innocents.forEach((inn, idx) => {
+    if (inn.id === witness.id) return;
+    const rhTpl = shuffledRH[(idx + 1) % shuffledRH.length];
+    const hasExtraRh = rhItems.length < cfg.redHerringCount;
+    let extraRhId: string | undefined;
+
+    if (hasExtraRh) {
+      extraRhId = `EV-RH-${rhItems.length + 1}`;
+      const rhCounterpart = inn.id === killer.id ? decoySuspect : killer;
+      const rhEv: EvidenceItem = {
+        id: extraRhId,
+        code: `P-0${rhItems.length + 3}`,
+        type: rhTpl.displayKind === 'chat' ? 'device' : 'physical',
+        role: 'red_herring',
+        title: rhTpl.docTitle,
+        subtitle: rhTpl.docSubtitle,
+        description:
+          rhTpl.displayKind === 'chat'
+            ? `${rhTpl.docDescription}（紀錄另顯示其近期與${rhCounterpart.name}關係緊繃。）`
+            : rhTpl.docDescription,
+        sourceTruthId: `T-INN-${idx}`,
+        sourceKind: 'hotspot',
+        sceneZone: 'secondary',
+        placementCategory: rhTpl.placementCategory,
+        isPhysical: true,
+        needsLabForClue: false,
+        labResult: {
+          summary: '物件表面僅見日常使用痕跡，未檢出與本案相關之異常跡痕。',
+          isAbnormal: false,
+          tone: 'normal',
+          chartKind: 'trace',
+          metricLabel: '跡痕篩檢',
+          normalLabel: '基準值',
+          normalValue: '常規物件',
+          measuredLabel: '樣本結果',
+          measuredValue: '未見異常',
+          ratio: 8,
+          stampText: '檢驗完成 · 未見異常',
+        },
+        data: buildRedHerringData(inn, rhCounterpart, rhTpl, fmtTime(killMin - 12)),
+      };
+      rhItems.push(rhEv);
+      evidence.push(rhEv);
+    }
+
+    const innSuspectIdx = suspects.findIndex((s) => s.id === inn.id);
+    const innCodeNum = String(innSuspectIdx + 1).padStart(2, '0');
+    const innTestimonyId = `EV-T-INN-${idx + 1}`;
+    const innRelId = `EV-T-INN-${idx + 1}-REL`;
+    const innWitId = `EV-T-INN-${idx + 1}-WIT`;
+    const innAlibiReply = innocentAlibiPool[idx % innocentAlibiPool.length];
+    const selfDisputeLead = inn.motiveSpokenHint
+      ? inn.motiveSpokenHint.replace(/[。！？]*」$/, '')
+      : `「老實講我之前同${victimName}係有過啲意見不合，不過已經處理緊`;
+    const peerCandidates = suspects.filter((other) => other.id !== inn.id && other.id !== killer.id);
+    const peerTarget = peerCandidates[idx % Math.max(1, peerCandidates.length)];
+    const killerFrictionSnip = `另外我同${killer.name}${frictionPhraseCantonese(inn, killer)}，${motiveHearsayLine(killer)}`;
+    const peerFrictionSnip = peerTarget
+      ? `至於${peerTarget.name}，我同佢${frictionPhraseCantonese(inn, peerTarget)}，佢自己近排同${victimName}都講唔埋。`
+      : '';
+    const innRelReply = `${selfDisputeLead}；${killerFrictionSnip}${peerFrictionSnip ? ` ${peerFrictionSnip}` : ''}」`;
+    const innWitReply = innocentWitnessPool[idx % innocentWitnessPool.length];
+
+    evidence.push(
+      {
+        id: innTestimonyId,
+        code: `T-${innCodeNum}a`,
+        type: 'testimony',
+        role: 'auxiliary',
+        title: `${inn.name}口供（行蹤）`,
+        subtitle: '警署筆錄 · 行蹤陳述',
+        description: `${inn.name}於警署聲稱案發期間身處${otherZone}一帶，未曾進入${pack.crimeZone}。`,
+        sourceTruthId: `T-INN-${idx}`,
+        sourceKind: 'interrogation',
+        data: {
+          speakerId: inn.id,
+          speakerName: `${inn.name}（${inn.role}）`,
+          quote: innAlibiReply,
+        },
+      },
+      {
+        id: innRelId,
+        code: `T-${innCodeNum}b`,
+        type: 'testimony',
+        role: 'auxiliary',
+        title: `${inn.name}口供（關係）`,
+        subtitle: '警署筆錄 · 關係陳述',
+        description: peerTarget
+          ? `${inn.name}說明其與死者${victimName}之往來情況，並提及自己與${killer.name}及${peerTarget.name}之間同樣存在過節與摩擦。`
+          : `${inn.name}說明其與死者${victimName}之往來情況，並提及自己與${killer.name}之間的摩擦。`,
+        sourceTruthId: `T-INN-${idx}`,
+        sourceKind: 'interrogation',
+        data: {
+          speakerId: inn.id,
+          speakerName: `${inn.name}（${inn.role}）`,
+          quote: innRelReply,
+        },
+      },
+      {
+        id: innWitId,
+        code: `T-${innCodeNum}c`,
+        type: 'testimony',
+        role: 'auxiliary',
+        title: `${inn.name}口供（異常目擊）`,
+        subtitle: '警署筆錄 · 目擊陳述',
+        description: `${inn.name}講述其當晚於樓層所見所聞之細節。`,
+        sourceTruthId: `T-INN-${idx}`,
+        sourceKind: 'interrogation',
+        data: {
+          speakerId: inn.id,
+          speakerName: `${inn.name}（${inn.role}）`,
+          quote: innWitReply,
+        },
+      }
+    );
+
+    inn.topics = [
+      {
+        id: 'alibi',
+        label: '詢問當晚行蹤',
+        questionLine: `「${inn.name}，${reportedDeathWindow} 你身處邊度？」`,
+        replyLine: innAlibiReply,
+        unlocksEvidenceId: innTestimonyId,
+      },
+      {
+        id: 'relation',
+        label: '詢問與死者關係',
+        questionLine: `「你同${victimName}有冇過節？」`,
+        replyLine: innRelReply,
+        unlocksEvidenceId: innRelId,
+      },
+      {
+        id: 'witness',
+        label: '詢問是否見過異常',
+        questionLine: `「你有冇留意到其他人嘅行蹤？」`,
+        replyLine: innWitReply,
+        unlocksEvidenceId: innWitId,
+      },
+    ];
+    inn.updatedAlibiLine = hasExtraRh
+      ? '「我已經講晒喇，真係只係個人私事，唔關命案事。」'
+      : inn.topics[0].replyLine;
+    const isDecoyOwner = inn.id === decoySuspect.id;
+    const isDecoy2Owner = inn.id === decoySuspect2.id;
+    const decoyConfrontIds: string[] = [];
+    if (extraRhId) decoyConfrontIds.push(extraRhId);
+    if (isDecoyOwner) {
+      decoyConfrontIds.push(evDecoyWeapon.id, evDecoyMotiveDoc.id);
+    }
+    if (isDecoy2Owner && !decoyConfrontIds.includes(evDecoyWeapon2.id)) {
+      decoyConfrontIds.push(evDecoyWeapon2.id);
+    }
+    if (decoyConfrontIds.length > 0) {
+      inn.confrontEvidenceIds = decoyConfrontIds;
+      inn.confrontReactions.onRedHerring = {
+        expression: 'guarded',
+        line: rhTpl.admitCantonese,
+      };
+      const customMap: Record<
+        string,
+        { expression: Expression; line: string; matchedLine?: string }
+      > = {};
+      if (isDecoyOwner) {
+        customMap[evDecoyWeapon.id] = {
+          expression: 'nervous',
+          line: `「件${decoyWeaponName}我之前係執過一下，上面撻暗紅色漬好似係紅酒或者茶漬，絕對唔係血！」`,
+          matchedLine: `「好啦我承認昨晚我有入過一下摸過件${decoyWeaponName}，但我走嘅時候${victimName}仲好哋哋！化驗都驗到唔係死者嘅血啦！」`,
+        };
+        customMap[evDecoyMotiveDoc.id] = {
+          expression: 'guarded',
+          line: `「份投訴信係我寫嘅，因為我真係好嬲佢……但係嬲歸嬲，我絕對冇膽量去殺人！」`,
+        };
+      }
+      if (isDecoy2Owner) {
+        customMap[evDecoyWeapon2.id] = {
+          expression: 'guarded',
+          line: `「嗰件${decoyWeapon2Name}係我平時喺${pack.secondaryZone}用開嘅，上面啲漬唔係血嚟㗎！」`,
+          matchedLine: `「我確係有用過件${decoyWeapon2Name}整嘢，上面驗到係普通污漬同我指紋，同${victimName}遇害完全無關！」`,
+        };
+      }
+      if (Object.keys(customMap).length > 0) {
+        inn.confrontReactionsByEvidenceId = customMap;
+      }
+    }
+  });
+
+  // Noise items (everyday physical receipts / docs placed on secondary zone)
+  const noisePool = rng.shuffle(pack.noiseItems);
+  for (let i = 0; i < cfg.noiseCount; i++) {
+    const n = noisePool[i % noisePool.length];
+    const owner = innocents[i % innocents.length];
+    const noiseMin = killMin - 35 + i * 10;
+    const noiseTime = fmtTime(noiseMin);
+    evidence.push({
+      id: `EV-NOISE-${i + 1}`,
+      code: `N-0${i + 1}`,
+      type: 'physical',
+      role: 'noise',
+      title: n.title,
+      subtitle: `${n.subtitle} · 雜項物證`,
+      description: n.description,
+      sourceTruthId: `T-INN-${i % innocents.length}`,
+      sourceKind: 'hotspot',
+      sceneZone: 'secondary',
+      placementCategory: 'receipt',
+      isPhysical: true,
+      needsLabForClue: false,
+      timelineEvents: [
+        {
+          id: `TL-NOISE-${i + 1}`,
+          time: noiseTime,
+          sortMinutes: noiseMin,
+          actor: owner.name,
+          location: n.location,
+          summary: `消費紀錄：${n.merchant}（${n.item}）`,
+          sourceCode: `N-0${i + 1}`,
+          kind: 'record',
+        },
+      ],
+      labResult: {
+        summary: '熱感紙／一般憑證未見塗改痕跡，交易時間與明細已完整保留。',
+        isAbnormal: false,
+        tone: 'normal',
+        chartKind: 'trace',
+        metricLabel: '異常檢測指數',
+        normalLabel: '基準',
+        normalValue: '正常',
+        measuredLabel: '樣本',
+        measuredValue: '未見塗改',
+        ratio: 5,
+        stampText: '檢驗完成 · 未見塗改',
+      },
+      data: {
+        metaFields: [
+          { label: '商戶', value: n.merchant },
+          { label: '持有人', value: owner.name },
+        ],
+        headers: ['時間', '項目', '地點'],
+        rows: [[noiseTime, n.item, n.location]],
+      },
+    });
+  }
+
+  // Semantic hotspot assignment: guarantee every item ONLY spawns on a realistic matching location!
+  const sceneEvItems = evidence.filter((e) => e.sourceKind === 'hotspot');
+  const categoryOf = (ev: EvidenceItem): EvidencePlacementCategory =>
+    ev.placementCategory ?? 'paper_doc';
+
+  const chosenMap = new Map<string, Hotspot>();
+  const usedHotspotIds = new Set<string>();
+
+  // Assign most constrained categories first (e.g. device_chip -> digital_item -> weapon -> receipt -> paper_doc)
+  const prioritized = [...sceneEvItems].sort((a, b) => {
+    const capA = pack.hotspots.filter((h) => h.allowedCategories.includes(categoryOf(a))).length;
+    const capB = pack.hotspots.filter((h) => h.allowedCategories.includes(categoryOf(b))).length;
+    return capA - capB;
+  });
+
+  for (const ev of prioritized) {
+    const cat = categoryOf(ev);
+    const desiredZone = ev.sceneZone ?? (cat === 'weapon' || cat === 'device_chip' ? 'primary' : 'secondary');
+    const candidates = rng.shuffle(
+      pack.hotspots.filter(
+        (tpl) =>
+          tpl.zone === desiredZone &&
+          tpl.allowedCategories.includes(cat) &&
+          !usedHotspotIds.has(tpl.id)
+      )
+    );
+    const pickedTpl = candidates[0];
+    if (!pickedTpl) continue;
+
+    usedHotspotIds.add(pickedTpl.id);
+    const hs: Hotspot = {
+      id: pickedTpl.id,
+      label: pickedTpl.label,
+      zone: pickedTpl.zone,
+      x: pickedTpl.x,
+      y: pickedTpl.y,
+      observation: pickedTpl.observation,
+      isExclusionary: false,
+      allowedCategories: pickedTpl.allowedCategories,
+      evidenceId: ev.id,
+    };
+    ev.hotspotId = hs.id;
+    ev.sceneZone = pickedTpl.zone;
+
+    if (cat === 'weapon') {
+      hs.observation = `此處擺放一件實體物件。`;
+      hs.observeDetail = `近距細看可見物件邊緣帶有微細刮痕與暗沉乾涸殘跡，翻檢底部後仍保留清晰潛伏紋路，建議收存移交化驗所檢驗。`;
+    } else if (cat === 'device_chip') {
+      hs.observation = `牆側設有門禁／紀錄終端機，指示燈亮著。`;
+      hs.observeDetail = `側邊螺絲邊緣見新鮮金屬刮痕，打開檢修蓋後發現可讀寫儲存模組，原始日誌需收存後由化驗所讀取。`;
+      hs.hiddenUntilChecked = true;
+    } else if (cat === 'digital_item') {
+      hs.observation = `此處放有一件電子裝置，螢幕處於休眠狀態。`;
+      hs.observeDetail = `喚醒後可見螢幕停留於私人通訊或紀錄頁面，核對日期後確認非系統預設自動生成項目。`;
+    } else {
+      hs.observation = `此處堆放著數疊文件與影印紙。`;
+      hs.observeDetail = `層疊邊緣露出一張摺痕異常整齊的紙角，墨色較周圍新，抽開翻查後發現一份未署名的紙本紀錄。`;
+      hs.hiddenUntilChecked = true;
+    }
+    chosenMap.set(hs.id, hs);
+  }
+
+  // Ensure BOTH primary and secondary zones always have exclusionary spots as well
+  const remainingPrimary = rng.shuffle(
+    pack.hotspots.filter((tpl) => tpl.zone === 'primary' && !usedHotspotIds.has(tpl.id))
+  );
+  const remainingSecondary = rng.shuffle(
+    pack.hotspots.filter((tpl) => tpl.zone === 'secondary' && !usedHotspotIds.has(tpl.id))
+  );
+  const fillQueue = [
+    ...remainingPrimary.slice(0, 2),
+    ...remainingSecondary.slice(0, 2),
+    ...remainingPrimary.slice(2),
+    ...remainingSecondary.slice(2),
+  ];
+  for (const tpl of fillQueue) {
+    if (chosenMap.size >= cfg.hotspotCount) break;
+    if (chosenMap.has(tpl.id)) continue;
+    chosenMap.set(tpl.id, {
+      id: tpl.id,
+      label: tpl.label,
+      zone: tpl.zone,
+      x: tpl.x,
+      y: tpl.y,
+      surfaceObservation: `${tpl.label}位於現場區域內。`,
+      observation: tpl.observation,
+      isExclusionary: true,
+      allowedCategories: tpl.allowedCategories,
+    });
+  }
+
+  const hotspots: Hotspot[] = Array.from(chosenMap.values());
+
+  // Item #8: Shuffle ALL scene hotspot evidence into uniform neutral sequential codes (E-01, E-02, ...)
+  // so players cannot skip distractions by memorizing P-01/P-02/N-01!
+  const shuffledSceneEv = rng.shuffle(evidence.filter((e) => e.sourceKind === 'hotspot'));
+  shuffledSceneEv.forEach((ev, idx) => {
+    const newCode = `E-${String(idx + 1).padStart(2, '0')}`;
+    ev.code = newCode;
+    if (ev.timelineEvents) {
+      ev.timelineEvents.forEach((tl) => {
+        tl.sourceCode = newCode;
+      });
+    }
+  });
+
+  // Attach realistic Neo-Noir StorageChipCard views to EV-CHIP (all 10 trick subtypes)
+  const chipUidPrefix = `${BG_PREFIX[background]}-${rng.int(10, 99)}`;
+  const buildChipSurfaceRows = (): { time: string; zone: string; subject: string; note?: string }[] => {
+    if (evChip.data.rows && evChip.data.rows.length > 0) {
+      if (trickSubtype === 'clock_tamper') {
+        // data.rows = [time, cardHolder, zone, action]
+        return evChip.data.rows.map((r) => ({
+          time: r[0] ?? alibiFakeTime,
+          zone: r[2] ?? alibiZone,
+          subject: r[3] ? `${r[1] ?? ''} — ${r[3]}` : (r[1] ?? ''),
+        }));
+      }
+      return evChip.data.rows.map((r) => ({
+        time: r[0] ?? alibiFakeTime,
+        zone: r[1] ?? alibiZone,
+        subject: r[2] ?? '',
+        note: r[3],
+      }));
+    }
+    return [
+      {
+        time: alibiFakeTime,
+        zone: alibiZone,
+        subject: evChip.title,
+        note: '表層系統狀態顯示正常',
+      },
+    ];
+  };
+  const clockTamperEvents =
+    trickSubtype === 'clock_tamper'
+      ? [
+          {
+            sortMin: alibiFakeMin - 28,
+            localTime: fmtTime(alibiFakeMin - 28),
+            location: otherZone,
+            action: `${innocents[0].name} · 進入`,
+            serverTime: fmtTime(alibiFakeMin - 28),
+            offsetLabel: '+0',
+          },
+          {
+            sortMin: alibiFakeMin - 18,
+            localTime: fmtTime(alibiFakeMin - 18),
+            location: otherZone,
+            action: `${innocents[0].name} · 離開`,
+            serverTime: fmtTime(alibiFakeMin - 18),
+            offsetLabel: '+0',
+          },
+          {
+            sortMin: alibiFakeMin - clockShift - 6,
+            localTime: fmtTime(alibiFakeMin - 6),
+            location: alibiZone,
+            action: '校時紀錄',
+            serverTime: fmtTime(alibiFakeMin - clockShift - 6),
+            offsetLabel: `+${clockShift}`,
+            isAnomaly: true,
+          },
+          {
+            sortMin: alibiFakeMin - clockShift - 4,
+            localTime: fmtTime(alibiFakeMin - 4),
+            location: alibiZone,
+            action: `${killer.name} · 進入`,
+            serverTime: fmtTime(alibiFakeMin - clockShift - 4),
+            offsetLabel: `+${clockShift}`,
+            isAnomaly: true,
+          },
+          {
+            sortMin: alibiFakeMin - clockShift,
+            localTime: alibiFakeTime,
+            location: alibiZone,
+            action: `${killer.name} · 離開`,
+            serverTime: realEventTime,
+            offsetLabel: `+${clockShift}`,
+            isAnomaly: true,
+          },
+          {
+            sortMin: discoveryMin,
+            localTime: discoveryTime,
+            location: pack.crimeZone,
+            action: '巡樓員 · 進入',
+            serverTime: discoveryTime,
+            offsetLabel: '+0',
+          },
+        ]
+          .sort((a, b) => a.sortMin - b.sortMin)
+          .map(({ sortMin: _sortMin, ...row }) => row)
+      : undefined;
+  const chipForensicRowsByTrick: Record<
+    TrickSubtype,
+    { label: string; value: string; isAnomaly?: boolean }[]
+  > = {
+    clock_tamper: (() => {
+      const parseOvernightMin = (hhmm: string) => {
+        const [h, m] = hhmm.split(':').map(Number);
+        const adjH = (h || 0) < 12 ? (h || 0) + 24 : (h || 0);
+        return adjH * 60 + (m || 0);
+      };
+      const rows = (evChip.data.rows ?? []).map((r) => {
+        const surface = r[0] ?? alibiFakeTime;
+        const holder = r[1] ?? '';
+        const zone = r[2] ?? alibiZone;
+        const action = r[3] ?? '進入';
+        const isShifted = zone === alibiZone && holder === killer.name;
+        const real =
+          isShifted && action === '進入'
+            ? fmtTime(alibiFakeMin - clockShift - 4)
+            : isShifted
+              ? realEventTime
+              : surface;
+        const diff = isShifted ? clockShift : 0;
+        return {
+          sortMin: parseOvernightMin(real),
+          label: `${real} ${zone}（真實）`,
+          value: isShifted
+            ? `表層 ${surface} → 標準 ${real}（${holder} · ${action} · 調快 +${diff} 分鐘）`
+            : `表層 ${surface} → 標準 ${real}（${holder} · ${action} · 差 0 分鐘）`,
+          isAnomaly: isShifted,
+        };
+      });
+      rows.sort((a, b) => a.sortMin - b.sortMin);
+      return rows.map(({ label, value, isAnomaly }) => ({ label, value, isAnomaly }));
+    })(),
+    proxy_checkin: (evChip.labResult?.extraRows ?? []).map((er, idx) => {
+      const surf = evChip.data.rows?.[idx];
+      const holder = surf?.[2] ?? '';
+      const isAnom = er.colA.includes(alibiZone) && er.colA.includes(alibiFakeTime);
+      return {
+        label: er.colA,
+        value: `卡主 ${holder} · 實測 ${er.colB} · ${er.colC ?? ''}／${er.colD ?? ''}`,
+        isAnomaly: isAnom,
+      };
+    }),
+    forged_access: [
+      { label: '實測感應 UID', value: killerFakeSerial, isAnomaly: true },
+      { label: '發卡正本 UID', value: serialMap[killer.id] },
+      { label: '加密金鑰狀態', value: '無對應合法註冊金鑰', isAnomaly: true },
+      { label: '註冊名冊查詢', value: '該 UID 從未於主系統登錄', isAnomaly: true },
+    ],
+    delayed_device: [
+      { label: '表層發送時間', value: alibiFakeTime },
+      { label: '排程建立時間', value: realEventTime, isAnomaly: true },
+      { label: '觸發模式', value: '預設定時自動執行（非現場手動）', isAnomaly: true },
+      { label: '批次紀錄狀態', value: '已於隱藏佇列取回原始建立戳記' },
+    ],
+    loop_recording: [
+      { label: '檢核區段', value: `${alibiFakeTime} 附近片段` },
+      { label: '影格重複檢測', value: '與早前錄影區段逐格完全吻合', isAnomaly: true },
+      { label: '環境音頻譜', value: '空調與報時底噪出現循環斷層', isAnomaly: true },
+      { label: '校驗結論', value: '非當晚即時影像串流' },
+    ],
+    death_time_shift: [
+      { label: '案發前基準室溫', value: '約 21.5°C（恆溫維持）' },
+      { label: '案發後溫度偏移', value: `短時間內上升 +${tempRiseC}°C`, isAnomaly: true },
+      { label: '法醫初報死亡窗', value: `${reportedDeathWindow}（依常溫推估）` },
+      { label: '冷卻模型修正窗', value: `${deathWindow}（室溫升高減緩降溫）`, isAnomaly: true },
+    ],
+    secret_route: [
+      { label: '主走廊標準耗時', value: '14–16 分鐘（需經過讀卡閘機）' },
+      { label: '消防通道實測耗時', value: '單程約 50 秒（來回 1 分 40 秒）', isAnomaly: true },
+      { label: '磁力鎖狀態', value: '案發時段未上鎖且未設讀卡紀錄', isAnomaly: true },
+      { label: '通道跡痕', value: '門栓未完全復位' },
+    ],
+    double_decoy: [
+      { label: '現場纖維材質', value: '混紡防風布（暗灰）' },
+      { label: '估算身高範圍', value: `${witness.heightCm} cm ± 2`, isAnomaly: true },
+      { label: '袖口磨損位置', value: '左側袖口（慣用左手特徵）', isAnomaly: true },
+      { label: '對照備註', value: '請與嫌疑人身高／慣用手檔案核對' },
+    ],
+    staged_discovery: [
+      { label: '雲端訊息送出時間', value: alibiFakeTime },
+      { label: '雲端草稿建立時間', value: `${fmtTime(killMin - 18)}（排程自動發送）`, isAnomaly: true },
+      { label: '裝置最後觸控解鎖', value: `${killTime} 起再無任何實體操作`, isAnomaly: true },
+      { label: '網路狀態', value: '伺服器定時佇列推送' },
+    ],
+    recycled_receipt: [
+      { label: '呈交單據批次', value: `#D-1-0482（${yesterdayDate}）`, isAnomaly: true },
+      { label: '當晚營業批次', value: `#D-2-0117（${todayDate}）` },
+      { label: '單據天候備註', value: '大雨外帶 · 舊日限定菜單', isAnomaly: true },
+      { label: '與 F-01 核對', value: `當晚實際為「${nightWeather}」` },
+    ],
+  };
+  const chipConclusionByTrick: Record<TrickSubtype, string> = {
+    clock_tamper: `${alibiZone}${recordUnit}本地時鐘較主伺服器快 ${clockShift} 分鐘，且於案發期間遭手動調整。表層刷卡時間不可直接採信。`,
+    proxy_checkin: '表層刷卡名單與同段監控測量之身高／慣用手存在明顯落差，需對照嫌疑人檔案。',
+    forged_access: '此卡片感應 UID 未見於發卡正本名冊，屬無加密金鑰之非法複製副卡。',
+    delayed_device: '此筆紀錄實為提早設定之自動排程，無法證明案發當刻有人在場操作。',
+    loop_recording: '監控片段存在影格完全重複與背景音斷層，屬於早前預錄內容重播。',
+    death_time_shift: `室溫於案發後異常升高 +${tempRiseC}°C 減緩冷卻，初報死亡窗口應修正回較早時段。`,
+    secret_route: '未設門禁之消防通道可直接折返，來回耗時遠低於主走廊標準路線。',
+    double_decoy: '通道刮落纖維與施力特徵顯示該背影體型與慣用手異於部分嫌疑人，需交叉核對。',
+    staged_discovery: '最後訊息由雲端排程自動送出，裝置自真正案發時段後已無實體觸控紀錄。',
+    recycled_receipt: `此收據授權批次屬 ${yesterdayDate} 營業日且附雨天備註，並非案發當晚（${todayDate}）之消費紀錄。`,
+  };
+  const chipDeviceLabelByTrick: Record<TrickSubtype, string> = {
+    clock_tamper: '門禁終端晶片',
+    proxy_checkin: '門禁與監控儲存卡',
+    forged_access: '門禁加密驗證晶片',
+    delayed_device: '終端排程紀錄晶片',
+    loop_recording: '監控影像儲存卡',
+    death_time_shift: '環境溫控紀錄模組',
+    secret_route: '通道巡檢感應模組',
+    double_decoy: '走廊監測感應模組',
+    staged_discovery: '裝置雲端佇列模組',
+    recycled_receipt: '商戶收銀核驗單據',
+  };
+  evChip.chipView = {
+    deviceLabel: chipDeviceLabelByTrick[trickSubtype],
+    uidPreview:
+      trickSubtype === 'forged_access'
+        ? `${killerFakeSerial}`
+        : `${chipUidPrefix}-${rng.int(10, 99)}-${rng.int(1000, 9999)}`,
+    capturedAt: `${discoveryMin >= 1440 ? tomorrowDate : todayDate} ${discoveryTime}`,
+    capturedPlace:
+      trickSubtype === 'clock_tamper'
+        ? `${alibiZone}${recordUnit}`
+        : evChip.sceneZone === 'secondary'
+          ? pack.secondaryZone
+          : pack.crimeZone,
+    surfaceStatus:
+      trickSubtype === 'clock_tamper'
+        ? '本地時鐘'
+        : trickSubtype === 'forged_access'
+          ? '系統顯示有效'
+          : trickSubtype === 'proxy_checkin'
+            ? '表層日誌正常'
+            : '系統未報錯',
+    surfaceSubtitle:
+      trickSubtype === 'clock_tamper'
+        ? '終端自行寫入的刷卡紀錄（本地時鐘）'
+        : undefined,
+    surfaceHint:
+      trickSubtype === 'clock_tamper'
+        ? '以上時間為終端本地時鐘所記錄，尚未與主伺服器校時。'
+        : trickSubtype === 'forged_access'
+          ? '表層感應讀值未顯示加密校驗結果；前綴欄位與其他員工卡格式略見微差。'
+          : trickSubtype === 'proxy_checkin'
+            ? '一般讀卡機僅匯出文字名單，同步寫入之影像測量數據位於隱藏分區。'
+            : '原始終端介面僅顯示表層數值，底層批次與對時欄位須於化驗所讀取。',
+    surfaceRows: buildChipSurfaceRows(),
+    ...(trickSubtype === 'clock_tamper'
+      ? {
+          forensicStatusTitle: '本地時鐘狀態',
+          forensicStatusLines: [
+            {
+              text: `晶片記錄最後一次校時：${fmtTime(alibiFakeMin - 6)}（本地） ／ ${fmtTime(alibiFakeMin - clockShift - 6)}（主伺服器）`,
+            },
+            {
+              text: `與主伺服器時差：${alibiZone}${recordUnit}本地快 ${clockShift} 分鐘`,
+              isHighlight: true,
+            },
+            {
+              text: '時鐘曾於案發窗口前被手動調整',
+              isHighlight: true,
+            },
+          ],
+          forensicEventTitle: '原始事件（本地時間 → 換算後）',
+          forensicEventHeaders: ['本地時間', '地點', '動作', '換算後（主伺服器）', '時差'] as [
+            string,
+            string,
+            string,
+            string,
+            string,
+          ],
+          forensicEventRows: clockTamperEvents,
+        }
+      : {}),
+    forensicRows: chipForensicRowsByTrick[trickSubtype],
+    forensicConclusion: chipConclusionByTrick[trickSubtype],
+  };
+
+  // Attach warm aged PaperDocCard views to all paper documents (motive doc, decoy motive, paper red herrings/noise)
+  const attachPaperView = (ev: EvidenceItem) => {
+    if (ev.id === 'EV-MOTIVE-DOC') {
+      const killerBucket = getRoleBucket(killer);
+      ev.paperView = {
+        docStyle: 'memo',
+        stampLabel: killerBucket === 'visitor' ? '跟進備忘' : '內部稽核',
+        dateStamp: threeDaysAgoDate,
+        headerLines: [
+          { label: '發件單位', value: `${venueName} · 管理及稽核部` },
+          {
+            label: killerBucket === 'visitor' ? '備查對象' : killerBucket === 'partner' ? '合作對象' : '收件職位',
+            value: `${killer.role}（${killer.relation}）`,
+          },
+          {
+            label: '主旨',
+            value:
+              killerBucket === 'visitor'
+                ? '【內部跟進】涉外爭議與待覆核事項備忘'
+                : '【機密】內部事項限期覆核通知',
+          },
+        ],
+        paragraphs: [
+          {
+            text:
+              killerBucket === 'visitor'
+                ? '管理組跟進摘要：'
+                : `${killer.role}台鑒：`,
+          },
+          {
+            text:
+              killerBucket === 'visitor'
+                ? `經覆核近日場內往來與投訴紀錄，涉及 ${killer.role} 之異常爭議事項如下：${killer.motiveDetail}。`
+                : killerBucket === 'partner'
+                  ? `經覆閱近日合作及帳務紀錄，發現與貴方相關之異常事項：${killer.motiveDetail}。`
+                  : `經主管覆閱近日紀錄，發現與貴方職責相關之異常事項：${killer.motiveDetail}。`,
+            flagNote: '事項牽涉重大利害，日期早於案發三日，可作為潛在背景參考。',
+          },
+          {
+            text:
+              killerBucket === 'visitor'
+                ? `上述事宜已列入正式跟進議程，相關負責人須於 ${reviewDueDate} 前彙整書面紀錄並回覆雙方，逾期將轉交法律及管理部門跟進。`
+                : `上述事宜已列入內部正式審查議程，請務必於 ${reviewDueDate} 前提交完整書面說明及佐證文件。逾期未覆，將按規定交由相關委員會處理。`,
+          },
+        ],
+        signOff: '—— 管理及稽核組存檔副本',
+        forensicNotes: [
+          '紙張批次：一般 80g 辦公列印紙，與本樓層影印機領用批次相符。',
+          '墨水與印色：單一雷射碳粉，覆核印章屬常見事務印泥。',
+          '跨證物備註：無血跡或塗改液成分，內容可搭配警署關係人口供交叉核實。',
+        ],
+        forensicConclusion: '此內部備忘紙材與列印格式真實，屬案發前既有之正式覆核通知。',
+      };
+    } else if (ev.id === 'EV-DECOY-MOTIVE') {
+      const decoyBucket = getRoleBucket(decoySuspect);
+      ev.paperView = {
+        docStyle: 'complaint',
+        stampLabel: '未寄副本',
+        dateStamp: twoDaysAgoDate,
+        headerLines: [
+          { label: '致函對象', value: `${venueName} 相關負責人` },
+          {
+            label: decoyBucket === 'visitor' ? '發函背景' : '涉及對象',
+            value: `${decoySuspect.role}（${decoySuspect.relation}）`,
+          },
+          { label: '主旨', value: '有關權益及安排爭議之書面申訴' },
+        ],
+        paragraphs: [
+          { text: `致 ${venueName} 相關負責人：` },
+          {
+            text: `本人就近日之安排深表不滿。事實上，${decoySuspect.motiveDetail}，至今仍未獲正面答覆或合理交代。`,
+            flagNote: '情緒措辭偏強，但仍屬常見爭議或訴求表達。',
+          },
+          {
+            text: '請於收到本函後儘速召開會議跟進。如情況再無改善，本人將保留一切申訴及追究權利。',
+          },
+        ],
+        signOff: '此致（未署名）',
+        forensicNotes: [
+          '紙張成分：一般影印紙影本，未檢出血液或化學溶劑殘留。',
+          '紅筆批註：為一般油性原子筆，書寫時間早於案發當晚。',
+          '檔案狀態：信件未見郵戳或收文編號，屬草擬後未發出之副本。',
+        ],
+        forensicConclusion: '此函件為真實影印副本，無偽造痕跡；內容僅證實存在一般爭執背景。',
+      };
+    } else if (ev.placementCategory === 'paper_doc' && !ev.paperView) {
+      const bodyLines = ev.data.reportBody ?? [ev.description];
+      ev.paperView = {
+        docStyle: ev.title.includes('信') || ev.title.includes('便條') || ev.title.includes('私') ? 'complaint' : 'memo',
+        stampLabel: '現場紙本',
+        dateStamp: yesterdayDate,
+        headerLines: (ev.data.metaFields ?? [{ label: '來源', value: ev.subtitle }]).map((m) => ({
+          label: m.label,
+          value: m.value,
+        })),
+        paragraphs: bodyLines.map((text) => ({ text })),
+        signOff: '（現場封存影本）',
+        forensicNotes: [
+          '紙材檢測：一般事務用紙／便條紙，未檢出血液或異常痕跡。',
+          '狀態紀錄：已建檔備查，可配合問話核實是否與案情有關。',
+        ],
+        forensicConclusion: '此紙本文件未檢出物理偽造或命案相關生物跡痕。',
+      };
+    }
+  };
+  evidence.forEach(attachPaperView);
+
+  // Build dense, mutual pairwise friction edges (A -> BCDEF, B -> ACDEF, etc.)
+  // tailored to each pair's real-world role context (staff / partner / visitor).
+  const relationships: RelationshipEdge[] = [];
+  for (let i = 0; i < suspects.length; i++) {
+    for (let j = i + 1; j < suspects.length; j++) {
+      const a = suspects[i];
+      const b = suspects[j];
+      const bA = getRoleBucket(a);
+      const bB = getRoleBucket(b);
+      const pairIdx = i * suspects.length + j;
+
+      if ((a.id === witness.id && b.id === killer.id) || (b.id === witness.id && a.id === killer.id)) {
+        const w = a.id === witness.id ? a : b;
+        const k = a.id === killer.id ? a : b;
+        const wClash = frictionPhraseCantonese(w, k);
+        relationships.push(
+          {
+            id: `REL-${w.id}-${k.id}`,
+            fromId: w.id,
+            toId: k.id,
+            kind: trickSubtype === 'proxy_checkin' ? 'coverup' : 'witnessed_arg',
+            label: trickSubtype === 'proxy_checkin' ? '私人拜託往來' : '目擊私下爭執',
+            gossipLine:
+              trickSubtype === 'proxy_checkin'
+                ? `「……${k.name}當晚係急急腳搵過我幫個細忙，我同佢之前已經${wClash}，當晚以為純粹係趕時間唔想遲到啫。」`
+                : `「我同${k.name}${wClash}，${spokenMotiveGossip(k.name, k.motiveCategory).replace(/^「|」$/g, '')}」`,
+            requiredTrust: 45,
+          },
+          {
+            id: `REL-${k.id}-${w.id}`,
+            fromId: k.id,
+            toId: w.id,
+            kind: 'rivalry',
+            label: '互相忌憚防備',
+            gossipLine:
+              trickSubtype === 'proxy_checkin'
+                ? `「……${w.name}份人好小心眼，成日驚呢樣驚嗰樣，我同佢${wClash}，佢自己對${victimName}亦一向有微言。」`
+                : `「${w.name}成日留意住我呢邊啲動靜，我同佢${wClash}，佢自己嗰晚鬼鬼祟祟唔知收埋啲乜。」`,
+            requiredTrust: 45,
+          }
+        );
+        continue;
+      }
+
+      if (a.isKiller || b.isKiller) {
+        const k = a.isKiller ? a : b;
+        const other = a.isKiller ? b : a;
+        const otherBucket = getRoleBucket(other);
+        const kBucket = getRoleBucket(k);
+        const kGossip = spokenMotiveGossip(k.name, k.motiveCategory).replace(/^「|」$/g, '');
+
+        if (otherBucket === 'visitor' || kBucket === 'visitor') {
+          const visitorSide = otherBucket === 'visitor' ? other : k;
+          const nonVisitorSide = otherBucket === 'visitor' ? k : other;
+          const isVisitorKiller = kBucket === 'visitor';
+          relationships.push(
+            {
+              id: `REL-${other.id}-${k.id}`,
+              fromId: other.id,
+              toId: k.id,
+              kind: 'witnessed_arg',
+              label: '現場立場衝突',
+              gossipLine: isVisitorKiller
+                ? `「${k.name}（${k.role}）每次上嚟都好激動又不停追究，我同佢之前拗過幾次好唔愉快；而且${kGossip}」`
+                : `「我每次嚟呢度問進度，${k.name}（${k.role}）態度都好敷衍又推搪，我同佢早就炒過幾次；而且${kGossip}」`,
+              requiredTrust: 45,
+            },
+            {
+              id: `REL-${k.id}-${other.id}`,
+              fromId: k.id,
+              toId: other.id,
+              kind: 'rivalry',
+              label: '溝通態度過節',
+              gossipLine: isVisitorKiller
+                ? `「${nonVisitorSide.name}（${nonVisitorSide.role}）成日幫住${victimName}敷衍我，我同佢梗係冇好面色俾佢睇，佢自己同${victimName}都唔算咬弦。」`
+                : `「${visitorSide.name}（${visitorSide.role}）次次上嚟都情緒失控咁嘈，成日要我執手尾，我對佢真係好煩；佢對${victimName}積怨重過我十倍。」`,
+              requiredTrust: 45,
+            }
+          );
+          continue;
+        }
+
+        if (otherBucket === 'partner' || kBucket === 'partner') {
+          relationships.push(
+            {
+              id: `REL-${other.id}-${k.id}`,
+              fromId: other.id,
+              toId: k.id,
+              kind: 'debt',
+              label: '合作／權益摩擦',
+              gossipLine: `「我同${k.name}（${k.role}）近期因為條款同費用分擔拗得好僵，佢對我一直有成見；而且${kGossip}」`,
+              requiredTrust: 45,
+            },
+            {
+              id: `REL-${k.id}-${other.id}`,
+              fromId: k.id,
+              toId: other.id,
+              kind: 'debt',
+              label: '合作／權益摩擦',
+              gossipLine: `「條數同協議從來跟規矩辦，係${other.name}（${other.role}）自己諸多要求先搞到關係緊繃，佢對${victimName}一樣好多怨氣。」`,
+              requiredTrust: 45,
+            }
+          );
+          continue;
+        }
+
+        const killerFrictionKinds: { kind: RelationshipEdge['kind']; label: string; toK: string; fromK: string }[] = [
+          {
+            kind: 'rivalry',
+            label: '權責推諉摩擦',
+            toK: `「我同${k.name}近排為咗工作分工同推卸責任有過唔少磨擦，佢對我一直好大成見；而且${kGossip}」`,
+            fromK: `「${other.name}成日覺得我搶佢功勞定推波俾佢，對我好大心病；佢自己近排同${victimName}亦講唔埋。」`,
+          },
+          {
+            kind: 'debt',
+            label: '帳目／資源爭拗',
+            toK: `「之前部門核數同資源分配，${k.name}硬係將責任推落我度，搞到我同佢幾唔愉快。另外${kGossip}」`,
+            fromK: `「條數同資源從來都係跟規矩分，係${other.name}自己計較兼唔忿氣先成日同我拗，佢對${victimName}一樣有怨氣。」`,
+          },
+          {
+            kind: 'witnessed_arg',
+            label: '互相猜忌過節',
+            toK: `「之前無意中撞見${k.name}緊張兮兮咁處理嘢，佢以為我會周圍講，之後就成日針對我……${kGossip}」`,
+            fromK: `「${other.name}最鍾意多事插手其他人啲嘢，我同佢向來唔算投契，早幾日仲聽見佢同${victimName}語氣好衝。」`,
+          },
+        ];
+        const tpl = killerFrictionKinds[pairIdx % killerFrictionKinds.length];
+        relationships.push(
+          {
+            id: `REL-${other.id}-${k.id}`,
+            fromId: other.id,
+            toId: k.id,
+            kind: tpl.kind,
+            label: tpl.label,
+            gossipLine: tpl.toK,
+            requiredTrust: 45,
+          },
+          {
+            id: `REL-${k.id}-${other.id}`,
+            fromId: k.id,
+            toId: other.id,
+            kind: tpl.kind,
+            label: tpl.label,
+            gossipLine: tpl.fromK,
+            requiredTrust: 45,
+          }
+        );
+        continue;
+      }
+
+      if (bA === 'visitor' || bB === 'visitor') {
+        if (bA === 'visitor' && bB === 'visitor') {
+          relationships.push(
+            {
+              id: `REL-${a.id}-${b.id}`,
+              fromId: a.id,
+              toId: b.id,
+              kind: 'rivalry',
+              label: '立場衝突不快',
+              gossipLine: `「之前喺現場碰見過${b.name}，大家各有各嘅訴求同立場，講過兩句已經互睇唔順眼；佢同${victimName}亦一向有爭拗。」`,
+              requiredTrust: 45,
+            },
+            {
+              id: `REL-${b.id}-${a.id}`,
+              fromId: b.id,
+              toId: a.id,
+              kind: 'rivalry',
+              label: '立場衝突不快',
+              gossipLine: `「${a.name}喺${victimName}面前講話好難聽，我同佢一向冇乜好講，佢自己對${victimName}一樣好有怨氣。」`,
+              requiredTrust: 45,
+            }
+          );
+        } else {
+          const visitor = bA === 'visitor' ? a : b;
+          const insider = bA === 'visitor' ? b : a;
+          relationships.push(
+            {
+              id: `REL-${visitor.id}-${insider.id}`,
+              fromId: visitor.id,
+              toId: insider.id,
+              kind: 'witnessed_arg',
+              label: '接待溝通摩擦',
+              gossipLine: `「我每次過嚟，${insider.name}（${insider.role}）態度都好生硬又敷衍，我同佢拗過好幾次；另外佢同${victimName}之間好似都唔太妥。」`,
+              requiredTrust: 45,
+            },
+            {
+              id: `REL-${insider.id}-${visitor.id}`,
+              fromId: insider.id,
+              toId: visitor.id,
+              kind: 'rivalry',
+              label: '投訴糾紛磨擦',
+              gossipLine: `「${visitor.name}（${visitor.role}）成日上嚟又投訴又大聲講嘢，搞到我成日要頂住個場面，佢同${victimName}之前亦試過爭執到面紅耳熱。」`,
+              requiredTrust: 45,
+            }
+          );
+        }
+        continue;
+      }
+
+      if (bA === 'partner' || bB === 'partner') {
+        relationships.push(
+          {
+            id: `REL-${a.id}-${b.id}`,
+            fromId: a.id,
+            toId: b.id,
+            kind: 'debt',
+            label: '對接條款磨擦',
+            gossipLine: `「我同${b.name}（${b.role}）喺合約細節同進度對接上一向多拗撬，佢近排同${victimName}傾條件亦傾到好僵。」`,
+            requiredTrust: 45,
+          },
+          {
+            id: `REL-${b.id}-${a.id}`,
+            fromId: b.id,
+            toId: a.id,
+            kind: 'debt',
+            label: '對接條款磨擦',
+            gossipLine: `「${a.name}（${a.role}）處理要求成日拖延兼推卸，我同佢關係本來就唔好……佢對${victimName}嘅決定一向都有微言。」`,
+            requiredTrust: 45,
+          }
+        );
+        continue;
+      }
+
+      const peerFrictionThemes: {
+        kind: RelationshipEdge['kind'];
+        label: string;
+        aToB: string;
+        bToA: string;
+      }[] = [
+        {
+          kind: 'rivalry',
+          label: '交接職務磨擦',
+          aToB: `「我同${b.name}向來喺交接安排上有磨擦，佢成日遲交嘢又推落我度；早排仲見佢同${victimName}講嘢唔太客氣。」`,
+          bToA: `「${a.name}成日喺背後講我不是，我同佢一向唔算夾。其實佢自己早前同${victimName}傾安排時面色都好差。」`,
+        },
+        {
+          kind: 'debt',
+          label: '款項／報銷過節',
+          aToB: `「${b.name}之前因為報銷同私人周轉搵我幫過手，但一直拖住未清，搞到大家見面好尷尬，佢近排同${victimName}亦為條數煩緊。」`,
+          bToA: `「${a.name}成日喺人前單單打打提住以前少少錢銀瓜葛，我同佢關係其實幾僵……佢對${victimName}嘅決定一向都有微言。」`,
+        },
+        {
+          kind: 'witnessed_arg',
+          label: '懷疑打小報告',
+          aToB: `「我見過${b.name}同${victimName}喺門口黑晒面，佢一直擔心我會向上面多口，所以平時對我好有戒心。」`,
+          bToA: `「${a.name}最鍾意打小報告，我之前同${victimName}拗過兩句佢望實晒，所以我同佢平時都係能避就避。」`,
+        },
+        {
+          kind: 'coverup',
+          label: '互揭失誤猜忌',
+          aToB: `「之前一次工作出錯我同${b.name}互相遮瞞過，事後反而日日驚對方反咬一口，關係越嚟越差，佢近排亦避開${victimName}。」`,
+          bToA: `「${a.name}成日驚舊事累到自己，一見我同${victimName}講嘢就緊張兮兮，搞到我哋兩個私底下成日頂唔順對方。」`,
+        },
+      ];
+      const theme = peerFrictionThemes[pairIdx % peerFrictionThemes.length];
+      relationships.push(
+        {
+          id: `REL-${a.id}-${b.id}`,
+          fromId: a.id,
+          toId: b.id,
+          kind: theme.kind,
+          label: theme.label,
+          gossipLine: theme.aToB,
+          requiredTrust: 45,
+        },
+        {
+          id: `REL-${b.id}-${a.id}`,
+          fromId: b.id,
+          toId: a.id,
+          kind: theme.kind,
+          label: theme.label,
+          gossipLine: theme.bToA,
+          requiredTrust: 45,
+        }
+      );
+    }
+  }
+
+  const trickExplanationMap: Record<TrickSubtype, string> = {
+    clock_tamper: `${killer.name}將${alibiZone}的${recordUnit}手動調快 ${clockShift} 分鐘，令真實時間 ${realEventTime} 之刷卡紀錄顯示為 ${alibiFakeTime}，試圖掩蓋於 ${deathWindow} 前往${pack.crimeZone}以「${weapon}」行兇。`,
+    proxy_checkin: `${killer.name}委託${witness.name}於 ${alibiFakeTime} 代刷${pack.cardLabel}，製造身處${alibiZone}的假象，實際於 ${deathWindow} 前往${pack.crimeZone}以「${weapon}」行兇。`,
+    delayed_device: `${killer.name}提早於 ${realEventTime} 在${alibiZone}終端預設定時排程，令系統於 ${alibiFakeTime} 自動發出假在場紀錄，實際於 ${deathWindow} 前往${pack.crimeZone}以「${weapon}」行兇。`,
+    forged_access: `${killer.name}使用複製副卡（UID：${killerFakeSerial}）於${alibiZone}製造假紀錄，2 分鐘後本人於${pack.crimeZone}刷正本卡（UID：${serialMap[killer.id]}），並以「${weapon}」行兇。`,
+    loop_recording: `${killer.name}於${alibiZone}監控系統循環重播早前片段，掩蓋於 ${deathWindow} 前往${pack.crimeZone}以「${weapon}」行兇之空檔。`,
+    death_time_shift: `${killer.name}於 ${deathWindow} 行兇後調高${pack.crimeZone}室溫 +${tempRiseC}°C 減慢屍體冷卻，誤導初報將死亡時間窗延後至 ${reportedDeathWindow}，從而以 ${alibiFakeTime} 的真實行蹤製造不在場證明。`,
+    secret_route: `${killer.name}聲稱兩區經主走廊往返需 15 分鐘，實際利用無讀卡之消防服務通道折返${pack.crimeZone}以「${weapon}」行兇（實測來回僅 1 分 40 秒）。`,
+    double_decoy: `${killer.name}利用同款深色外套製造視錯覺，令證人將身形較矮且慣用左手之${witness.name}誤認為本人，掩蓋其於 ${deathWindow} 前往${pack.crimeZone}以「${weapon}」行兇。`,
+    staged_discovery: `${killer.name}於 ${deathWindow} 行兇後，利用死者裝置之雲端排程於 ${alibiFakeTime} 自動發送短訊製造「最後存活」假象。`,
+    recycled_receipt: `${killer.name}挪用 ${yesterdayDate} 帶有雨天備註與舊批次碼（#D-1）之舊收據，充當案發當晚（${todayDate}）${alibiFakeTime} 館外消費的不在場證明。`,
+  };
+  const trickExplanation = trickExplanationMap[trickSubtype];
+
+  return {
+    seed: seed.toUpperCase(),
+    caseCode,
+    isTutorial: false,
+    background,
+    backgroundName: pack.name,
+    sceneImage: pack.sceneImage,
+    secondaryZoneName: pack.secondaryZone,
+    secondarySceneImage: pack.secondarySceneImage,
+    trickSubtype,
+    trickLabel: TRICK_LABELS[trickSubtype],
+    difficulty,
+    victimName,
+    victimAge,
+    victimRole,
+    crimeZone: pack.crimeZone,
+    alibiZone,
+    killTime,
+    deathWindow: reportedDeathWindow,
+    briefingSummary: `案發當晚 ${discoveryTime}，${venueName}${pack.crimeZone}發現${victimName}（${victimRole}）遇害，初報推估死亡時間窗為 ${reportedDeathWindow}。請先於事務所接聽警方來電，前往現場採證並送交化驗所檢驗，再赴警署盤問關係人、組合矛盾卡並完成四要素結案。`,
+    policeCallIntro: `「喂，呢度係重案組許承澤。${venueName}出咗單命案，死者係${victimRole}${victimName}。現場已經封鎖好，你方便即刻過嚟幫手嗎？」`,
+    policeCallTopics: [
+      {
+        id: 'pc_time',
+        label: '確認死亡時間與發現經過',
+        answerLine: `「法醫初步估計死者喺 ${reportedDeathWindow} 之間遇害，${discoveryTime} 先至由巡邏人員發現。」`,
+      },
+      {
+        id: 'pc_suspects',
+        label: '現場留有哪些相關人士',
+        answerLine: `「當晚留喺樓層嘅一共有 ${suspects.length} 名關係人，全部已經帶咗返警署等問話。」`,
+      },
+      {
+        id: 'pc_lab',
+        label: '確認調查資源與注意事項',
+        answerLine: `「整宗案一共得 ${cfg.maxAp} 點行動力（AP）可以用，現場勘察、問話同化驗所檢驗都會消耗 AP，記得審慎揀最關鍵嘅線索去查。」`,
+      },
+    ],
+    sceneIntroLine: `「我已經整理咗初步勘察單同法醫報告，其他線索就需要你自己喺現場逐點檢查同查證喇。」`,
+    liaisonName: LIAISON_OFFICER.name,
+    liaisonPortrait: LIAISON_OFFICER.portrait,
+    maxAp: cfg.maxAp,
+    labLimit: null,
+    truth,
+    suspects,
+    relationships,
+    evidence,
+    hotspots,
+    contradictionPairs,
+    solution: {
+      killerId: killer.id,
+      motiveCategory: killer.motiveCategory,
+      motiveEvidenceIds: [evMotiveDoc.id, witnessRelId],
+      trickSubtype,
+      weapon,
+      weaponOptions,
+      coreEvidenceIds: [evWeapon.id, evChip.id, evKillerAlibiTestimony.id],
+      requiredContradictionIds: contradictionPairs.map((c) => c.id),
+      summary: `真兇為${killer.role}${killer.name}，作案動機屬於「${killer.motiveCategory}」：${killer.motiveDetail}。`,
+      trickExplanation,
+    },
+  };
+}
+
+export function generateVerifiedCaseV3(
+  seed: string,
+  difficulty: Exclude<Difficulty, 'tutorial'>,
+  nameTheme: NameTheme = 'hk'
+): CaseData {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const candidate = { ...buildCaseAttempt(seed, difficulty, attempt, nameTheme), nameTheme };
+    const report = solveCase(candidate);
+    if (report.pass) {
+      return candidate;
+    }
+  }
+  return { ...buildCaseAttempt(seed, difficulty, 0, nameTheme), nameTheme };
+}

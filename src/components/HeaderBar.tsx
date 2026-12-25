@@ -1,0 +1,83 @@
+import React from 'react';
+import { LocationId } from '../types/game';
+import { ApBadge } from './visuals/ApBadge';
+
+interface HeaderBarProps {
+  location: LocationId;
+  callAccepted: boolean;
+  ap: number;
+  maxAp: number;
+  onChangeLocation: (loc: LocationId) => void;
+  onOpenAccuse: () => void;
+  onGoTitle: () => void;
+}
+
+const LOCS: { id: LocationId; label: string }[] = [
+  { id: 'office', label: '偵探事務所' },
+  { id: 'scene', label: '案發現場' },
+  { id: 'police', label: '警署' },
+  { id: 'lab', label: '政府化驗所' },
+];
+
+export const HeaderBar: React.FC<HeaderBarProps> = ({
+  location,
+  callAccepted,
+  ap,
+  maxAp,
+  onChangeLocation,
+  onOpenAccuse,
+  onGoTitle,
+}) => {
+  return (
+    <header className="sticky top-0 z-30 h-14 bg-[#0F141B]/95 backdrop-blur-sm border-b border-[#253040] px-4 sm:px-6">
+      <div className="h-full max-w-[1380px] mx-auto flex items-center justify-between gap-4 sm:gap-8">
+        {/* Zone 1: Brand wordmark only */}
+        <button
+          type="button"
+          onClick={onGoTitle}
+          className="font-serif-tc text-[17px] sm:text-[18px] font-bold tracking-tight text-[#F4EFE6] whitespace-nowrap shrink-0 hover:text-[#EFE6D5] transition-colors"
+        >
+          卷宗密語
+        </button>
+
+        {/* Zone 2: 4 clean single-line location links */}
+        <nav className="flex items-center gap-4 sm:gap-7 overflow-x-auto" aria-label="地點切換">
+          {LOCS.map((l) => {
+            const locked = !callAccepted && l.id !== 'office';
+            const active = location === l.id;
+            return (
+              <button
+                key={l.id}
+                type="button"
+                disabled={locked}
+                onClick={() => onChangeLocation(l.id)}
+                className={`text-[13px] sm:text-[13.5px] font-medium whitespace-nowrap shrink-0 pb-0.5 border-b transition-colors duration-150 ${
+                  active
+                    ? 'text-[#F4EFE6] border-[#B93838]'
+                    : locked
+                      ? 'text-[#556478] border-transparent cursor-not-allowed'
+                      : 'text-[#9AA8BA] border-transparent hover:text-[#EFE6D5]'
+                }`}
+              >
+                {l.label}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Zone 3: AP badge + 1 primary CTA */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          {callAccepted && <ApBadge current={ap} max={maxAp} size="md" />}
+          <button
+            type="button"
+            disabled={!callAccepted}
+            onClick={onOpenAccuse}
+            className="h-9 px-4 bg-[#B93838] hover:bg-[#C94444] disabled:bg-[#2C3542] disabled:text-[#7D8DA3] text-[#F9F4EC] text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors duration-150"
+          >
+            結案指認
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+};

@@ -1,0 +1,456 @@
+import {
+  ActiveSession,
+  CaseData,
+  InterrogationTopic,
+  QuestionCategory,
+  SuspectPersonality,
+  SuspectProfile,
+} from '../types/game';
+
+export const QUESTION_CATEGORY_META: {
+  id: QuestionCategory;
+  label: string;
+  hint: string;
+}[] = [
+  { id: 'spacetime', label: '時空座標', hint: '鎖定案發時段位置、目擊與移動時間' },
+  { id: 'physical', label: '行為與環境', hint: '檢驗現場感官細節、觸碰與隨身物品' },
+  { id: 'cognition', label: '關係與認知', hint: '核查動機脈絡、人際關係與交叉說法（受信任度影響）' },
+  { id: 'targeted', label: '針對性追問', hint: '隨對應物證或他人證言逐一解鎖' },
+];
+
+export interface ExpandedTopic extends InterrogationTopic {
+  category: QuestionCategory;
+  locked: boolean;
+  lockedReason?: string;
+}
+
+function getPersonalityReply(
+  personality: SuspectPersonality,
+  map: Record<SuspectPersonality, string>
+): string {
+  return map[personality] ?? map.composed;
+}
+
+/**
+ * Expands each suspect's base topics (alibi / relation / witness) into
+ * personality-driven Cantonese questions, relationship-edge gossip gated by trust,
+ * and STRICT per-suspect clue-gated targeted follow-up questions.
+ * Never dumps raw written `motiveDetail` inside spoken Cantonese quotes.
+ */
+export function buildCategorizedTopics(
+  caseData: CaseData,
+  suspect: SuspectProfile,
+  session: ActiveSession
+): ExpandedTopic[] {
+  const baseById = new Map(suspect.topics.map((t) => [t.id, t]));
+  const asked = session.askedTopicsBySuspect[suspect.id] ?? [];
+  const collected = new Set(session.collectedEvidenceIds);
+  const analyzed = new Set(session.analyzedEvidenceIds);
+  const comparisons = session.labComparisons ?? [];
+  const trust = session.suspectTrust?.[suspect.id] ?? 55;
+  const personality: SuspectPersonality = suspect.personality ?? 'composed';
+
+  const alibiTopic = baseById.get('alibi');
+  const relationTopic = baseById.get('relation');
+  const witnessTopic = baseById.get('witness');
+
+  // Check if THIS suspect has an outgoing relationship edge
+  const outgoingEdge = (caseData.relationships ?? []).find((e) => e.fromId === suspect.id) ?? null;
+  const targetOfEdge = outgoingEdge
+    ? caseData.suspects.find((s) => s.id === outgoingEdge.toId) ?? null
+    : null;
+
+  // Fallback neighbor ONLY if case has no relationships array at all
+  const suspectIdx = Math.max(0, caseData.suspects.findIndex((s) => s.id === suspect.id));
+  const fallbackOther =
+    caseData.suspects.length > 1
+      ? caseData.suspects[(suspectIdx + 1) % caseData.suspects.length]
+      : null;
+
+  const gossipTarget = targetOfEdge ?? fallbackOther;
+
+  // Per-suspect clue gating (fixes mind-reading bug!)
+  const hasChipAnalyzed = analyzed.has('EV-CHIP');
+  const hasAnyFingerprintMatchForSuspect = comparisons.some(
+    (r) => r.personId === suspect.id && r.matchKind === 'fingerprint' && r.isMatch
+  );
+  const hasAnySuspectWeaponMatch = comparisons.some(
+    (r) => r.evidenceId === 'EV-WEAPON' && r.personId === suspect.id && r.isMatch
+  );
+
+  // Motive doc specifically mentioning / supporting THIS suspect
+  const hasSuspectMotiveDoc = caseData.evidence.some(
+    (e) =>
+      collected.has(e.id) &&
+      e.sourceKind === 'hotspot' &&
+      Array.isArray(e.supportsMotiveOf) &&
+      e.supportsMotiveOf.includes(suspect.id)
+  );
+
+  // Did another suspect specifically reveal gossip pointing to THIS suspect (with sufficient trust)?
+  const hasHeardThisSuspectDispute = (caseData.relationships ?? []).some((edge) => {
+    if (edge.toId !== suspect.id) return false;
+    const speakerAsked = session.askedTopicsBySuspect[edge.fromId] ?? [];
+    const speakerTrust = session.suspectTrust?.[edge.fromId] ?? 55;
+    return (
+      (speakerAsked.includes(`cog_rel_${edge.toId}`) || speakerAsked.includes('cog_other')) &&
+      speakerTrust >= edge.requiredTrust
+    );
+  });
+
+  const hasAskedCognition = asked.includes('cog_theory');
+  const hasAskedAlibi = asked.includes('alibi');
+
+  const parseCaseOvernightMin = (hhmm: string): number => {
+    const [hStr, mStr] = hhmm.trim().split(':');
+    const h = Number(hStr);
+    const m = Number(mStr);
+    if (Number.isNaN(h) || Number.isNaN(m)) return 22 * 60;
+    return (h < 12 ? h + 24 : h) * 60 + m;
+  };
+  const fmtHhMm = (mins: number): string => {
+    const m = ((mins % 1440) + 1440) % 1440;
+    return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  };
+  const fmtMmDd = (mins: number): string => {
+    const d = new Date();
+    d.setDate(d.getDate() + (mins >= 1440 ? 1 : mins < 0 ? -1 : 0));
+    return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  const deathStartRaw = caseData.deathWindow.split('–')[0]?.trim() || caseData.killTime;
+  const deathStartMin = parseCaseOvernightMin(deathStartRaw);
+  const killerLeaveMin = deathStartMin - 15;
+  const killerLeaveTime = fmtHhMm(killerLeaveMin);
+  const truthEvtForSuspect = (caseData.truth ?? []).find(
+    (t) => !t.isFake && t.actorId === suspect.id
+  );
+  const innLastMin = truthEvtForSuspect
+    ? truthEvtForSuspect.minutes
+    : deathStartMin - 20;
+  const innLastTime = fmtHhMm(innLastMin);
+
+  const list: ExpandedTopic[] = [];
+
+  // 1. 時空座標 (spacetime)
+  if (alibiTopic) {
+    list.push({
+      ...alibiTopic,
+      category: 'spacetime',
+      label: '案發時段行蹤與不在場證明',
+      locked: false,
+    });
+  }
+  list.push({
+    id: 'st_leave',
+    category: 'spacetime',
+    label: '最後接觸死者與離開時間',
+    questionLine: `你最後一次見到${caseData.victimName}或者離開${caseData.crimeZone}附近大概係幾點？`,
+    replyLine: suspect.isKiller
+      ? getPersonalityReply(personality, {
+          composed: `「我記得出事之前大概 ${killerLeaveTime} 左右見過佢最後一面，當時一切正常，之後約莫 ${fmtHhMm(killerLeaveMin + 4)} 我就返去處理手頭嘢。」`,
+          defensive: `「你問我幾點？應該係 ${killerLeaveTime} 左右最後見過佢！之後我就離開附近做自己嘢，佢嗰陣仲好哋哋。」`,
+          anxious: `「……應該、應該係 ${killerLeaveTime} 左右啦，我大概 ${fmtHhMm(killerLeaveMin + 4)} 行開嗰陣走廊冇乜人，所以未必有其他人記得。」`,
+          gossipy: `「${killerLeaveTime} 前後我喺附近見過佢一次，不過 ${fmtHhMm(killerLeaveMin + 4)} 左右就閃開咗，我平時行路快你知唔知。」`,
+        })
+      : getPersonalityReply(personality, {
+          composed: `「我早啲時候大概 ${innLastTime} 就返去自己崗位整理嘢，未再見過${caseData.victimName}，應該可以核對出入紀錄。」`,
+          defensive: `「大約 ${innLastTime} 我已經行開做自己嘢，之後完全冇再行近嗰邊，你查紀錄穩陣啲啦。」`,
+          anxious: `「我記性唔算好好……但大概 ${innLastTime} 左右已經走開咗，肯定早過出事嗰段時間。」`,
+          gossipy: `「我 ${innLastTime} 左右已經提早行開咗啦，嗰晚氣氛怪怪地我都唔想留太耐。」`,
+        }),
+    locked: false,
+  });
+
+  // Expose calculated date metadata silently via helper if needed (kept clean on ExpandedTopic)
+  void fmtMmDd;
+
+  // 2. 行為與環境 (physical)
+  if (witnessTopic) {
+    list.push({
+      ...witnessTopic,
+      category: 'physical',
+      label: '現場異常聲響與目擊細節',
+      locked: false,
+    });
+  }
+  list.push({
+    id: 'ph_touch',
+    category: 'physical',
+    label: '有否觸碰現場物件或遺失物品',
+    questionLine: `當晚你有冇掂過「${caseData.crimeZone}」入面嘅擺設或工具？自己有冇唔見隨身物品？`,
+    replyLine: suspect.isKiller
+      ? getPersonalityReply(personality, {
+          composed: `「平日公事交收難免會接觸過檯面文件或擺設，不過當晚我根本冇入過去，隨身嘢亦齊晒。」`,
+          defensive: `「平時出入咁多次，掂過一件半件有咩奇？唔好乜都入我數得唔得！」`,
+          anxious: `「我、我當晚真係冇入去！只係日頭做嘢有時幫手整理過檯面，冇整唔見任何嘢。」`,
+          gossipy: `「我個人好小心，冇亂掂佢啲嘢啦——反而其他人就唔敢講，成日有人出入。」`,
+        })
+      : getPersonalityReply(personality, {
+          composed: `「白天交收文件時可能接觸過門口附近，但當晚咁夜我冇再入過去。」`,
+          defensive: `「冇呀，我連嗰度都冇行入去，點會掂到入面啲嘢？」`,
+          anxious: `「應該冇……頂多係前幾日送嘢過去時摸過下，唔會留低乜嘢古怪嘢掛？」`,
+          gossipy: `「我自己當然冇掂啦，佢房入面啲擺設咁貴，整爛賠唔起呀。」`,
+        }),
+    locked: false,
+  });
+
+  // 3. 關係與認知 (cognition)
+  if (relationTopic) {
+    list.push({
+      ...relationTopic,
+      category: 'cognition',
+      label: '與死者關係及近期聯絡',
+      locked: false,
+    });
+  }
+  list.push({
+    id: 'cog_theory',
+    category: 'cognition',
+    label: '對案件經過與死因的看法',
+    questionLine: `警方仲未對外公開案情細節，你覺得${caseData.victimName}點解會突然遇害？`,
+    replyLine: suspect.isKiller
+      ? getPersonalityReply(personality, {
+          composed: `「咁突然真係好可惜……佢平日得罪唔少人，會唔會係一時衝動或者有人想遮掩乜嘢？」`,
+          defensive: `「我點知？我又唔係差人！佢平日個人咁乞人憎，出事邊有得估。」`,
+          anxious: `「……我好驚呀，真係唔明點解會發生咁嘅事。我咩都唔知，唔好再迫我估喇。」`,
+          gossipy: `「老實講我覺得一定係熟人做嘅，門窗又冇撬過，多數係近期俾佢逼得太緊嗰啲人。」`,
+        })
+      : getPersonalityReply(personality, {
+          composed: `「我同大家一樣今朝先收到消息，貿然亂估對任何人都唔公平，都係睇番證據實際啲。」`,
+          defensive: `「唔關我事就唔關我事，我唔會隨便幫你估邊個係兇手。」`,
+          anxious: `「聽落真係好得人驚……應該唔會係街外人入嚟掛？層樓平時管理咁嚴。」`,
+          gossipy: `「我覺得多數關公司啲利益同帳目事啦，近排好似幾個人同佢都有拗撬。」`,
+        }),
+    locked: false,
+  });
+
+  const outgoingEdges = (caseData.relationships ?? []).filter((e) => e.fromId === suspect.id);
+
+  if (outgoingEdges.length > 0) {
+    for (const edge of outgoingEdges) {
+      const target = caseData.suspects.find((s) => s.id === edge.toId);
+      if (!target) continue;
+      const reqTrust = edge.requiredTrust;
+      const trustEnough = trust >= reqTrust;
+      const edgeLabel = trustEnough
+        ? `打聽與「${target.name}」的${edge.label}`
+        : `打聽「${target.name}」近期動態`;
+      const gossipReply =
+        edge.gossipLine ||
+        target.motiveGossipLine ||
+        `「其實我同${target.name}平時合作都有啲磨擦，前排仲見過佢同${caseData.victimName}傾嘢時氣氛幾僵。」`;
+
+      list.push({
+        id: `cog_rel_${target.id}`,
+        category: 'cognition',
+        label: edgeLabel,
+        questionLine: `你同${target.name}（${target.role}）之間平時有冇接觸或摩擦？佢同${caseData.victimName}近排又點樣？`,
+        replyLine: gossipReply,
+        locked: !trustEnough,
+        lockedReason: `需信任度 ≥ ${reqTrust}%（目前 ${trust}%），可先詢問其他問題或核對證物提升信任`,
+      });
+    }
+  } else if (gossipTarget) {
+    const reqTrust = outgoingEdge?.requiredTrust ?? 50;
+    const trustEnough = trust >= reqTrust;
+    const edgeLabel =
+      outgoingEdge && trustEnough
+        ? `追問其與「${gossipTarget.name}」的${outgoingEdge.label}`
+        : `打聽「${gossipTarget.name}」近期動態`;
+    const gossipReply =
+      outgoingEdge?.gossipLine ||
+      gossipTarget.motiveGossipLine ||
+      `「其實前排見過${gossipTarget.name}同${caseData.victimName}傾嘢時氣氛幾僵，但具體係咩我唔係好清楚。」`;
+
+    list.push({
+      id: 'cog_other',
+      category: 'cognition',
+      label: edgeLabel,
+      questionLine: `你近排有冇留意到${gossipTarget.name}同${caseData.victimName}之間有咩唔尋常？`,
+      replyLine: gossipReply,
+      locked: !trustEnough,
+      lockedReason: `需信任度 ≥ ${reqTrust}%（目前 ${trust}%），可先詢問其他問題或核對證物提升信任`,
+    });
+  }
+
+  // 4. 針對性追問 (targeted — STRICT per-suspect clue gating & trick-aligned phrasing!)
+  const targetedMetaByTrick: Record<
+    CaseData['trickSubtype'],
+    { label: string; question: string; excuse: string; lockedHint: string }
+  > = {
+    clock_tamper: {
+      label: '【時空】讀卡機校時落差對質',
+      question: `你話自己一直喺「${caseData.alibiZone}」，但化驗提取嘅終端校時表顯示時間明顯偏移，你點解釋？`,
+      excuse: `「……電子時鐘間中都會偏快偏慢，單憑校時數字就話我講大話，會唔會太草率？」`,
+      lockedHint: '需先於政府化驗所完成終端校時晶片初檢',
+    },
+    proxy_checkin: {
+      label: '【物理】監控身形與刷卡特徵對質',
+      question: `化驗量度出當時喺「${caseData.alibiZone}」刷卡嘅人身高同慣用手都同你唔吻合，你點解釋？`,
+      excuse: `「……監控影得遠有時會量錯高度同睇錯左右手啦，唔好咁快定論。」`,
+      lockedHint: '需先於政府化驗所完成監控儲存卡初檢',
+    },
+    forged_access: {
+      label: '【物理】門禁卡 UID 序號不符對質',
+      question: `你聲稱本人於「${caseData.alibiZone}」刷卡，但化驗顯示實測 UID 序號同你正本卡尾碼對唔上，你點解釋？`,
+      excuse: `「……讀卡系統有時會跳碼或者重疊紀錄，單憑一組字元唔證明得乜嘢。」`,
+      lockedHint: '需先於政府化驗所完成門禁 UID 審計晶片初檢',
+    },
+    delayed_device: {
+      label: '【物理】終端定時排程紀錄對質',
+      question: `你話自己當時親自喺終端操作回報，但快取日誌顯示作業早喺更早時間以排程建立，你點解釋？`,
+      excuse: `「……系統後台成日自己行定時任務，唔可以一味賴落我頭上。」`,
+      lockedHint: '需先於政府化驗所完成終端快取模組初檢',
+    },
+    loop_recording: {
+      label: '【物理】監視畫面重複影格對質',
+      question: `化驗顯示你所指證據段嘅影格雜湊值完全重複，而且背景空調底噪中斷，你點解釋？`,
+      excuse: `「……監控壓縮卡頓有時會停格啦，我點知部主機有冇故障？」`,
+      lockedHint: '需先於政府化驗所完成影音緩衝記憶卡初檢',
+    },
+    death_time_shift: {
+      label: '【物理】現場異常升溫與溫控曲線對質',
+      question: `化驗提取到案發前後室溫突然上升超過 5.5°C，改變咗法醫冷卻推算窗口，你當時有冇見過或掂過溫控？`,
+      excuse: `「……夜晚冷氣跳掣或者自動調節好平常，你唔好樣樣扯到我身上。」`,
+      lockedHint: '需先於政府化驗所完成溫控環境日誌初檢',
+    },
+    secret_route: {
+      label: '【時空】防火通道啟閉與折返耗時對質',
+      question: `你話行大路來回要十五分鐘不可能折返，但無讀卡防火門顯示案發時段曾被推開，而且捷徑來回唔使兩分鐘，你點解釋？`,
+      excuse: `「……保潔員成日都會開下道門透氣，條路全層樓都知，唔係得我一個。」`,
+      lockedHint: '需先於政府化驗所完成防火門磁力日誌初檢',
+    },
+    double_decoy: {
+      label: '【物理】走廊纖維成分與身形測量對質',
+      question: `化驗顯示現場目擊位置刮落嘅外套纖維同慣用手施力側，與你本人檔案特徵唔符，你點解釋？`,
+      excuse: `「……同款深色外套成層樓都有好多人著，一兩條纖維證明到啲咩？」`,
+      lockedHint: '需先於政府化驗所完成置物櫃與纖維樣本初檢',
+    },
+    staged_discovery: {
+      label: '【認知】死者裝置排程短訊來源對質',
+      question: `你強調「最後短訊」證明死者當時仍在生，但化驗顯示係雲端排程自動發送，之前已無實體觸控解鎖，你點解釋？`,
+      excuse: `「……佢可能平時自己習慣較定排程報平安呢，點解一定係他人做手腳？」`,
+      lockedHint: '需先於政府化驗所完成死者裝置同步日誌初檢',
+    },
+    recycled_receipt: {
+      label: '【物理】收據批次序號與天候不符對質',
+      question: `你提交嘅單據寫住大雨外帶，但化驗顯示授權批次屬前一日，而且當晚只係潮濕有霧並無落雨，你點解釋？`,
+      excuse: `「……收銀機未過數印錯日子，或者我自己喺銀包攞錯舊單咋嘛。」`,
+      lockedHint: '需先於政府化驗所完成商戶收據批次核驗',
+    },
+  };
+  const tgtMeta = targetedMetaByTrick[caseData.trickSubtype];
+
+  list.push({
+    id: 'tgt_spacetime_chip',
+    category: 'targeted',
+    label: tgtMeta.label,
+    questionLine: tgtMeta.question,
+    replyLine: suspect.isKiller
+      ? getPersonalityReply(personality, {
+          composed: tgtMeta.excuse,
+          defensive: `「部機故障或者其他人搞出嚟關我咩事！唔好樣樣賴落我度！」`,
+          anxious: `「點解、點解會咁嘅……我都唔知點解份紀錄會變成咁……」`,
+          gossipy: `「系統同環境出異常邊個估到啫，可能係其他人搞鬼，點可以淨係咬住我？」`,
+        })
+      : `「如果呢份客觀紀錄真係同預期唔同，咁我都要重新諗下當時情況。不過我一直講嘅都係實話。」`,
+    locked: !(hasChipAnalyzed && hasAskedAlibi),
+    lockedReason: !hasAskedAlibi
+      ? '需先詢問「案發時段行蹤與不在場證明」'
+      : tgtMeta.lockedHint,
+  });
+
+  list.push({
+    id: 'tgt_physical_fp',
+    category: 'targeted',
+    label: '【物理】物證潛伏指紋吻合質疑',
+    questionLine: `化驗所已經喺收存物證上面比對到同你吻合嘅指紋，你當晚真係冇掂過？`,
+    replyLine: hasAnySuspectWeaponMatch
+      ? `「……日頭入房交嘢順手移開過件擺設啫！有指紋又證明唔到係我當晚用佢動手！」`
+      : `「件嘢平時就放喺嗰度，我之前經過唔覺意掂過一兩次一啲都唔出奇，但當晚絕對冇入過去。」`,
+    locked: !hasAnyFingerprintMatchForSuspect,
+    lockedReason: '需先於化驗所比對出與此人吻合的指紋樣本',
+  });
+
+  list.push({
+    id: 'tgt_cognition_motive',
+    category: 'targeted',
+    label: '【認知】隱瞞與死者的私下糾紛',
+    questionLine: `你頭先仲話同${caseData.victimName}冇乜過節，但係文件同其他證言都指向你近期同佢有嚴重爭執，你係咪隱瞞緊啲嘢？`,
+    replyLine: suspect.isKiller
+      ? getPersonalityReply(personality, {
+          composed: `「……承認之前大家確實意見唔合，但係職場衝突好普遍，咁就認定我有殺意會唔會太牽強？」`,
+          defensive: `「拗過幾句又有咩咁出奇！邊個返工冇同老細嘈過？你就係想捉我做代罪羔羊！」`,
+          anxious: `「……我係怕你知咗之後即時當我係兇手先唔敢講出嚟……但係嬲歸嬲，我真係冇諗過要佢死！」`,
+          gossipy: `「哎呀，呢啲陳年拗撬我都以為冇人再提……係有啲唔開心，但邊至於去到殺人呢？」`,
+        })
+      : suspect.motiveSpokenHint ??
+        `「嗰件事我承認大家有拗過幾句，之前唔想主動講係怕你誤會，但真係同佢遇害冇關係。」`,
+    locked: !((hasSuspectMotiveDoc || hasHeardThisSuspectDispute) && (hasAskedCognition || hasHeardThisSuspectDispute)),
+    lockedReason: !hasSuspectMotiveDoc && !hasHeardThisSuspectDispute
+      ? '需先收存直接關聯「此人」的現場文件，或透過高信任問話聽到指向此人的證言'
+      : '需先詢問「對案件經過與死因的看法」',
+  });
+
+  return list;
+}
+
+export function buildInterrogationTimelineEntries(
+  caseData: CaseData,
+  session: ActiveSession
+): import('../types/game').TimelineEventEntry[] {
+  const out: import('../types/game').TimelineEventEntry[] = [];
+  const parseOvernightMin = (hhmm: string): number => {
+    const [hStr, mStr] = hhmm.trim().split(':');
+    const h = Number(hStr);
+    const m = Number(mStr);
+    if (Number.isNaN(h) || Number.isNaN(m)) return 22 * 60;
+    return (h < 12 ? h + 24 : h) * 60 + m;
+  };
+  const fmtHhMm = (mins: number): string => {
+    const m = ((mins % 1440) + 1440) % 1440;
+    return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  };
+  const fmtSlashDate = (mins: number): string => {
+    const d = new Date();
+    d.setDate(d.getDate() + (mins >= 1440 ? 1 : mins < 0 ? -1 : 0));
+    return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  const deathStartRaw = caseData.deathWindow.split('–')[0]?.trim() || caseData.killTime;
+  const deathStartMin = parseOvernightMin(deathStartRaw);
+
+  caseData.suspects.forEach((suspect, idx) => {
+    const asked = session.askedTopicsBySuspect[suspect.id] ?? [];
+    if (!asked.includes('st_leave')) return;
+
+    const truthEvt = (caseData.truth ?? []).find(
+      (t) => !t.isFake && t.actorId === suspect.id
+    );
+    const targetMin = suspect.isKiller
+      ? deathStartMin - 15
+      : truthEvt
+        ? truthEvt.minutes
+        : deathStartMin - 20;
+    const targetTime = fmtHhMm(targetMin);
+    const codeNum = String(idx + 1).padStart(2, '0');
+
+    out.push({
+      id: `TL-ST-LEAVE-${suspect.id}`,
+      dateLabel: fmtSlashDate(targetMin),
+      time: targetTime,
+      sortMinutes: targetMin,
+      actor: suspect.name,
+      location: suspect.isKiller ? `${caseData.crimeZone}附近` : '離開／崗位',
+      summary: suspect.isKiller
+        ? `時空座標追問：聲稱約 ${targetTime} 最後見到${caseData.victimName}，隨即於 ${fmtHhMm(targetMin + 4)} 離開`
+        : `時空座標追問：陳述約 ${targetTime} 已離開並返回崗位，之後未再靠近現場`,
+      sourceCode: `T-${codeNum} · 時空座標`,
+      kind: 'testimony',
+    });
+  });
+
+  return out;
+}
+

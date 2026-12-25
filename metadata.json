@@ -1,0 +1,6 @@
+{
+  "name": "卷宗密語",
+  "description": "零 API 純本地逆向因果文字推理遊戲，結合現場勘查、證物合成、前提翻轉、嫌疑盤問拆謊與邏輯排除網格。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
