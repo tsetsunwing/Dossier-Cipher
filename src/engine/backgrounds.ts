@@ -1,37 +1,67 @@
 import { BackgroundId, EvidencePlacementCategory, MotiveCategory, PortraitSpec } from '../types/game';
 import { createExtraBackgroundPacks } from './extraBackgrounds';
+import officeDesk from '../assets/images/hero_dossier_desk_1797949646603.jpg';
+import rainyWindow from '../assets/images/rainy_window_backdrop_1797961898778.jpg';
+import sceneOffice from '../assets/images/office_crime_scene_1797961895525.jpg';
+import sceneOfficeSecondary from '../assets/images/office_pantry_secondary_1798215234346.jpg';
+import sceneHotel from '../assets/images/hotel_crime_scene_1797961896691.jpg';
+import sceneHotelSecondary from '../assets/images/bg_vintage_bar_1797949648037.jpg';
+import sceneGallery from '../assets/images/bg_midnight_gallery_1797949649343.jpg';
+import sceneGallerySecondary from '../assets/images/gallery_restoration_secondary.jpeg';
+import sceneLibrary from '../assets/images/library_crime_scene.jpeg';
+import sceneLibrarySecondary from '../assets/images/library_lounge_secondary.jpeg';
+import sceneClinic from '../assets/images/clinic_crime_scene.jpeg';
+import sceneClinicSecondary from '../assets/images/clinic_reception_secondary.jpeg';
+import sceneDining from '../assets/images/dining_vip_primary.jpeg';
+import sceneDiningSecondary from '../assets/images/dining_pantry_secondary.jpeg';
+import sceneStudio from '../assets/images/studio_control_primary.jpeg';
+import sceneStudioSecondary from '../assets/images/studio_lounge_secondary.jpeg';
+import sceneYacht from '../assets/images/yacht_cabin_primary.jpeg';
+import sceneYachtSecondary from '../assets/images/yacht_deck_secondary.jpeg';
+import sceneWatchmaker from '../assets/images/watchmaker_primary.jpeg';
+import sceneWatchmakerSecondary from '../assets/images/watchmaker_lobby_secondary.jpeg';
+import sceneTheater from '../assets/images/theater_dressing_primary.jpeg';
+import sceneTheaterSecondary from '../assets/images/theater_corridor_secondary.jpeg';
+import sceneStartup from '../assets/images/startup_office_primary.jpeg';
+import sceneStartupSecondary from '../assets/images/startup_pantry_secondary.jpeg';
+import scenePhoto from '../assets/images/photo_studio_primary.jpeg';
+import scenePhotoSecondary from '../assets/images/photo_darkroom_secondary.jpeg';
+import sceneSpa from '../assets/images/spa_suite_primary.jpeg';
+import sceneSpaSecondary from '../assets/images/spa_locker_secondary.jpeg';
+import policeStation from '../assets/images/bg_manor_corridor_1797949647489.jpg';
+import forensicLab from '../assets/images/bg_forensic_archive_1797949649173.jpg';
 
 export const ASSETS = {
-  officeDesk: '/src/assets/images/hero_dossier_desk_1797949646603.jpg',
-  rainyWindow: '/src/assets/images/rainy_window_backdrop_1797961898778.jpg',
-  sceneOffice: '/src/assets/images/office_crime_scene_1797961895525.jpg',
-  sceneOfficeSecondary: '/src/assets/images/office_pantry_secondary_1798215234346.jpg',
-  sceneHotel: '/src/assets/images/hotel_crime_scene_1797961896691.jpg',
-  sceneHotelSecondary: '/src/assets/images/bg_vintage_bar_1797949648037.jpg',
-  sceneGallery: '/src/assets/images/bg_midnight_gallery_1797949649343.jpg',
-  sceneGallerySecondary: '/src/assets/images/gallery_restoration_secondary.jpeg',
-  sceneLibrary: '/src/assets/images/library_crime_scene.jpeg',
-  sceneLibrarySecondary: '/src/assets/images/library_lounge_secondary.jpeg',
-  sceneClinic: '/src/assets/images/clinic_crime_scene.jpeg',
-  sceneClinicSecondary: '/src/assets/images/clinic_reception_secondary.jpeg',
-  sceneDining: '/src/assets/images/dining_vip_primary.jpeg',
-  sceneDiningSecondary: '/src/assets/images/dining_pantry_secondary.jpeg',
-  sceneStudio: '/src/assets/images/studio_control_primary.jpeg',
-  sceneStudioSecondary: '/src/assets/images/studio_lounge_secondary.jpeg',
-  sceneYacht: '/src/assets/images/yacht_cabin_primary.jpeg',
-  sceneYachtSecondary: '/src/assets/images/yacht_deck_secondary.jpeg',
-  sceneWatchmaker: '/src/assets/images/watchmaker_primary.jpeg',
-  sceneWatchmakerSecondary: '/src/assets/images/watchmaker_lobby_secondary.jpeg',
-  sceneTheater: '/src/assets/images/theater_dressing_primary.jpeg',
-  sceneTheaterSecondary: '/src/assets/images/theater_corridor_secondary.jpeg',
-  sceneStartup: '/src/assets/images/startup_office_primary.jpeg',
-  sceneStartupSecondary: '/src/assets/images/startup_pantry_secondary.jpeg',
-  scenePhoto: '/src/assets/images/photo_studio_primary.jpeg',
-  scenePhotoSecondary: '/src/assets/images/photo_darkroom_secondary.jpeg',
-  sceneSpa: '/src/assets/images/spa_suite_primary.jpeg',
-  sceneSpaSecondary: '/src/assets/images/spa_locker_secondary.jpeg',
-  policeStation: '/src/assets/images/bg_manor_corridor_1797949647489.jpg',
-  forensicLab: '/src/assets/images/bg_forensic_archive_1797949649173.jpg',
+  officeDesk,
+  rainyWindow,
+  sceneOffice,
+  sceneOfficeSecondary,
+  sceneHotel,
+  sceneHotelSecondary,
+  sceneGallery,
+  sceneGallerySecondary,
+  sceneLibrary,
+  sceneLibrarySecondary,
+  sceneClinic,
+  sceneClinicSecondary,
+  sceneDining,
+  sceneDiningSecondary,
+  sceneStudio,
+  sceneStudioSecondary,
+  sceneYacht,
+  sceneYachtSecondary,
+  sceneWatchmaker,
+  sceneWatchmakerSecondary,
+  sceneTheater,
+  sceneTheaterSecondary,
+  sceneStartup,
+  sceneStartupSecondary,
+  scenePhoto,
+  scenePhotoSecondary,
+  sceneSpa,
+  sceneSpaSecondary,
+  policeStation,
+  forensicLab,
 };
 
 export const LIAISON_OFFICER = {
