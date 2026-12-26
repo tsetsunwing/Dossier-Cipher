@@ -170,7 +170,7 @@ export const ForensicLabView: React.FC<ForensicLabViewProps> = ({
 
             {/* Right Workbench: Selected Evidence Card + Initial Screen / Inline Matching */}
             {activeItem && (
-              <section className="space-y-4 min-w-0">
+              <section className="space-y-4 min-w-0 max-w-full overflow-x-auto">
                 <EvidenceCard
                   item={activeItem}
                   isAnalyzed={activeAnalyzed}

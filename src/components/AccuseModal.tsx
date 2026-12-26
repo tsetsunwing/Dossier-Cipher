@@ -40,18 +40,54 @@ export const AccuseModal: React.FC<AccuseModalProps> = ({
   const [trickEvidenceId, setTrickEvidenceId] = useState('');
   const [weaponEvidenceId, setWeaponEvidenceId] = useState('');
   const [contradictionId, setContradictionId] = useState('');
+  const [pickNotes, setPickNotes] = useState<Record<string, string>>({});
 
   const selectedSuspect = suspectId
     ? caseData.suspects.find((s) => s.id === suspectId) ?? null
     : null;
 
-  const sortedLibrary = useMemo(() => {
-    return [...evidenceLibrary].sort((a, b) => {
-      if (a.role === 'contradiction' && b.role !== 'contradiction') return -1;
-      if (a.role !== 'contradiction' && b.role === 'contradiction') return 1;
-      return a.code.localeCompare(b.code, undefined, { numeric: true });
-    });
-  }, [evidenceLibrary]);
+  const sortLibrary = (list: EvidenceItem[]) =>
+    [...list].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+
+  const motiveItems = useMemo(
+    () =>
+      sortLibrary(
+        evidenceLibrary.filter(
+          (item) =>
+            item.role !== 'contradiction' &&
+            (item.type === 'testimony' ||
+              item.placementCategory === 'paper_doc' ||
+              item.id === 'EV-MOTIVE-DOC' ||
+              item.id === 'EV-DECOY-MOTIVE')
+        )
+      ),
+    [evidenceLibrary]
+  );
+
+  const trickItems = useMemo(() => {
+    const trickIds = new Set<string>([
+      'EV-CHIP',
+      'EV-W-REVEAL',
+      ...caseData.contradictionPairs.flatMap((pair) => [pair.evidenceBId, pair.derivedCardId]),
+    ]);
+    return sortLibrary(
+      evidenceLibrary.filter((item) => trickIds.has(item.id) || item.role === 'contradiction')
+    );
+  }, [caseData.contradictionPairs, evidenceLibrary]);
+
+  const weaponItems = useMemo(
+    () =>
+      sortLibrary(
+        evidenceLibrary.filter(
+          (item) =>
+            item.role !== 'contradiction' &&
+            (item.placementCategory === 'weapon' ||
+              item.id === 'EV-WEAPON' ||
+              item.id.startsWith('EV-DECOY-WEAPON'))
+        )
+      ),
+    [evidenceLibrary]
+  );
 
   const selectedCxDerivedCardId = useMemo(() => {
     if (!contradictionId) return null;
@@ -65,10 +101,13 @@ export const AccuseModal: React.FC<AccuseModalProps> = ({
   );
 
   const renderCardPicker = (
+    slot: 'motive' | 'trick' | 'weapon',
     title: string,
     suspectChallenge: string,
     value: string,
     onChange: (next: string) => void,
+    items: EvidenceItem[],
+    explainPick: (item: EvidenceItem) => string | null,
     disabledIds?: Set<string>
   ) => {
     const picked = value ? evidenceLibrary.find((e) => e.id === value) ?? null : null;
@@ -92,10 +131,17 @@ export const AccuseModal: React.FC<AccuseModalProps> = ({
               {suspectChallenge}
             </blockquote>
           )}
+          {pickNotes[slot] && (
+            <p role="status" className="text-[12px] text-[#F0D7A2] leading-snug">
+              {pickNotes[slot]}
+            </p>
+          )}
         </div>
 
         <div className="max-h-[156px] overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
-          {sortedLibrary.map((item) => {
+          {items.length === 0 ? (
+            <p className="text-[12px] text-[#9AA8BA] col-span-full">此欄目前沒有符合類別的已收集證物。</p>
+          ) : items.map((item) => {
             const active = value === item.id;
             const isDisabled = Boolean(disabledIds?.has(item.id));
             const isCx = item.role === 'contradiction';
@@ -108,7 +154,11 @@ export const AccuseModal: React.FC<AccuseModalProps> = ({
                 key={item.id}
                 type="button"
                 disabled={isDisabled}
-                onClick={() => onChange(item.id)}
+                onClick={() => {
+                  onChange(item.id);
+                  const note = explainPick(item);
+                  setPickNotes((prev) => ({ ...prev, [slot]: note ?? '' }));
+                }}
                 className={`text-left px-2.5 py-2 border transition-colors ${
                   active
                     ? 'bg-[#2C2418] border-[#C9A063] text-[#FFF8EC]'
@@ -234,25 +284,57 @@ export const AccuseModal: React.FC<AccuseModalProps> = ({
           ) : (
             <div className="space-y-3.5">
               {renderCardPicker(
+                'motive',
                 '2. 作案動機（提交書證或關係人口供）',
                 `「我同${caseData.victimName}有咩深仇大恨？你有咩證據證明我有動機？」`,
                 motiveEvidenceId,
-                setMotiveEvidenceId
+                setMotiveEvidenceId,
+                motiveItems,
+                (item) =>
+                  caseData.solution.motiveEvidenceIds.includes(item.id)
+                    ? null
+                    : `${item.code} 與作案動機無關。請改選書證或關係人口供。`
               )}
 
               {renderCardPicker(
+                'trick',
                 '3A. 不在場證明偽造手法（提交已化驗裝置紀錄或證人證物）',
                 `「我當晚明明有不在場紀錄，你憑咩話係我做假？」`,
                 trickEvidenceId,
                 setTrickEvidenceId,
+                trickItems,
+                (item) => {
+                  if (item.id === 'EV-CHIP' || item.id === 'EV-W-REVEAL') {
+                    if (item.needsLabForClue && !analyzedEvidenceIds.includes(item.id)) {
+                      return `${item.code} 尚未完成化驗，不能用來證明偽造手法。`;
+                    }
+                    return null;
+                  }
+                  if (item.role === 'contradiction') return null;
+                  return `${item.code} 與不在場證明偽造手法無關。`;
+                },
                 selectedCxDerivedCardId ? new Set([selectedCxDerivedCardId]) : undefined
               )}
 
               {renderCardPicker(
+                'weapon',
                 '3B. 關鍵兇器（提交已完成化驗與樣本比對吻合之兇器）',
                 `「如果我真係兇手，兇器同化驗比對結果喺邊度？」`,
                 weaponEvidenceId,
-                setWeaponEvidenceId
+                setWeaponEvidenceId,
+                weaponItems,
+                (item) => {
+                  if (item.id !== 'EV-WEAPON') {
+                    return `${item.code} 不是本案關鍵兇器。請改選已完成樣本比對的兇器物證。`;
+                  }
+                  if (!analyzedEvidenceIds.includes(item.id)) {
+                    return `${item.code} 尚未送交化驗所初檢。`;
+                  }
+                  if (!labComparisons.some((r) => r.evidenceId === item.id && r.isMatch)) {
+                    return `${item.code} 尚未完成吻合的血跡或指紋樣本比對。`;
+                  }
+                  return null;
+                }
               )}
 
               {/* 4. Fatal Contradiction Card */}
@@ -313,6 +395,20 @@ export const AccuseModal: React.FC<AccuseModalProps> = ({
               對質駁回
               <ApBadge cost={3} />
             </span>
+            {!canSubmit && (
+              <span role="status" className="text-[#F0D7A2]">
+                尚缺：
+                {[
+                  !suspectId ? '指認真兇' : null,
+                  !motiveEvidenceId ? '作案動機' : null,
+                  !trickEvidenceId ? '偽造手法' : null,
+                  !weaponEvidenceId ? '關鍵兇器' : null,
+                  !contradictionId ? '致命破綻矛盾卡' : null,
+                ]
+                  .filter(Boolean)
+                  .join('、')}
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button

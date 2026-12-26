@@ -340,11 +340,36 @@ function classifyWeaponKind(weaponName: string): WeaponKind {
   return 'blunt';
 }
 
+const TRICK_POOL: TrickSubtype[] = [
+  'clock_tamper',
+  'proxy_checkin',
+  'forged_access',
+  'delayed_device',
+  'loop_recording',
+  'death_time_shift',
+  'secret_route',
+  'double_decoy',
+  'staged_discovery',
+  'recycled_receipt',
+];
+
+function pickPinnedTrick(
+  seed: string,
+  difficulty: Exclude<Difficulty, 'tutorial'>,
+  nameTheme: NameTheme
+): TrickSubtype {
+  const rng = new SeededRng(`${seed}#V3#${difficulty}#${nameTheme}#0`);
+  const ALL_BG_IDS = Object.keys(BACKGROUND_PACKS) as BackgroundId[];
+  rng.pick(ALL_BG_IDS);
+  return rng.pick(TRICK_POOL);
+}
+
 function buildCaseAttempt(
   seed: string,
   difficulty: Exclude<Difficulty, 'tutorial'>,
   attempt: number,
-  nameTheme: NameTheme = 'hk'
+  nameTheme: NameTheme = 'hk',
+  forcedTrick?: TrickSubtype
 ): CaseData {
   const rng = new SeededRng(`${seed}#V3#${difficulty}#${nameTheme}#${attempt}`);
   const cfg = DIFF_CONFIG[difficulty];
@@ -352,18 +377,8 @@ function buildCaseAttempt(
   const ALL_BG_IDS = Object.keys(BACKGROUND_PACKS) as BackgroundId[];
   const background: BackgroundId = rng.pick(ALL_BG_IDS);
   const pack = BACKGROUND_PACKS[background];
-  const trickSubtype: TrickSubtype = rng.pick([
-    'clock_tamper',
-    'proxy_checkin',
-    'forged_access',
-    'delayed_device',
-    'loop_recording',
-    'death_time_shift',
-    'secret_route',
-    'double_decoy',
-    'staged_discovery',
-    'recycled_receipt',
-  ]);
+  const rolledTrick: TrickSubtype = rng.pick(TRICK_POOL);
+  const trickSubtype: TrickSubtype = forcedTrick ?? rolledTrick;
 
   const venueName = rng.pick(pack.venues);
   const victimRole = rng.pick(pack.victimRoles);
@@ -414,6 +429,8 @@ function buildCaseAttempt(
   const clockShift = rng.pick([25, 30, 35]);
   const realEventTime = fmtTime(isTempShift || isStagedMsg ? killMin : alibiFakeMin - clockShift);
   const cloneSwipeTime = fmtTime(alibiFakeMin + 2);
+  const heatStartTime = fmtTime(killMin + 4);
+  let routeOpenSec = 0;
   const msgTime = fmtTime(isTempShift ? killMin + 10 : isStagedMsg ? killMin + 16 : alibiFakeMin - rng.int(3, 6));
   const discoveryMin = killMin + (isTempShift ? 45 : rng.int(28, 36));
   const discoveryTime = fmtTime(discoveryMin);
@@ -1041,7 +1058,7 @@ function buildCaseAttempt(
     forged_access: `「${alibiFakeTime} 我張${pack.cardLabel}喺${alibiZone}刷過卡，點會係我。」`,
     loop_recording: `「${fmtTime(alibiFakeMin - 12)} 到 ${alibiFakeTime} 我一直喺${alibiZone}，條錄影帶／錄音有晒紀錄，自己睇啦。」`,
     death_time_shift: `「驗屍初報都寫咗 ${reportedDeathWindow} 先出事啦，${alibiFakeTime} 我喺${alibiZone}做緊嘢，點關我事？」`,
-    secret_route: `「由${alibiZone}行大路過${pack.crimeZone}來回最少十五分鐘，${alibiFakeTime} 我啱啱仲喺呢邊，點可能折返？」`,
+    secret_route: `「由${alibiZone}行大路過${pack.crimeZone}來回最少十五分鐘，${alibiFakeTime} 我啱啱仲喺${alibiZone}，點可能折返？」`,
     double_decoy: `「嗰晚有同事喺${alibiZone}走廊見過著同款外套嘅人，我一直都喺嗰區，你唔好亂咁拉我落水。」`,
     staged_discovery: `「${victimName}喺 ${alibiFakeTime} 仲有發短訊出嚟報平安喎，嗰陣我已經行開咗，點會係我？」`,
     recycled_receipt: `「我有單據做證！${alibiFakeTime} 我喺出面買緊嘢飲同晚餐，落住大雨先趕住返嚟。」`,
@@ -1429,7 +1446,7 @@ function buildCaseAttempt(
       type: 'device',
       role: 'core',
       title: `${witness.name}手機代刷對話紀錄`,
-      subtitle: `證人交出 · ${fmtChatDateTime(alibiFakeMin - 4)} 即時通訊備份`,
+      subtitle: `證人交出 · ${fmtChatDateTime(alibiFakeMin)} 即時通訊備份`,
       description: `${witness.name}因擔心擅自代刷受處分而隱瞞，遭追問後承認替${killer.name}代刷${pack.cardLabel}並交出對話備份。`,
       sourceTruthId: 'T-MECHANISM',
       sourceKind: 'interrogation',
@@ -1447,12 +1464,12 @@ function buildCaseAttempt(
         },
         {
           id: 'TL-WIT-CHAT',
-          dateLabel: shortSlashDateForMin(alibiFakeMin - 4),
-          time: msgTime,
-          sortMinutes: alibiFakeMin - 4,
+          dateLabel: shortSlashDateForMin(alibiFakeMin),
+          time: alibiFakeTime,
+          sortMinutes: alibiFakeMin,
           actor: witness.name,
           location: alibiZone,
-          summary: `${witness.name}於通訊紀錄回報已替${killer.name}完成代刷`,
+          summary: `${witness.name}於 ${alibiFakeTime} 回報已替${killer.name}完成代刷`,
           sourceCode: 'M-01',
           kind: 'device',
         },
@@ -1467,8 +1484,8 @@ function buildCaseAttempt(
           },
           {
             sender: witness.name,
-            time: fmtChatDateTime(alibiFakeMin - 4),
-            text: `好啦，卡我幫你刷咗啦，你快啲返嚟。`,
+            time: fmtChatDateTime(alibiFakeMin),
+            text: `好啦，${alibiFakeTime} 張卡我幫你刷咗啦，你快啲返嚟。`,
             mine: true,
           },
         ],
@@ -1485,7 +1502,7 @@ function buildCaseAttempt(
         sourceFakeTruthId: 'T-FAKE-ALIBI',
         requiresLabOnB: true,
         title: `矛盾發現：${alibiFakeTime} ${alibiZone}僅得一人`,
-        clashLine: `${killer.name}聲稱當時身在${alibiZone}，但監控人數表證實現場僅有${witness.name}一人。`,
+        clashLine: `${killer.name}聲稱 ${alibiFakeTime} 本人在${alibiZone}刷卡，但監控測量顯示該時段實測 1 人，身高約 ${witness.heightCm} cm、慣用左手，與卡主${killer.name}的檔案不符。`,
         detailLine: '持卡紀錄並不能證明持卡人本人到場。',
         derivedCardId: 'CX-1',
       },
@@ -1832,7 +1849,7 @@ function buildCaseAttempt(
           sortMinutes: killMin - 10,
           actor: `${otherZone}溫控`,
           location: otherZone,
-          summary: '溫控模組記錄基準室溫維持 22.0°C',
+          summary: `溫控模組記錄${pack.crimeZone}基準室溫維持 22.0°C`,
           sourceCode: 'P-02',
           kind: 'record',
         },
@@ -1862,7 +1879,7 @@ function buildCaseAttempt(
         },
       ],
       labResult: {
-        summary: `已提取當晚室溫變化曲線及法醫冷卻係數換算表（初報基準為 22.0°C），請自行對照初步死亡窗口（${reportedDeathWindow}）。`,
+        summary: `已提取${pack.crimeZone}當晚室溫曲線。初報採用基準室溫 22.0°C，推估死亡窗口為 ${reportedDeathWindow}；實測於 ${heatStart} 由 22.0°C 升至 ${(22 + Number(tempRiseC)).toFixed(1)}°C（+${tempRiseC}°C），冷卻因而放緩，窗口前移至 ${deathWindow}。`,
         isAbnormal: true,
         tone: 'info',
         chartKind: 'temp',
@@ -1882,7 +1899,7 @@ function buildCaseAttempt(
         ],
         headers: ['時間', '位置', '表面讀數'],
         rows: [
-          [fmtIsoDateTime(killMin - 10), otherZone, '22.0°C'],
+          [fmtIsoDateTime(killMin - 10), pack.crimeZone, '22.0°C'],
           [fmtIsoDateTime(discoveryMin), pack.crimeZone, '22.5°C（發現時已回復常溫）'],
         ],
       },
@@ -1948,14 +1965,15 @@ function buildCaseAttempt(
     );
   } else if (trickSubtype === 'secret_route') {
     const openSec = rng.int(90, 110);
+    routeOpenSec = openSec;
     evChip = {
       id: 'EV-CHIP',
       code: 'P-02',
       type: 'physical',
       role: 'core',
-      title: '消防防火門磁力啟閉紀錄卡',
-      subtitle: '消防防盜系統 · 無身份辨識機能',
-      description: `自後勤服務通道防火門取出之磁力警報日誌（僅記錄異常推開時間與秒數，無刷卡讀寫功能）。`,
+      title: '後勤服務通道消防門磁力紀錄',
+      subtitle: '後勤服務通道消防門 · 無身份辨識機能',
+      description: `自連接${alibiZone}後方與${pack.crimeZone}側廊的後勤服務通道消防門取出之磁力日誌（記錄推開時間與秒數，無刷卡讀寫功能）。此門並非走廊盡頭逃生門。`,
       sourceTruthId: 'T-MECHANISM',
       sourceKind: 'hotspot',
       sceneZone: 'primary',
@@ -1997,7 +2015,8 @@ function buildCaseAttempt(
         ],
         headers: ['時間', '位置', '狀態'],
         rows: [
-          ['18:00', '消防通道防火門', '日間例行檢查'],
+          ['18:00', '後勤服務通道消防門', '日間例行檢查'],
+          [fmtTime(killMin - 1), '後勤服務通道消防門', `門扇推開 ${openSec} 秒`],
           [discoveryTime, '主走廊門禁', '重案組封鎖'],
         ],
       },
@@ -2009,7 +2028,7 @@ function buildCaseAttempt(
       role: 'core',
       title: `${witness.name}後樓梯鞋印與門栓相片`,
       subtitle: '證人提供 · 自動校時相片',
-      description: `${witness.name}聽到後樓梯傳來急促門響後拍下防火門底墊上尚未乾透的潮濕鞋印與未歸位之門栓照片。`,
+      description: `${witness.name}聽到後樓梯傳來急促門響後拍下後勤服務通道消防門底墊上尚未乾透的潮濕鞋印與未歸位之門栓照片。`,
       sourceTruthId: 'T-MECHANISM',
       sourceKind: 'interrogation',
       timelineEvents: [
@@ -2019,7 +2038,7 @@ function buildCaseAttempt(
           sortMinutes: killMin + 2,
           actor: '後勤消防通道',
           location: '消防通道門邊',
-          summary: `證人相片顯示防火門底墊留有新鮮潮濕鞋印且門栓未完全復位`,
+          summary: `證人相片顯示後勤服務通道消防門底墊留有新鮮潮濕鞋印且門栓未完全復位`,
           sourceCode: 'M-01',
           kind: 'device',
         },
@@ -2028,7 +2047,7 @@ function buildCaseAttempt(
         deviceTitle: '自動對時照片（UTC+8）',
         exif: [
           { label: '拍攝時間', value: `${fmtTime(killMin + 2)}（網路自動校時）` },
-          { label: '畫面地點', value: `連接${alibiZone}與${pack.crimeZone}之消防門` },
+          { label: '畫面地點', value: `連接${alibiZone}與${pack.crimeZone}之後勤服務通道消防門` },
           { label: '異常細節', value: '門鎖緩衝器剛回彈，地面見新鮮腳印' },
         ],
       },
@@ -2043,7 +2062,7 @@ function buildCaseAttempt(
         sourceFakeTruthId: 'T-FAKE-ALIBI',
         requiresLabOnB: true,
         title: `矛盾發現：隱藏通道往返僅需 1 分 40 秒`,
-        clashLine: `${killer.name}聲稱兩區往返需 15 分鐘不可能折返，但防火門磁力紀錄顯示案發窗口門扇曾開啟 ${openSec} 秒且實測通道來回僅需 1 分 40 秒。`,
+        clashLine: `${killer.name}聲稱「由${alibiZone}行大路過${pack.crimeZone}來回最少十五分鐘」，但後勤服務通道消防門磁力紀錄顯示 ${fmtTime(killMin - 1)} 門扇曾開啟 ${openSec} 秒，且實測通道來回僅需 1 分 40 秒。`,
         detailLine: '表面移動時間限制僅適用於主走廊大路，不適用於捷徑通道。',
         derivedCardId: 'CX-1',
       },
@@ -2054,9 +2073,9 @@ function buildCaseAttempt(
         correctReason: 'physical',
         targetSuspectId: killer.id,
         sourceFakeTruthId: 'T-FAKE-ALIBI',
-        title: `矛盾發現：後樓梯新鮮鞋印推翻「無人通行」說法`,
-        clashLine: `${witness.name}於 ${fmtTime(killMin + 2)} 拍下消防門未復位門栓與新鮮濕鞋印，顯示當晚案發前後確實有人經此通道折返。`,
-        detailLine: '物理痕跡與「未曾跨區」之陳述存在矛盾。',
+        title: `矛盾發現：後樓梯新鮮鞋印推翻耗時不在場主張`,
+        clashLine: `${witness.name}於 ${fmtTime(killMin + 2)} 拍下後勤服務通道消防門未復位門栓與新鮮濕鞋印。${killer.name}原話是「由${alibiZone}行大路過${pack.crimeZone}來回最少十五分鐘，${alibiFakeTime} 我啱啱仲喺${alibiZone}，點可能折返？」`,
+        detailLine: '鞋印與門栓紀錄顯示案發前後有人經此捷徑通行，與上述耗時不在場主張不符。',
         derivedCardId: 'CX-2',
       }
     );
@@ -2991,27 +3010,48 @@ function buildCaseAttempt(
     recycled_receipt: `「唔好意思頭先怕惹事冇講盡——我當晚喺商戶門口影咗街景相，雖然有啲霧氣但根本冇落雨，亦冇供應嗰個限定套餐。」`,
   };
   const witnessKeyMap: Record<TrickSubtype, string> = {
-    clock_tamper: `「你連讀卡機校時晶片都查咗……好啦，嗰晚我剛巧拍低咗連背景時間嘅相，交俾你核對。」`,
-    proxy_checkin: `「吓？連監控紀錄都睇得出只有一個人……好啦，我唔敢再隱瞞！${alibiFakeTime} 張卡係我幫${killer.name}代拍嘅，對話紀錄喺呢度！」`,
-    delayed_device: `「你連排程快取日誌都提取埋……好啦，嗰晚我拍到${alibiZone}無人操作嘅原圖交俾你。」`,
-    forged_access: `「你連門禁晶片都查咗……好啦，我唔想再因為自己私事阻住你查案。嗰晚我喺走廊剛巧影低咗一張相，你睇下幫唔幫到手！」`,
-    loop_recording: `「你連影音緩衝記憶卡都驗埋……我當時發咗即時訊息提過廣播報時同冷氣重啟，紀錄俾你核實。」`,
-    death_time_shift: `「你連溫控曲線都提取出嚟……好啦，我嗰晚覺得異常悶熱順手拍咗電子溫度計相片，交俾你睇。」`,
-    secret_route: `「你連防火門磁力紀錄都拎到……好，我後樓梯影到新鮮鞋印同門栓嘅相交俾你對照。」`,
-    double_decoy: `「你連衣料纖維同身形數據都驗出嚟……我手機連拍嘅清晰角度原圖俾你重新辨認。」`,
-    staged_discovery: `「你連裝置觸控同雲端排程都查到……我收訊同一分鐘敲門無回應嘅紀錄交俾你。」`,
-    recycled_receipt: `「你連收據授權批次號都核驗埋……我當晚喺門口拍到薄霧無雨同常規菜單嘅原圖俾你對照。」`,
+    clock_tamper: `「你出示嘅校時晶片顯示讀卡機時鐘同主伺服器唔一致。呢份紀錄我睇過，表面刷卡時間唔可以照單全收。」`,
+    proxy_checkin: `「你出示嘅監控測量顯示當時只有一個人，身高同慣用手都同我吻合。呢份讀數我無得否認。」`,
+    delayed_device: `「你出示嘅排程快取日誌顯示嗰段回報唔係案發當時先至手動操作。呢份紀錄我睇過。」`,
+    forged_access: `「你出示嘅門禁晶片顯示卡號同正本對唔上。呢份紀錄我睇過。」`,
+    loop_recording: `「你出示嘅影音緩衝記憶卡顯示畫面有重複。呢份紀錄我睇過。」`,
+    death_time_shift: `「你出示嘅溫控曲線顯示案發時段室溫有異常升高。呢份紀錄我睇過。」`,
+    secret_route: `「你出示嘅後勤服務通道消防門磁力紀錄顯示案發時段門扇曾經開啟。呢份紀錄我睇過。」`,
+    double_decoy: `「你出示嘅纖維同身形數據顯示目擊背影未必係同一個人。呢份紀錄我睇過。」`,
+    staged_discovery: `「你出示嘅裝置紀錄顯示短訊唔係死者當時親手送出。呢份紀錄我睇過。」`,
+    recycled_receipt: `「你出示嘅收據核驗顯示批次同天候對唔上當晚。呢份紀錄我睇過。」`,
   };
   witness.updatedAlibiLine = witnessUpdatedMap[trickSubtype];
   witness.confrontEvidenceIds =
-    trickSubtype === 'proxy_checkin' ? [evChip.id] : [evWitnessRH.id, evChip.id];
+    trickSubtype === 'proxy_checkin'
+      ? [evChip.id, evWitnessReveal.id, 'CX-1', 'CX-2']
+      : [evWitnessRH.id, evChip.id, evWitnessReveal.id, 'CX-1', 'CX-2'];
   witness.revealEvidenceIdOnConfront = evWitnessReveal.id;
   witness.confrontReactions.onRedHerring = {
     expression: 'nervous',
     line:
       trickSubtype === 'proxy_checkin'
         ? `「……算啦，我係驚公司處分私下幫人打卡先口啞啞！${alibiFakeTime} 張卡係我幫${killer.name}代拍嘅，但係我完全唔知佢之後做過啲咩，對話紀錄喺呢度！」`
-        : `${witnessRH.admitCantonese} ${witnessUpdatedMap[trickSubtype].replace(/^「/, '')}`,
+        : witnessRH.admitCantonese,
+  };
+  witness.confrontReactionsByEvidenceId = {
+    ...(witness.confrontReactionsByEvidenceId ?? {}),
+    [evChip.id]: {
+      expression: 'nervous',
+      line: witnessKeyMap[trickSubtype],
+    },
+    [evWitnessReveal.id]: {
+      expression: 'nervous',
+      line: witnessUpdatedMap[trickSubtype],
+    },
+    'CX-1': {
+      expression: 'nervous',
+      line: `「呢張矛盾卡係講緊${killer.name}嘅不在場證明。我可以對住卡上寫明嘅紀錄回答，唔會當冇睇過。」`,
+    },
+    'CX-2': {
+      expression: 'nervous',
+      line: `「呢張矛盾卡用咗我交出嘅紀錄。我承認先前隱瞞，內容以卡上所寫為準。」`,
+    },
   };
   witness.confrontReactions.onKeyEvidence = {
     expression: 'nervous',
@@ -3293,18 +3333,40 @@ function buildCaseAttempt(
     return capA - capB;
   });
 
+  const categoryFallbacks = (cat: EvidencePlacementCategory): EvidencePlacementCategory[] => {
+    if (cat === 'receipt') return ['receipt', 'paper_doc'];
+    if (cat === 'paper_doc') return ['paper_doc', 'receipt'];
+    if (cat === 'digital_item') return ['digital_item', 'paper_doc'];
+    return [cat];
+  };
+
   for (const ev of prioritized) {
     const cat = categoryOf(ev);
     const desiredZone = ev.sceneZone ?? (cat === 'weapon' || cat === 'device_chip' ? 'primary' : 'secondary');
-    const candidates = rng.shuffle(
-      pack.hotspots.filter(
-        (tpl) =>
-          tpl.zone === desiredZone &&
-          tpl.allowedCategories.includes(cat) &&
-          !usedHotspotIds.has(tpl.id)
-      )
-    );
-    const pickedTpl = candidates[0];
+    const otherZoneName = desiredZone === 'primary' ? 'secondary' : 'primary';
+    const zones: Array<'primary' | 'secondary'> = [desiredZone, otherZoneName];
+    let pickedTpl: (typeof pack.hotspots)[number] | undefined;
+    for (const zone of zones) {
+      for (const accept of categoryFallbacks(cat)) {
+        const candidates = rng.shuffle(
+          pack.hotspots.filter(
+            (tpl) =>
+              tpl.zone === zone &&
+              tpl.allowedCategories.includes(accept) &&
+              !usedHotspotIds.has(tpl.id)
+          )
+        );
+        if (candidates[0]) {
+          pickedTpl = candidates[0];
+          break;
+        }
+      }
+      if (pickedTpl) break;
+    }
+    if (!pickedTpl) {
+      const unused = rng.shuffle(pack.hotspots.filter((tpl) => !usedHotspotIds.has(tpl.id)));
+      pickedTpl = unused.find((tpl) => tpl.zone === desiredZone) ?? unused[0];
+    }
     if (!pickedTpl) continue;
 
     usedHotspotIds.add(pickedTpl.id);
@@ -3316,7 +3378,9 @@ function buildCaseAttempt(
       y: pickedTpl.y,
       observation: pickedTpl.observation,
       isExclusionary: false,
-      allowedCategories: pickedTpl.allowedCategories,
+      allowedCategories: pickedTpl.allowedCategories.includes(cat)
+        ? pickedTpl.allowedCategories
+        : [...pickedTpl.allowedCategories, cat],
       evidenceId: ev.id,
     };
     ev.hotspotId = hs.id;
@@ -3534,13 +3598,16 @@ function buildCaseAttempt(
       { label: '校驗結論', value: '非當晚即時影像串流' },
     ],
     death_time_shift: [
-      { label: '案發前基準室溫', value: '約 21.5°C（恆溫維持）' },
-      { label: '案發後溫度偏移', value: `短時間內上升 +${tempRiseC}°C`, isAnomaly: true },
-      { label: '法醫初報死亡窗', value: `${reportedDeathWindow}（依常溫推估）` },
+      { label: '案發前基準室溫', value: `22.0°C（${pack.crimeZone}恆溫維持）` },
+      { label: '升溫開始時間', value: heatStartTime, isAnomaly: true },
+      { label: '案發後溫度偏移', value: `由 22.0°C 上升 +${tempRiseC}°C，至 ${(22 + Number(tempRiseC)).toFixed(1)}°C`, isAnomaly: true },
+      { label: '法醫初報死亡窗', value: `${reportedDeathWindow}（依基準室溫 22.0°C 推估）` },
       { label: '冷卻模型修正窗', value: `${deathWindow}（室溫升高減緩降溫）`, isAnomaly: true },
+      { label: '修正依據', value: `初報採 22.0°C；${heatStartTime} 起實測升溫 +${tempRiseC}°C，故將窗口前移` },
     ],
     secret_route: [
       { label: '主走廊標準耗時', value: '14–16 分鐘（需經過讀卡閘機）' },
+      { label: '後勤服務通道消防門開啟', value: `${fmtTime(killMin - 1)} 門扇推開 ${routeOpenSec} 秒`, isAnomaly: true },
       { label: '消防通道實測耗時', value: '單程約 50 秒（來回 1 分 40 秒）', isAnomaly: true },
       { label: '磁力鎖狀態', value: '案發時段未上鎖且未設讀卡紀錄', isAnomaly: true },
       { label: '通道跡痕', value: '門栓未完全復位' },
@@ -3576,20 +3643,8 @@ function buildCaseAttempt(
     staged_discovery: '最後訊息由雲端排程自動送出，裝置自真正案發時段後已無實體觸控紀錄。',
     recycled_receipt: `此收據授權批次屬 ${yesterdayDate} 營業日且附雨天備註，並非案發當晚（${todayDate}）之消費紀錄。`,
   };
-  const chipDeviceLabelByTrick: Record<TrickSubtype, string> = {
-    clock_tamper: '門禁終端晶片',
-    proxy_checkin: '門禁與監控儲存卡',
-    forged_access: '門禁加密驗證晶片',
-    delayed_device: '終端排程紀錄晶片',
-    loop_recording: '監控影像儲存卡',
-    death_time_shift: '環境溫控紀錄模組',
-    secret_route: '通道巡檢感應模組',
-    double_decoy: '走廊監測感應模組',
-    staged_discovery: '裝置雲端佇列模組',
-    recycled_receipt: '商戶收銀核驗單據',
-  };
   evChip.chipView = {
-    deviceLabel: chipDeviceLabelByTrick[trickSubtype],
+    deviceLabel: evChip.title,
     uidPreview:
       trickSubtype === 'forged_access'
         ? `${killerFakeSerial}`
@@ -3649,9 +3704,26 @@ function buildCaseAttempt(
           forensicEventRows: clockTamperEvents,
         }
       : {}),
-    forensicRows: chipForensicRowsByTrick[trickSubtype],
-    forensicConclusion: chipConclusionByTrick[trickSubtype],
+    forensicRows: [
+      ...(chipForensicRowsByTrick[trickSubtype] ?? []),
+      {
+        label: '死亡窗口現場在場紀錄',
+        value: `${deathWindow}，${pack.crimeZone}在場測量 1 人，身高 ${killer.heightCm} cm、慣用${killer.handedness === 'left' ? '左手' : '右手'}；同段錄得${killer.name}名下${pack.cardLabel}正本序號 ${serialMap[killer.id]}。其餘關係人該時段出入紀錄均不在${pack.crimeZone}。`,
+        isAnomaly: true,
+      },
+    ],
+    forensicConclusion: `${chipConclusionByTrick[trickSubtype]} 死亡窗口現場紀錄可與嫌疑人檔案及${pack.cardLabel}正本序號對照。`,
   };
+  const deathWindowSceneRecord = `${deathWindow}，${pack.crimeZone}在場測量 1 人，身高 ${killer.heightCm} cm、慣用${killer.handedness === 'left' ? '左手' : '右手'}；同段錄得${killer.name}名下${pack.cardLabel}正本序號 ${serialMap[killer.id]}。其餘關係人該時段出入紀錄均不在${pack.crimeZone}。`;
+  if (evChip.labResult) {
+    evChip.labResult.summary = `${evChip.labResult.summary} 死亡窗口現場在場紀錄：${deathWindowSceneRecord}`;
+  }
+  if (trickSubtype === 'clock_tamper' && evChip.chipView?.forensicStatusLines) {
+    evChip.chipView.forensicStatusLines.push({
+      text: `死亡窗口現場在場紀錄：${deathWindowSceneRecord}`,
+      isHighlight: true,
+    });
+  }
 
   // Attach warm aged PaperDocCard views to all paper documents (motive doc, decoy motive, paper red herrings/noise)
   const attachPaperView = (ev: EvidenceItem) => {
@@ -4121,12 +4193,16 @@ export function generateVerifiedCaseV3(
   difficulty: Exclude<Difficulty, 'tutorial'>,
   nameTheme: NameTheme = 'hk'
 ): CaseData {
+  const pinnedTrick = pickPinnedTrick(seed, difficulty, nameTheme);
   for (let attempt = 0; attempt < 50; attempt++) {
-    const candidate = { ...buildCaseAttempt(seed, difficulty, attempt, nameTheme), nameTheme };
+    const candidate = {
+      ...buildCaseAttempt(seed, difficulty, attempt, nameTheme, pinnedTrick),
+      nameTheme,
+    };
     const report = solveCase(candidate);
     if (report.pass) {
       return candidate;
     }
   }
-  return { ...buildCaseAttempt(seed, difficulty, 0, nameTheme), nameTheme };
+  return { ...buildCaseAttempt(seed, difficulty, 0, nameTheme, pinnedTrick), nameTheme };
 }

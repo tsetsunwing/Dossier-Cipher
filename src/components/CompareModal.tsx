@@ -234,6 +234,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
           </aside>
 
           {/* Right Comparison Stage */}
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-5">
             <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-4 items-start">
               {/* Slot A */}
@@ -345,10 +346,12 @@ export const CompareModal: React.FC<CompareModalProps> = ({
               </div>
             </div>
 
-            {/* Conflict Reason Selector */}
-            <div className="pt-4 border-t border-[#253040] space-y-3">
+            </div>
+
+            {/* Conflict Reason Selector stays visible without scrolling the evidence cards */}
+            <div className="shrink-0 border-t border-[#253040] bg-[#111720] px-4 sm:px-6 py-3 space-y-2.5">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="font-serif-tc text-[15.5px] font-bold text-[#F4EFE6]">
+                <h3 className="font-serif-tc text-[15px] font-bold text-[#F4EFE6]">
                   判定兩項證據的衝突原因
                 </h3>
                 {!itemA || !itemB ? (
@@ -372,7 +375,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 {CONFLICT_REASONS.map((r) => {
                   const ready = Boolean(itemA && itemB);
                   return (
@@ -381,12 +384,12 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                       type="button"
                       disabled={!ready}
                       onClick={() => itemA && itemB && onConfirmCombine(itemA.id, itemB.id, r.id)}
-                      className="text-left p-3.5 bg-[#151C26] hover:bg-[#1E2938] disabled:opacity-45 disabled:hover:bg-[#151C26] border border-[#2B3646] hover:border-[#C9A063] transition-colors space-y-1"
+                      className="text-left px-3 py-2.5 bg-[#151C26] hover:bg-[#1E2938] disabled:opacity-45 disabled:hover:bg-[#151C26] border border-[#2B3646] hover:border-[#C9A063] transition-colors"
                     >
-                      <span className="block text-[14px] font-semibold text-[#F4EFE6]">
+                      <span className="block text-[13.5px] font-semibold text-[#F4EFE6]">
                         {r.label}
                       </span>
-                      <span className="block text-[11.5px] text-[#9AA8BA] leading-snug">
+                      <span className="block text-[11px] text-[#9AA8BA] leading-snug">
                         {r.desc}
                       </span>
                     </button>
