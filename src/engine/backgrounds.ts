@@ -297,7 +297,7 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
       { id: 'off_cabinet', label: '鐵皮文件櫃', zone: 'secondary', x: 90, y: 72, allowedCategories: ['paper_doc', 'receipt'], observation: '最下層抽屜已上鎖，鑰匙孔周圍無刮花或暴力撬開痕跡。' },
       { id: 'off_bin', label: '影印角廢紙簍', zone: 'secondary', x: 31, y: 74, allowedCategories: ['paper_doc', 'receipt'], observation: '內部大多為碎紙條與折皺的會議草稿，底部隱約可見紙質單據。' },
       { id: 'off_glass', label: '茶水間儲物檯', zone: 'secondary', x: 65, y: 66, allowedCategories: ['weapon', 'paper_doc', 'receipt'], observation: '檯面留有數張未收妥的個人單據與影印紙張。' },
-      { id: 'off_stair', label: '後樓梯逃生門', zone: 'secondary', x: 85, y: 38, allowedCategories: [], observation: '防火推門門底墊有潮濕鞋印，該出口未連接電子讀卡系統。' },
+      { id: 'off_stair', label: '後樓梯逃生門', zone: 'secondary', x: 85, y: 38, allowedCategories: [], observation: '此門通往後樓梯逃生梯，門檻乾燥無明顯腳印，並非連接辦公區與董事辦公室的後勤服務通道消防門。' },
     ],
     noiseItems: [
       {

@@ -89,7 +89,7 @@ export const StorageChipCard: React.FC<StorageChipCardProps> = ({
       onDragLeave={onDragLeave}
       onDrop={onDrop}
       onClick={onClick}
-      className={`@container border border-[#3A495C] bg-gradient-to-br from-[#16202C] via-[#111822] to-[#0C1118] text-[#E6EDF5] overflow-hidden ${ringClass} ${
+      className={`@container w-full max-w-full border border-[#3A495C] bg-gradient-to-br from-[#16202C] via-[#111822] to-[#0C1118] text-[#E6EDF5] overflow-x-auto ${ringClass} ${
         justStamped ? 'animate-card-stamp' : ''
       } ${draggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
     >
@@ -133,7 +133,7 @@ export const StorageChipCard: React.FC<StorageChipCardProps> = ({
           </p>
 
           <div className="border border-[#243244] bg-[#0A1017] px-3.5 py-3 font-mono-tabular text-[12px] leading-relaxed overflow-x-auto">
-            <div className="space-y-1.5 min-w-max">
+            <div className="space-y-1.5 min-w-0">
               {view.surfaceRows.map((row, idx) => (
                 <div
                   key={idx}

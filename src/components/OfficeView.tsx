@@ -489,7 +489,7 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
               activeItem.role !== 'contradiction';
 
             return (
-              <div className="space-y-3 min-w-0">
+              <div className="space-y-3 min-w-0 max-w-full overflow-x-auto">
                 <EvidenceCard
                   item={activeItem}
                   isAnalyzed={session.analyzedEvidenceIds.includes(activeItem.id)}

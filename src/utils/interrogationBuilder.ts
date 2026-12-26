@@ -119,7 +119,11 @@ export function buildCategorizedTopics(
   };
 
   const deathStartRaw = caseData.deathWindow.split('–')[0]?.trim() || caseData.killTime;
+  const deathEndRaw = caseData.deathWindow.split('–')[1]?.trim() || caseData.killTime;
   const deathStartMin = parseCaseOvernightMin(deathStartRaw);
+  const deathEndMin = parseCaseOvernightMin(deathEndRaw);
+  const actualKillMin = parseCaseOvernightMin(caseData.killTime);
+  const chipAnalyzedForWindow = analyzed.has('EV-CHIP');
   const killerLeaveMin = deathStartMin - 15;
   const killerLeaveTime = fmtHhMm(killerLeaveMin);
   const truthEvtForSuspect = (caseData.truth ?? []).find(
@@ -129,6 +133,16 @@ export function buildCategorizedTopics(
     ? truthEvtForSuspect.minutes
     : deathStartMin - 20;
   const innLastTime = fmtHhMm(innLastMin);
+  const statedFallsInReportedWindow = innLastMin >= deathStartMin && innLastMin <= deathEndMin;
+  const statedFallsInActualWindow =
+    chipAnalyzedForWindow &&
+    caseData.trickSubtype === 'death_time_shift' &&
+    innLastMin >= actualKillMin - 5 &&
+    innLastMin <= actualKillMin + 5;
+  const innocentWindowNote =
+    !suspect.isKiller && (statedFallsInReportedWindow || statedFallsInActualWindow)
+      ? `不過 ${innLastTime} 落在${statedFallsInActualWindow && !statedFallsInReportedWindow ? '化驗修正後的' : ''}死亡窗口之內。我當時人在${truthEvtForSuspect?.location ?? '自己崗位'}，並沒有進入${caseData.crimeZone}；這句行蹤只說明我離開附近的時間，不能當成我在案發房間。`
+      : '';
 
   const list: ExpandedTopic[] = [];
 
@@ -153,12 +167,12 @@ export function buildCategorizedTopics(
           anxious: `「……應該、應該係 ${killerLeaveTime} 左右啦，我大概 ${fmtHhMm(killerLeaveMin + 4)} 行開嗰陣走廊冇乜人，所以未必有其他人記得。」`,
           gossipy: `「${killerLeaveTime} 前後我喺附近見過佢一次，不過 ${fmtHhMm(killerLeaveMin + 4)} 左右就閃開咗，我平時行路快你知唔知。」`,
         })
-      : getPersonalityReply(personality, {
+      : `${getPersonalityReply(personality, {
           composed: `「我早啲時候大概 ${innLastTime} 就返去自己崗位整理嘢，未再見過${caseData.victimName}，應該可以核對出入紀錄。」`,
           defensive: `「大約 ${innLastTime} 我已經行開做自己嘢，之後完全冇再行近嗰邊，你查紀錄穩陣啲啦。」`,
           anxious: `「我記性唔算好好……但大概 ${innLastTime} 左右已經走開咗，肯定早過出事嗰段時間。」`,
           gossipy: `「我 ${innLastTime} 左右已經提早行開咗啦，嗰晚氣氛怪怪地我都唔想留太耐。」`,
-        }),
+        }).replace(/」$/, '')}${innocentWindowNote ? ` ${innocentWindowNote}` : ''}」`,
     locked: false,
   });
 
@@ -341,12 +355,36 @@ export function buildCategorizedTopics(
     },
   };
   const tgtMeta = targetedMetaByTrick[caseData.trickSubtype];
+  const chipEv = caseData.evidence.find((e) => e.id === 'EV-CHIP');
+  const proxyMeasure = chipEv?.labResult?.extraRows?.find((row) =>
+    (row.colA ?? '').includes(caseData.alibiZone)
+  );
+  const measuredHeight = Number(String(proxyMeasure?.colC ?? '').replace(/[^\d]/g, ''));
+  const measuredHand: 'left' | 'right' | null = proxyMeasure?.colD?.includes('左')
+    ? 'left'
+    : proxyMeasure?.colD?.includes('右')
+      ? 'right'
+      : null;
+  const readingMatchesSuspect =
+    caseData.trickSubtype === 'proxy_checkin' &&
+    Number.isFinite(measuredHeight) &&
+    measuredHeight > 0 &&
+    suspect.heightCm === measuredHeight &&
+    suspect.handedness === measuredHand;
+  const targetedQuestion = readingMatchesSuspect
+    ? `化驗量度出當時喺「${caseData.alibiZone}」刷卡嘅人身高同慣用手都同你吻合（${measuredHeight} cm、${measuredHand === 'left' ? '左手' : '右手'}）。門禁卡主卻係另一個人，你點解釋？`
+    : tgtMeta.question;
+  const targetedInnocentReply = readingMatchesSuspect
+    ? suspect.revealEvidenceIdOnConfront
+      ? `「讀數同我嘅身高同慣用手吻合，我無得否認當時係我喺度刷卡。卡主唔係我，係因為我幫人代拍。先前我唔敢講。」`
+      : `「讀數所寫嘅身高同慣用手同我吻合，但嗰次刷卡唔係我做嘅。你可以再對照出入紀錄同我當時所在位置。」`
+    : `「如果呢份客觀紀錄真係同預期唔同，咁我都要重新諗下當時情況。不過我一直講嘅都係實話。」`;
 
   list.push({
     id: 'tgt_spacetime_chip',
     category: 'targeted',
     label: tgtMeta.label,
-    questionLine: tgtMeta.question,
+    questionLine: targetedQuestion,
     replyLine: suspect.isKiller
       ? getPersonalityReply(personality, {
           composed: tgtMeta.excuse,
@@ -354,7 +392,7 @@ export function buildCategorizedTopics(
           anxious: `「點解、點解會咁嘅……我都唔知點解份紀錄會變成咁……」`,
           gossipy: `「系統同環境出異常邊個估到啫，可能係其他人搞鬼，點可以淨係咬住我？」`,
         })
-      : `「如果呢份客觀紀錄真係同預期唔同，咁我都要重新諗下當時情況。不過我一直講嘅都係實話。」`,
+      : targetedInnocentReply,
     locked: !(hasChipAnalyzed && hasAskedAlibi),
     lockedReason: !hasAskedAlibi
       ? '需先詢問「案發時段行蹤與不在場證明」'

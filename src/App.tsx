@@ -159,6 +159,27 @@ export function App() {
     saveSession(next);
   };
 
+  const applyWitnessStatementUpdates = (generated: CaseData, updatedIds: string[]): CaseData => {
+    const witness = generated.suspects.find((s) => s.revealEvidenceIdOnConfront);
+    if (!witness || !updatedIds.includes(witness.id)) return generated;
+    const reveal = generated.evidence.find((item) => item.id === 'EV-W-REVEAL');
+    return {
+      ...generated,
+      evidence: generated.evidence.map((item) => {
+        if (item.id !== 'EV-T-INN-0') return item;
+        return {
+          ...item,
+          subtitle: '警署筆錄 · 承認後更正',
+          description: `${witness.name}承認先前隱瞞，並交出「${reveal?.title ?? '相關紀錄'}」。${witness.updatedAlibiLine}`,
+          data: {
+            ...item.data,
+            quote: witness.updatedAlibiLine,
+          },
+        };
+      }),
+    };
+  };
+
   const launchCase = (generated: CaseData) => {
     const fresh = makeFreshSession(generated);
     setCaseData(generated);
@@ -200,7 +221,7 @@ export function App() {
       session.isTutorial || session.difficulty === 'tutorial'
         ? buildTutorialCase()
         : generateVerifiedCaseV3(session.seed, session.difficulty, session.nameTheme ?? 'hk');
-    setCaseData(rebuilt);
+    setCaseData(applyWitnessStatementUpdates(rebuilt, session.updatedSuspectIds ?? []));
     setPhase('playing');
     setFeedbackBanner(null);
   };
@@ -491,7 +512,7 @@ export function App() {
       labComparisons: [...existing, record],
       recentStampId: evidenceId,
     });
-    showToast(isMatch ? 'hit' : 'info', `${note}（AP -1）`);
+    showToast('info', `${note}（AP -1）`);
   };
 
   // Police Station topic questioning (unified AP -1, ask once only -> appended permanently)
@@ -593,6 +614,14 @@ export function App() {
       (session.labComparisons ?? []).some(
         (r) => r.evidenceId === ev.id && r.personId === suspect.id && r.isMatch
       );
+    const presentableIds = new Set(suspect.confrontEvidenceIds);
+    if (!suspect.isKiller && suspect.revealEvidenceIdOnConfront) {
+      presentableIds.add('EV-CHIP');
+      presentableIds.add('EV-RH-1');
+      presentableIds.add('EV-W-REVEAL');
+      presentableIds.add('CX-1');
+      presentableIds.add('CX-2');
+    }
 
     let result: 'contradiction' | 'key_evidence' | 'red_herring' | 'miss' = 'miss';
     let reaction = customReaction?.line ?? suspect.confrontReactions.onIrrelevant.line;
@@ -618,18 +647,42 @@ export function App() {
           customReaction?.expression ?? suspect.confrontReactions.onKeyEvidence.expression;
         delta = 0;
       }
-    } else if (suspect.confrontEvidenceIds.includes(ev.id)) {
+    } else if (presentableIds.has(ev.id) || suspect.confrontEvidenceIds.includes(ev.id)) {
       result = 'red_herring';
-      reaction =
+      const primary =
         (matchedInLab && customReaction?.matchedLine) ||
         customReaction?.line ||
         suspect.confrontReactions.onRedHerring.line;
+      const revealId = suspect.revealEvidenceIdOnConfront;
+      const revealAlready =
+        Boolean(revealId) && session.collectedEvidenceIds.includes(revealId!);
+      const chipItem = caseData.evidence.find((item) => item.id === 'EV-CHIP');
+      const extraSentences: string[] = [];
+      const revealItem = revealId
+        ? caseData.evidence.find((item) => item.id === revealId)
+        : null;
+      if (revealId && !revealAlready && ev.id !== revealId) {
+        if (ev.id === 'EV-CHIP' && revealItem) {
+          extraSentences.push(
+            `另外，至於 ${revealItem.code}「${revealItem.title}」：${suspect.updatedAlibiLine}`
+          );
+        } else if (ev.id === 'EV-RH-1' && chipItem) {
+          extraSentences.push(
+            `另外，關於 ${chipItem.code}「${chipItem.title}」：${suspect.updatedAlibiLine}`
+          );
+        } else if ((ev.id === 'CX-1' || ev.id === 'CX-2') && chipItem) {
+          extraSentences.push(
+            `另外，關於 ${chipItem.code}「${chipItem.title}」：${suspect.updatedAlibiLine}`
+          );
+        }
+      }
+      reaction = [primary, ...extraSentences].filter(Boolean).join(' ');
       expression =
         customReaction?.expression ?? suspect.confrontReactions.onRedHerring.expression;
       delta = 0;
       markUpdated = true;
-      if (suspect.revealEvidenceIdOnConfront) {
-        revealedEvidenceId = suspect.revealEvidenceIdOnConfront;
+      if (revealId) {
+        revealedEvidenceId = revealId;
       }
     }
 
@@ -727,6 +780,10 @@ export function App() {
     }
 
     commitSession(nextSession);
+
+    if (markUpdated && !suspect.isKiller && suspect.revealEvidenceIdOnConfront) {
+      setCaseData((prev) => (prev ? applyWitnessStatementUpdates(prev, [suspect.id]) : prev));
+    }
 
     if (isNewReveal && revealedEvObj) {
       showToast('hit', `獲得新線索：${revealedEvObj.code}「${revealedEvObj.title}」已送回偵探事務所。`);
@@ -1114,6 +1171,7 @@ export function App() {
           maxAp={session.maxAp}
           onChangeLocation={(loc) => {
             if (!session.callAccepted && loc !== 'office') return;
+            setFeedbackBanner(null);
             commitSession({ ...session, location: loc, selectedEvidenceId: null });
           }}
           onOpenAccuse={() => {
@@ -1174,9 +1232,10 @@ export function App() {
               onCancelCombine={() => commitSession({ ...session, pendingCombineIds: null })}
               onCancelSelect={() => commitSession({ ...session, selectedEvidenceId: null })}
               onInspectEvidence={setInspectedItem}
-              onOpenLocation={(loc) =>
-                commitSession({ ...session, location: loc, selectedEvidenceId: null })
-              }
+              onOpenLocation={(loc) => {
+                setFeedbackBanner(null);
+                commitSession({ ...session, location: loc, selectedEvidenceId: null });
+              }}
               onOpenHandbook={() => setHandbookOpen(true)}
               onOpenHistory={() => setHistoryOpen(true)}
             />
@@ -1192,9 +1251,10 @@ export function App() {
               onDismissIntro={() => commitSession({ ...session, sceneIntroSeen: true })}
               onInspectHotspot={handleInspectHotspot}
               onCollectAction={handleCollectAction}
-              onGoLocation={(loc) =>
-                commitSession({ ...session, location: loc, selectedEvidenceId: null })
-              }
+              onGoLocation={(loc) => {
+                setFeedbackBanner(null);
+                commitSession({ ...session, location: loc, selectedEvidenceId: null });
+              }}
             />
           )}
 
