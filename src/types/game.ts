@@ -154,7 +154,34 @@ export interface TimelineEventEntry {
   requiresLab?: boolean;
   layer?: 'surface' | 'revised';
   supersededByEvidenceId?: string;
+  verificationNote?: string;
+  verifiedState?: 'verified' | 'contradicted';
 }
+
+export type EvidenceSampleKind = 'stain' | 'fingerprint' | 'fiber' | 'dna';
+
+export interface EvidenceSample {
+  id: string; // Case-wide continuous ID: STN-01, FP-01, FIB-01, DNA-01
+  kind: EvidenceSampleKind;
+  sourceEvidenceId: string;
+  locationDesc: string; // e.g., 邊緣殘跡 / 日常握持側 / 施力血跡層
+  layerNote?: string; // e.g., 乾燥底層 / 血跡表層滑痕
+  isForceLayer?: boolean; // True for murder-force fingerprint layer
+  isBlood?: boolean; // True if stain is actual blood post-lab
+  confirmedMaterial?: string; // e.g., 血跡 / 紅酒與茶漬 / 深色顏料
+  matchesVictim?: boolean;
+  matchesSuspectId?: string;
+}
+
+export type EvidenceCardStyle =
+  | 'chip'
+  | 'receipt'
+  | 'device_log'
+  | 'temp_log'
+  | 'door_mag'
+  | 'fiber_bag';
+
+export type WeaponDisposition = 'wiped_return' | 'hidden_corner' | 'improvised_rush';
 
 export interface ForensicComparisonResult {
   id: string;
@@ -162,7 +189,10 @@ export interface ForensicComparisonResult {
   personId: string; // 'victim' or suspect id
   personName: string;
   isMatch: boolean;
-  matchKind: 'blood' | 'fingerprint' | 'none';
+  matchKind: 'blood' | 'fingerprint' | 'stain' | 'fiber' | 'dna' | 'none';
+  sampleId?: string;
+  sampleKind?: EvidenceSampleKind;
+  isForceLayer?: boolean;
   note: string; // Written Traditional Chinese
 }
 
@@ -183,6 +213,7 @@ export interface StorageChipView {
   surfaceStatus: string; // Neutral pre-lab status e.g. 系統顯示有效
   surfaceSubtitle?: string; // e.g., 終端自行寫入的刷卡紀錄（本地時鐘）
   surfaceHint?: string; // Footer note for surface panel
+  surfaceHeaders?: [string, string, string];
   surfaceRows: { time: string; zone: string; subject: string; note?: string }[];
   forensicStatusTitle?: string; // e.g., 本地時鐘狀態
   forensicStatusLines?: { text: string; isHighlight?: boolean }[];
@@ -198,6 +229,12 @@ export interface PaperDocView {
   stampLabel: string; // e.g., 內部稽核 / 未寄出副本 / 影印檔案
   dateStamp: string; // YYYY-MM-DD
   headerLines: { label: string; value: string }[];
+  logTable?: {
+    caption?: string;
+    headers: string[];
+    rows: { cells: string[] }[];
+    footnote?: string;
+  };
   paragraphs: { text: string; flagNote?: string }[]; // flagNote only revealed post-lab in annotated mode
   signOff: string;
   forensicNotes: string[]; // Objective lab basis (ink, paper batch, registry, cross-ref)
@@ -223,9 +260,15 @@ export interface EvidenceItem {
   canMatchSample?: boolean; // True if extracted biological/fingerprint sample supports interactive Lab matching
   matchesSuspectId?: string; // Hidden truth for Lab comparison matching
   matchesVictim?: boolean; // Hidden truth for victim bloodstain Lab comparison
-  sampleLabels?: string[]; // Neutral sample IDs extracted by Lab (e.g. BLD-01, FP-01)
+  sampleLabels?: string[]; // Neutral continuous sample IDs extracted by Lab (e.g. STN-01, FP-01)
+  samples?: EvidenceSample[]; // Structured continuous samples tied to sourceEvidenceId
+  woundMatchNote?: string; // Forensic wound/shape correlation description
+  woundMatchesVictimInjury?: boolean; // True when forensic wound shape matches victim injury
+  weaponDisposition?: WeaponDisposition;
+  mentionedSuspectIds?: string[]; // Suspects explicitly named in this evidence card
   supportsMotiveOf?: string[]; // Suspect IDs whose motive this evidence documents
   isDecoyWeapon?: boolean; // Convincing secondary object with innocent suspect's fingerprint
+  cardStyle?: EvidenceCardStyle; // Distinguishes chips from paper receipts / logs / fiber bags
   timelineEvents?: TimelineEventEntry[];
   labResult?: LabAnalysisResult;
   chipView?: StorageChipView;
@@ -335,6 +378,11 @@ export interface CaseSolution {
   requiredContradictionIds: string[]; // At least one must be discovered & attached
   summary: string; // Written Traditional Chinese
   trickExplanation: string; // Written Traditional Chinese
+  narrative?: {
+    cause: string; // 【起因】
+    execution: string; // 【過程】
+    coverUp: string; // 【收拾】
+  };
 }
 
 export interface CaseData {
@@ -357,6 +405,9 @@ export interface CaseData {
   alibiZone: string;
   killTime: string;
   deathWindow: string;
+  caseDate?: string; // ISO YYYY-MM-DD of the crime night
+  caseWeekday?: string; // e.g., 週三
+  weatherText?: string; // Unified case-wide weather description
   briefingSummary: string; // Written Traditional Chinese
   policeCallIntro: string; // Cantonese
   policeCallTopics: PoliceCallTopic[];
@@ -416,6 +467,7 @@ export interface ActiveSession {
   labUsesUsed: number;
   labComparisons?: ForensicComparisonResult[];
   collectedEvidenceIds: string[];
+  readEvidenceIds?: string[];
   analyzedEvidenceIds: string[];
   inspectedHotspotIds: string[];
   hotspotActionsByHotspot?: Record<string, SceneAction[]>; // Tracks observe/check/collect done per hotspot

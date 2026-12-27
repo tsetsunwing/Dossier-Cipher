@@ -48,7 +48,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <img
           src={ASSETS.rainyWindow}
           alt="雨夜窗景"
-          referrerPolicy="no-referrer"
           onError={() => setBgFailed(true)}
           className="absolute inset-0 w-full h-full object-cover opacity-40 pointer-events-none"
         />

@@ -68,6 +68,7 @@ function makeFreshSession(caseData: CaseData): ActiveSession {
     labUsesUsed: 0,
     labComparisons: [],
     collectedEvidenceIds: introIds, // only preliminary report available after accepting call
+    readEvidenceIds: [],
     analyzedEvidenceIds: [],
     inspectedHotspotIds: [],
     hotspotActionsByHotspot: {},
@@ -240,6 +241,31 @@ export function App() {
     [visibleEvidence]
   );
 
+  const unreadEvidenceIds = useMemo<string[]>(() => {
+    if (!session) return [];
+    const readSet = new Set(session.readEvidenceIds ?? []);
+    return visibleEvidence.filter((e) => !readSet.has(e.id)).map((e) => e.id);
+  }, [visibleEvidence, session]);
+
+  const markEvidenceRead = (evidenceId: string) => {
+    setSession((prev) => {
+      if (!prev) return prev;
+      const existing = prev.readEvidenceIds ?? [];
+      if (existing.includes(evidenceId)) return prev;
+      const next: ActiveSession = {
+        ...prev,
+        readEvidenceIds: [...existing, evidenceId],
+      };
+      saveSession(next);
+      return next;
+    });
+  };
+
+  const handleInspectEvidenceModal = (item: EvidenceItem) => {
+    markEvidenceRead(item.id);
+    setInspectedItem(item);
+  };
+
   const finishCase = (nextSession: ActiveSession, result: VerdictResult) => {
     if (!caseData) return;
     saveSession(null);
@@ -343,8 +369,8 @@ export function App() {
         return {
           ok: true,
           message: hs.evidenceId
-            ? hs.observeDetail || hs.checkDetail || '已完成檢視。'
-            : `排除結果：${hs.observation}`,
+            ? '已完成細緻檢視，詳情已記錄於上方卡片，現可決定是否收存。'
+            : '已完成細緻檢視，此處已排除，無需收存。',
           evidence: null,
         };
       }
@@ -369,14 +395,13 @@ export function App() {
       if (!hs.evidenceId) {
         return {
           ok: true,
-          message: `檢視完畢：${hs.observation}`,
+          message: '細緻檢視完成（-1 AP）：此處已排除，無需收存物件。',
           evidence: null,
         };
       }
-      const mergedNote = [hs.observeDetail, hs.checkDetail].filter(Boolean).join(' ');
       return {
         ok: true,
-        message: mergedNote ? `檢視結果：${mergedNote}` : '已完成細緻檢視，現在可決定是否收存。',
+        message: '細緻檢視完成（-1 AP）：已發現可查核物件，可選擇是否收存。',
         evidence: null,
       };
     }
@@ -453,8 +478,8 @@ export function App() {
     showToast('info', '化驗初檢已完成（AP -2）。');
   };
 
-  // Interactive Forensic Lab sample matching (unified AP -1)
-  const handleCompareSample = (evidenceId: string, personId: string) => {
+  // Interactive Forensic Lab sample matching (unified AP -1, supports continuous per-sample IDs & dual-layer fingerprints)
+  const handleCompareSample = (evidenceId: string, personId: string, sampleId?: string) => {
     if (!caseData || !session) return;
     if (!session.analyzedEvidenceIds.includes(evidenceId)) {
       showToast('info', '請先於「證物初檢」完成該證物的樣本提取。');
@@ -463,8 +488,20 @@ export function App() {
     const ev = caseData.evidence.find((e) => e.id === evidenceId);
     if (!ev || !ev.canMatchSample) return;
 
+    const sample =
+      ev.samples && ev.samples.length > 0
+        ? ev.samples.find((s) => s.id === sampleId) ?? ev.samples[0]
+        : null;
+
     const existing = session.labComparisons ?? [];
-    if (existing.some((r) => r.evidenceId === evidenceId && r.personId === personId)) {
+    if (
+      existing.some(
+        (r) =>
+          r.evidenceId === evidenceId &&
+          r.personId === personId &&
+          (sample ? r.sampleId === sample.id : true)
+      )
+    ) {
       showToast('info', '此組樣本比對紀錄已存在於化驗檔案。');
       return;
     }
@@ -477,28 +514,67 @@ export function App() {
     let isMatch = false;
     let matchKind: ForensicComparisonResult['matchKind'] = 'none';
     let note = '';
+    const isForceLayer = sample?.kind === 'fingerprint' ? Boolean(sample.isForceLayer) : undefined;
 
     if (personId === 'victim') {
       personName = caseData.victimName;
-      isMatch = Boolean(ev.matchesVictim);
-      matchKind = 'blood';
-      note = isMatch
-        ? `BLD-01 血跡樣本與死者${caseData.victimName}之 DNA 基因圖譜高度吻合。`
-        : `BLD-01 血跡樣本與死者${caseData.victimName}之 DNA 基因圖譜不吻合。`;
+      if (sample) {
+        if (sample.isBlood === false) {
+          isMatch = false;
+          matchKind = 'stain';
+          note = `${sample.id}（${sample.locationDesc}）經確認為${sample.confirmedMaterial ?? '非生物殘留'}，非血液，與死者${caseData.victimName}無生物吻合。`;
+        } else {
+          isMatch = Boolean(sample.matchesVictim);
+          matchKind = sample.kind === 'dna' ? 'dna' : sample.kind === 'stain' ? 'stain' : 'blood';
+          note = isMatch
+            ? `${sample.id}（${sample.locationDesc}）與死者${caseData.victimName}之 DNA 基因圖譜高度吻合。`
+            : `${sample.id}（${sample.locationDesc}）與死者${caseData.victimName}之 DNA 基因圖譜不吻合。`;
+        }
+      } else {
+        isMatch = Boolean(ev.matchesVictim);
+        matchKind = 'blood';
+        note = isMatch
+          ? `${ev.code} 生物跡痕樣本與死者${caseData.victimName}之 DNA 基因圖譜高度吻合。`
+          : `${ev.code} 生物跡痕樣本與死者${caseData.victimName}之 DNA 基因圖譜不吻合。`;
+      }
     } else {
       const suspect = caseData.suspects.find((s) => s.id === personId);
       if (!suspect) return;
       personName = suspect.name;
-      isMatch = ev.matchesSuspectId === suspect.id;
-      matchKind = 'fingerprint';
-      note = isMatch
-        ? `FP-01 握持面潛伏指紋與${suspect.name}之紋線特徵高度吻合。`
-        : `FP-01 握持面潛伏指紋與${suspect.name}之紋線特徵不吻合。`;
+      if (sample) {
+        if (sample.kind === 'fingerprint') {
+          matchKind = 'fingerprint';
+          isMatch = sample.matchesSuspectId === suspect.id;
+          const layerText = sample.isForceLayer ? '表層拖痕上方殘紋' : '乾燥底層紋路';
+          note = isMatch
+            ? `${sample.id}（${layerText}）與${suspect.name}之紋線特徵高度吻合。`
+            : `${sample.id}（${layerText}）與${suspect.name}之紋線特徵不吻合。`;
+        } else if (sample.isBlood === false) {
+          isMatch = false;
+          matchKind = 'stain';
+          note = `${sample.id} 經確認為${sample.confirmedMaterial ?? '非生物殘留'}，與${suspect.name}無生物吻合。`;
+        } else {
+          isMatch = sample.matchesSuspectId === suspect.id;
+          matchKind = sample.kind === 'dna' ? 'dna' : sample.kind === 'fiber' ? 'fiber' : 'stain';
+          note = isMatch
+            ? `${sample.id}（${sample.locationDesc}）與${suspect.name}之樣本特徵吻合。`
+            : `${sample.id}（${sample.locationDesc}）與${suspect.name}之樣本特徵不吻合。`;
+        }
+      } else {
+        isMatch = ev.matchesSuspectId === suspect.id;
+        matchKind = 'fingerprint';
+        note = isMatch
+          ? `${ev.code} 握持面潛伏指紋與${suspect.name}之紋線特徵高度吻合。`
+          : `${ev.code} 握持面潛伏指紋與${suspect.name}之紋線特徵不吻合。`;
+      }
     }
 
     const record: ForensicComparisonResult = {
-      id: `cmp-${evidenceId}-${personId}-${Date.now()}`,
+      id: `cmp-${evidenceId}-${sample?.id ?? 'legacy'}-${personId}-${Date.now()}`,
       evidenceId,
+      sampleId: sample?.id,
+      sampleKind: sample?.kind,
+      isForceLayer,
       personId,
       personName,
       isMatch,
@@ -614,13 +690,18 @@ export function App() {
       (session.labComparisons ?? []).some(
         (r) => r.evidenceId === ev.id && r.personId === suspect.id && r.isMatch
       );
+    const evMentionsSuspect =
+      Boolean(ev.mentionedSuspectIds?.includes(suspect.id)) ||
+      `${ev.title} ${ev.description} ${ev.data.quote ?? ''}`.includes(suspect.name);
     const presentableIds = new Set(suspect.confrontEvidenceIds);
+    const isDirectWitnessTrigger =
+      !suspect.isKiller &&
+      Boolean(suspect.revealEvidenceIdOnConfront) &&
+      (ev.id === 'EV-CHIP' || ev.id === 'EV-RH-1' || ev.id === 'EV-W-REVEAL');
     if (!suspect.isKiller && suspect.revealEvidenceIdOnConfront) {
       presentableIds.add('EV-CHIP');
       presentableIds.add('EV-RH-1');
       presentableIds.add('EV-W-REVEAL');
-      presentableIds.add('CX-1');
-      presentableIds.add('CX-2');
     }
 
     let result: 'contradiction' | 'key_evidence' | 'red_herring' | 'miss' = 'miss';
@@ -646,6 +727,11 @@ export function App() {
         expression =
           customReaction?.expression ?? suspect.confrontReactions.onKeyEvidence.expression;
         delta = 0;
+      } else if (evMentionsSuspect) {
+        result = 'key_evidence';
+        reaction = `「呢份${ev.code}提過我個名又點？唔好單靠片面提及就亂扣帽子。」`;
+        expression = 'guarded';
+        delta = 0;
       }
     } else if (presentableIds.has(ev.id) || suspect.confrontEvidenceIds.includes(ev.id)) {
       result = 'red_herring';
@@ -661,16 +747,12 @@ export function App() {
       const revealItem = revealId
         ? caseData.evidence.find((item) => item.id === revealId)
         : null;
-      if (revealId && !revealAlready && ev.id !== revealId) {
+      if (isDirectWitnessTrigger && revealId && !revealAlready && ev.id !== revealId) {
         if (ev.id === 'EV-CHIP' && revealItem) {
           extraSentences.push(
             `另外，至於 ${revealItem.code}「${revealItem.title}」：${suspect.updatedAlibiLine}`
           );
         } else if (ev.id === 'EV-RH-1' && chipItem) {
-          extraSentences.push(
-            `另外，關於 ${chipItem.code}「${chipItem.title}」：${suspect.updatedAlibiLine}`
-          );
-        } else if ((ev.id === 'CX-1' || ev.id === 'CX-2') && chipItem) {
           extraSentences.push(
             `另外，關於 ${chipItem.code}「${chipItem.title}」：${suspect.updatedAlibiLine}`
           );
@@ -680,10 +762,20 @@ export function App() {
       expression =
         customReaction?.expression ?? suspect.confrontReactions.onRedHerring.expression;
       delta = 0;
-      markUpdated = true;
-      if (revealId) {
+      markUpdated = isDirectWitnessTrigger || suspect.confrontEvidenceIds.includes(ev.id);
+      if (isDirectWitnessTrigger && revealId) {
         revealedEvidenceId = revealId;
       }
+    } else if (evMentionsSuspect || ev.id === 'CX-1' || ev.id === 'CX-2') {
+      // Allow asking suspects about cards that explicitly name them (or contradictions) with zero AP penalty,
+      // WITHOUT auto-revealing M-01!
+      result = 'red_herring';
+      reaction =
+        ev.id === 'CX-1' || ev.id === 'CX-2'
+          ? `「呢份矛盾發現針對嘅唔係我嘅陳述，我都係第一次睇到，幫唔到你交代其他細節。」`
+          : `「${ev.code}確實有提到我，但佢同當晚命案無關，我手頭亦冇其他物證可以交俾你。」`;
+      expression = 'calm';
+      delta = 0;
     }
 
     const nextAp = Math.max(0, Math.min(session.maxAp, session.ap + delta));
@@ -1158,7 +1250,6 @@ export function App() {
         src={buildLocationBackdrop(session.location)}
         alt=""
         aria-hidden="true"
-        referrerPolicy="no-referrer"
         className="fixed inset-0 w-full h-full object-cover opacity-[0.16] pointer-events-none select-none transition-opacity duration-300"
       />
       <div className="fixed inset-0 bg-[#0D1219]/78 pointer-events-none" />
@@ -1169,6 +1260,7 @@ export function App() {
           callAccepted={session.callAccepted}
           ap={session.ap}
           maxAp={session.maxAp}
+          hasUnreadEvidence={unreadEvidenceIds.length > 0}
           onChangeLocation={(loc) => {
             if (!session.callAccepted && loc !== 'office') return;
             setFeedbackBanner(null);
@@ -1214,6 +1306,7 @@ export function App() {
               caseData={caseData}
               session={session}
               visibleEvidence={visibleEvidence}
+              unreadEvidenceIds={unreadEvidenceIds}
               onAskCallTopic={(tid) => {
                 if (session.callAskedTopicIds.includes(tid)) return;
                 commitSession({
@@ -1221,9 +1314,10 @@ export function App() {
                   callAskedTopicIds: [...session.callAskedTopicIds, tid],
                 });
               }}
-              onAcceptCall={() =>
-                commitSession({ ...session, callAccepted: true, location: 'scene' })
+              onAcceptCall={(target) =>
+                commitSession({ ...session, callAccepted: true, location: target })
               }
+              onMarkRead={markEvidenceRead}
               onRequestHint={handleRequestHint}
               onDismissHint={() => commitSession({ ...session, policeHintText: null })}
               onCardClick={handleCardClick}
@@ -1231,7 +1325,7 @@ export function App() {
               onConfirmCombine={handleConfirmCombine}
               onCancelCombine={() => commitSession({ ...session, pendingCombineIds: null })}
               onCancelSelect={() => commitSession({ ...session, selectedEvidenceId: null })}
-              onInspectEvidence={setInspectedItem}
+              onInspectEvidence={handleInspectEvidenceModal}
               onOpenLocation={(loc) => {
                 setFeedbackBanner(null);
                 commitSession({ ...session, location: loc, selectedEvidenceId: null });
@@ -1245,12 +1339,14 @@ export function App() {
             <SceneView
               caseData={caseData}
               session={session}
+              unreadEvidenceIds={unreadEvidenceIds}
               onChangeZone={(zone: SceneZone) =>
                 commitSession({ ...session, activeSceneZone: zone })
               }
               onDismissIntro={() => commitSession({ ...session, sceneIntroSeen: true })}
               onInspectHotspot={handleInspectHotspot}
               onCollectAction={handleCollectAction}
+              onInspectEvidence={handleInspectEvidenceModal}
               onGoLocation={(loc) => {
                 setFeedbackBanner(null);
                 commitSession({ ...session, location: loc, selectedEvidenceId: null });
@@ -1280,7 +1376,7 @@ export function App() {
               session={session}
               onSubmitToLab={handleSubmitToLab}
               onCompareSample={handleCompareSample}
-              onInspectEvidence={setInspectedItem}
+              onInspectEvidence={handleInspectEvidenceModal}
             />
           )}
         </main>

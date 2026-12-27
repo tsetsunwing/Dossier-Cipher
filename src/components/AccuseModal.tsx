@@ -149,6 +149,54 @@ export const AccuseModal: React.FC<AccuseModalProps> = ({
             const hasMatch = labComparisons.some(
               (r) => r.evidenceId === item.id && r.isMatch
             );
+            const hasVictimBio = labComparisons.some(
+              (r) => r.evidenceId === item.id && r.personId === 'victim' && r.isMatch
+            );
+            const hasAccusedForceFp =
+              Boolean(suspectId) &&
+              labComparisons.some(
+                (r) =>
+                  r.evidenceId === item.id &&
+                  r.personId === suspectId &&
+                  r.isMatch &&
+                  r.isForceLayer !== false
+              );
+            const hasAccusedDailyOnly =
+              Boolean(suspectId) &&
+              !hasAccusedForceFp &&
+              labComparisons.some(
+                (r) =>
+                  r.evidenceId === item.id &&
+                  r.personId === suspectId &&
+                  r.isMatch &&
+                  r.isForceLayer === false
+              );
+            const weaponBadge =
+              slot === 'weapon' && item.isPhysical
+                ? !analyzed
+                  ? '未化驗'
+                  : item.woundMatchNote && item.woundMatchesVictimInjury !== false && hasVictimBio && hasAccusedForceFp
+                    ? '三層完備'
+                    : hasAccusedDailyOnly
+                      ? '僅底層乾紋'
+                      : hasVictimBio
+                        ? '血跡吻合·待表層'
+                        : hasMatch
+                          ? '部分吻合'
+                          : '已化驗'
+                : item.isPhysical
+                  ? hasMatch
+                    ? '樣本吻合'
+                    : analyzed
+                      ? '已化驗'
+                      : '未化驗'
+                  : isCx
+                    ? '矛盾卡'
+                    : item.type === 'testimony'
+                      ? '口供'
+                      : item.type === 'device'
+                        ? '裝置'
+                        : '報告';
             return (
               <button
                 key={item.id}
@@ -175,21 +223,7 @@ export const AccuseModal: React.FC<AccuseModalProps> = ({
                     {item.code}
                   </span>
                   <span className="opacity-80">
-                    {isDisabled
-                      ? '已用於第4項'
-                      : item.isPhysical
-                        ? hasMatch
-                          ? '樣本吻合'
-                          : analyzed
-                            ? '已化驗'
-                            : '未化驗'
-                        : isCx
-                          ? '矛盾卡'
-                          : item.type === 'testimony'
-                            ? '口供'
-                            : item.type === 'device'
-                              ? '裝置'
-                              : '報告'}
+                    {isDisabled ? '已用於第4項' : weaponBadge}
                   </span>
                 </div>
                 <p className="text-[11.5px] font-medium truncate mt-0.5">{item.title}</p>
@@ -286,20 +320,33 @@ export const AccuseModal: React.FC<AccuseModalProps> = ({
               {renderCardPicker(
                 'motive',
                 '2. 作案動機（提交書證或關係人口供）',
-                `「我同${caseData.victimName}有咩深仇大恨？你有咩證據證明我有動機？」`,
+                selectedSuspect.isKiller
+                  ? `「我同${caseData.victimName}有咩深仇大恨？你有咩證據證明我有動機？」`
+                  : `「我平時都係照規矩做嘢，點解你覺得我有理由對${caseData.victimName}落手？」`,
                 motiveEvidenceId,
                 setMotiveEvidenceId,
                 motiveItems,
-                (item) =>
-                  caseData.solution.motiveEvidenceIds.includes(item.id)
-                    ? null
-                    : `${item.code} 與作案動機無關。請改選書證或關係人口供。`
+                (item) => {
+                  if (caseData.solution.motiveEvidenceIds.includes(item.id) && selectedSuspect.isKiller) {
+                    return null;
+                  }
+                  if (item.supportsMotiveOf && item.supportsMotiveOf.length > 0) {
+                    const names = item.supportsMotiveOf
+                      .map((id) => caseData.suspects.find((s) => s.id === id)?.name ?? id)
+                      .join('、');
+                    if (item.supportsMotiveOf.includes(selectedSuspect.id)) return null;
+                    return `${item.code} 實際指向「${names}」的動機，而非被指認者${selectedSuspect.name}。`;
+                  }
+                  return `${item.code} 並未支持任何嫌疑人的作案動機。`;
+                }
               )}
 
               {renderCardPicker(
                 'trick',
                 '3A. 不在場證明偽造手法（提交已化驗裝置紀錄或證人證物）',
-                `「我當晚明明有不在場紀錄，你憑咩話係我做假？」`,
+                selectedSuspect.isKiller
+                  ? `「我當晚明明有紀錄證明我唔喺現場，你憑咩話係我做假？」`
+                  : `「我講嘅行蹤全部都可以核對，邊有做過任何偽造手腳？」`,
                 trickEvidenceId,
                 setTrickEvidenceId,
                 trickItems,
@@ -318,22 +365,52 @@ export const AccuseModal: React.FC<AccuseModalProps> = ({
 
               {renderCardPicker(
                 'weapon',
-                '3B. 關鍵兇器（提交已完成化驗與樣本比對吻合之兇器）',
-                `「如果我真係兇手，兇器同化驗比對結果喺邊度？」`,
+                '3B. 關鍵兇器（須齊備：傷勢形狀＋死者跡痕＋被指認者施力層指紋）',
+                selectedSuspect.isKiller
+                  ? `「就算搵到物件，淨係得血跡定日常指紋就話係我動手？證據喺邊？」`
+                  : `「我有掂過呢件嘢都只係平常接觸，你憑咩證明係我用佢傷人？」`,
                 weaponEvidenceId,
                 setWeaponEvidenceId,
                 weaponItems,
                 (item) => {
                   if (item.id !== 'EV-WEAPON') {
-                    return `${item.code} 不是本案關鍵兇器。請改選已完成樣本比對的兇器物證。`;
+                    return `${item.code} 不是本案關鍵兇器。請改選已完成三層驗證的兇器物證。`;
                   }
                   if (!analyzedEvidenceIds.includes(item.id)) {
-                    return `${item.code} 尚未送交化驗所初檢。`;
+                    return `${item.code} 尚未送交化驗所初檢與傷勢形狀核對。`;
                   }
-                  if (!labComparisons.some((r) => r.evidenceId === item.id && r.isMatch)) {
-                    return `${item.code} 尚未完成吻合的血跡或指紋樣本比對。`;
+                  const hasVictimBio = labComparisons.some(
+                    (r) => r.evidenceId === item.id && r.personId === 'victim' && r.isMatch
+                  );
+                  const hasAccusedForceFp = labComparisons.some(
+                    (r) =>
+                      r.evidenceId === item.id &&
+                      r.personId === selectedSuspect.id &&
+                      r.isMatch &&
+                      r.isForceLayer !== false
+                  );
+                  const hasAccusedDailyOnly =
+                    !hasAccusedForceFp &&
+                    labComparisons.some(
+                      (r) =>
+                        r.evidenceId === item.id &&
+                        r.personId === selectedSuspect.id &&
+                        r.isMatch &&
+                        r.isForceLayer === false
+                    );
+                  const missing: string[] = [];
+                  if (!item.woundMatchNote || item.woundMatchesVictimInjury === false) {
+                    missing.push('傷勢形狀相符');
                   }
-                  return null;
+                  if (!hasVictimBio) missing.push('死者生物跡痕吻合');
+                  if (!hasAccusedForceFp) {
+                    missing.push(
+                      hasAccusedDailyOnly
+                        ? `${selectedSuspect.name}僅吻合乾燥底層截斷紋，尚缺拖痕上方表層殘紋`
+                        : `${selectedSuspect.name}之拖痕上方表層殘紋吻合`
+                    );
+                  }
+                  return missing.length > 0 ? `兇器三層驗證未齊：尚缺「${missing.join('、')}」。` : null;
                 }
               )}
 

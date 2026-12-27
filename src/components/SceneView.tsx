@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, Eye, FileSearch, Lock, PackageCheck, Search, X } from 'lucide-react';
 import {
   ActiveSession,
@@ -17,6 +17,7 @@ const COLLECT_ICON = PackageCheck;
 interface SceneViewProps {
   caseData: CaseData;
   session: ActiveSession;
+  unreadEvidenceIds: string[];
   onChangeZone: (zone: SceneZone) => void;
   onDismissIntro: () => void;
   onInspectHotspot: (hs: Hotspot) => { allowed: boolean; isNew: boolean };
@@ -24,19 +25,24 @@ interface SceneViewProps {
     hs: Hotspot,
     action: SceneAction
   ) => { ok: boolean; message: string; evidence: EvidenceItem | null };
+  onInspectEvidence: (item: EvidenceItem) => void;
   onGoLocation: (loc: 'office' | 'lab' | 'police') => void;
 }
 
 export const SceneView: React.FC<SceneViewProps> = ({
   caseData,
   session,
+  unreadEvidenceIds,
   onChangeZone,
   onDismissIntro,
   onInspectHotspot,
   onCollectAction,
+  onInspectEvidence,
   onGoLocation,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const retryTimerRef = useRef<number | null>(null);
   const [activeHs, setActiveHs] = useState<Hotspot | null>(null);
   const [actionFeedback, setActionFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const [apWarning, setApWarning] = useState<string | null>(null);
@@ -47,6 +53,40 @@ export const SceneView: React.FC<SceneViewProps> = ({
   const visibleHotspots = activeZone === 'primary' ? primaryHotspots : secondaryHotspots;
   const activeImage = activeZone === 'primary' ? caseData.sceneImage : caseData.secondarySceneImage;
   const activeZoneLabel = activeZone === 'primary' ? caseData.crimeZone : caseData.secondaryZoneName;
+  const imgSrc =
+    retryCount > 0 && activeImage && !activeImage.startsWith('data:')
+      ? `${activeImage}${activeImage.includes('?') ? '&' : '?'}retry=${retryCount}`
+      : activeImage;
+
+  useEffect(() => {
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    setImgFailed(false);
+    setRetryCount(0);
+    return () => {
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    };
+  }, [activeImage]);
+
+  const handleImageError = () => {
+    if (retryCount < 2) {
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+      }
+      const nextRetry = retryCount + 1;
+      retryTimerRef.current = window.setTimeout(() => {
+        retryTimerRef.current = null;
+        setRetryCount(nextRetry);
+      }, 600 * nextRetry);
+      return;
+    }
+    setImgFailed(true);
+  };
 
   const handleOpenHotspot = (hs: Hotspot) => {
     setActionFeedback(null);
@@ -111,7 +151,6 @@ export const SceneView: React.FC<SceneViewProps> = ({
               key={z.id}
               type="button"
               onClick={() => {
-                setImgFailed(false);
                 setActiveHs(null);
                 onChangeZone(z.id);
               }}
@@ -143,13 +182,43 @@ export const SceneView: React.FC<SceneViewProps> = ({
             size="sm"
             className="shrink-0"
           />
-          <div className="flex-1 space-y-1">
+          <div className="flex-1 space-y-2">
             <span className="text-[11px] font-mono-tabular text-[#C9A063]">
-              {caseData.liaisonName} · 現場交接（已附勘察單 F-01、法醫報告 F-02）
+              {caseData.liaisonName} · 現場交接
             </span>
             <p className="text-[14px] text-[#EFE6D5] leading-relaxed">
               {caseData.sceneIntroLine}
             </p>
+            {(() => {
+              const prelimReports = caseData.evidence
+                .filter((e) => (e.code === 'F-01' || e.code === 'F-02') && session.collectedEvidenceIds.includes(e.id))
+                .sort((a, b) => a.code.localeCompare(b.code));
+              if (prelimReports.length === 0) return null;
+              return (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {prelimReports.map((rep) => {
+                    const isUnread = unreadEvidenceIds.includes(rep.id);
+                    return (
+                      <button
+                        key={rep.id}
+                        type="button"
+                        onClick={() => onInspectEvidence(rep)}
+                        className="relative h-8 px-3 bg-[#1A2431] hover:bg-[#233142] border border-[#3B4C62] hover:border-[#C9A063] text-[#EFE6D5] text-[12px] font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                      >
+                        <span className="font-mono-tabular text-[#C9A063]">{rep.code}</span>
+                        <span>{rep.code === 'F-01' ? '勘察單' : '法醫報告'}</span>
+                        {isUnread && (
+                          <span
+                            aria-label="未讀"
+                            className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[#D64B4B] ring-2 ring-[#141C26]"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
           <button
             type="button"
@@ -171,10 +240,10 @@ export const SceneView: React.FC<SceneViewProps> = ({
       <div className="relative w-full aspect-[16/9] max-h-[620px] bg-[#10161F] border border-[#2B3646] overflow-hidden">
         {!imgFailed ? (
           <img
-            src={activeImage}
+            key={imgSrc}
+            src={imgSrc}
             alt={`${caseData.backgroundName} ${activeZoneLabel}`}
-            referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
+            onError={handleImageError}
             className="w-full h-full object-cover"
           />
         ) : (

@@ -200,15 +200,18 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
     );
   }
 
+  const isReceipt = item.cardStyle === 'receipt';
   const isContradiction = item.role === 'contradiction';
   const meta = TYPE_META[item.type];
   const Icon = isContradiction ? AlertTriangle : meta.Icon;
 
   const surfaceClass = isContradiction
     ? 'bg-[#2A1718] border-[#B93838] text-[#FCEEE8]'
-    : item.isPhysical && !isAnalyzed
-      ? 'bg-[#E9E2D2] border-[#A89C86] text-[#1F1B18]'
-      : 'bg-[#F2EADD] border-[#C9BEA8] text-[#1F1B18]';
+    : isReceipt
+      ? 'bg-[#FAF5E9] border-[#B8AA8F] border-dashed text-[#1F1B18]'
+      : item.isPhysical && !isAnalyzed
+        ? 'bg-[#E9E2D2] border-[#A89C86] text-[#1F1B18]'
+        : 'bg-[#F2EADD] border-[#C9BEA8] text-[#1F1B18]';
 
   const activeRing = dragOver
     ? 'ring-2 ring-[#E5B45B] scale-[1.015]'
@@ -246,7 +249,7 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
           <Icon className="w-3.5 h-3.5 shrink-0" />
           <span className="font-semibold">{item.code}</span>
           <span aria-hidden="true">·</span>
-          <span>{isContradiction ? '矛盾發現' : meta.label}</span>
+          <span>{isContradiction ? '矛盾發現' : isReceipt ? '紙本收據' : meta.label}</span>
         </span>
         {selected ? (
           <span className="font-semibold text-[#B93838] whitespace-nowrap">已選取</span>
@@ -373,17 +376,32 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
           )}
 
           {item.data.reportBody && (
-            <div className="space-y-1.5 text-[#2B251F] text-[12.5px] leading-relaxed">
+            <div className="space-y-2 text-[#2B251F] text-[12.5px] leading-relaxed">
               {item.data.reportBody.map((line, i) => (
-                <p key={i}>{line}</p>
+                <p key={i} className="whitespace-pre-line">{line}</p>
               ))}
             </div>
           )}
         </div>
       )}
 
+      {/* Forensic wound shape correlation note for analyzed weapon */}
+      {!compact && isAnalyzed && item.woundMatchNote && (
+        <div className="mt-2.5 border border-[#8E5B32] bg-[#F5EBDC] px-3 py-2 text-[12px] leading-relaxed text-[#3E2B19]">
+          <span className="font-mono-tabular text-[11px] font-semibold text-[#7A4B22] mr-1.5">
+            法醫傷勢形狀核對：
+          </span>
+          {item.woundMatchNote}
+        </div>
+      )}
+
       {/* Lab analysis result rendered right beneath evidence description (Q13) */}
       {!compact && isAnalyzed && item.labResult && <LabResultSvgBlock item={item} />}
+      {!compact && isReceipt && !isAnalyzed && (
+        <div className="mt-2.5 border border-dashed border-[#B2A284] bg-[#F1E9D8] px-3 py-2 text-[11.5px] font-mono-tabular text-[#615544]">
+          授權批次序號與銀行清算日尚未核驗，請送交政府化驗所讀取商戶結帳批次。
+        </div>
+      )}
 
       {/* Interactive Forensic Lab sample comparison records */}
       {!compact && comparisons.length > 0 && (

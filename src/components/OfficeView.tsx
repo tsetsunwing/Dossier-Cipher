@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowLeftRight, ArrowRight, BookOpen, Clock, History, Phone, PhoneCall, RotateCcw } from 'lucide-react';
 import {
   ActiveSession,
@@ -29,8 +29,10 @@ interface OfficeViewProps {
   caseData: CaseData;
   session: ActiveSession;
   visibleEvidence: EvidenceItem[];
+  unreadEvidenceIds: string[];
   onAskCallTopic: (topicId: string) => void;
-  onAcceptCall: () => void;
+  onAcceptCall: (target: 'office' | 'scene') => void;
+  onMarkRead: (evidenceId: string) => void;
   onRequestHint: () => void;
   onDismissHint: () => void;
   onCardClick: (evidenceId: string) => void;
@@ -52,8 +54,10 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
   caseData,
   session,
   visibleEvidence,
+  unreadEvidenceIds,
   onAskCallTopic,
   onAcceptCall,
+  onMarkRead,
   onRequestHint,
   onDismissHint,
   onCardClick,
@@ -73,6 +77,35 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [compareError, setCompareError] = useState<string | null>(null);
+
+  const selectedItem = session.selectedEvidenceId
+    ? visibleEvidence.find((e) => e.id === session.selectedEvidenceId) ?? null
+    : null;
+
+  const filtered = [...visibleEvidence]
+    .filter((item) => {
+      if (filter === 'all') return true;
+      if (filter === 'contradiction') return item.role === 'contradiction';
+      return item.role !== 'contradiction' && item.type === filter;
+    })
+    .sort((a, b) => {
+      if (a.role === 'contradiction' && b.role !== 'contradiction') return -1;
+      if (a.role !== 'contradiction' && b.role === 'contradiction') return 1;
+      return a.code.localeCompare(b.code, undefined, { numeric: true });
+    });
+
+  const activeItem =
+    (previewId && filtered.find((x) => x.id === previewId)) ||
+    (selectedItem && filtered.find((x) => x.id === selectedItem.id)) ||
+    filtered[0] ||
+    null;
+
+  useEffect(() => {
+    if (!session.callAccepted || !activeItem) return;
+    if (unreadEvidenceIds.includes(activeItem.id)) {
+      onMarkRead(activeItem.id);
+    }
+  }, [session.callAccepted, activeItem, unreadEvidenceIds, onMarkRead]);
 
   // Incoming Police Call screen before unlocking Scene / Police / Lab (Q1b)
   if (!session.callAccepted) {
@@ -153,13 +186,21 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
                 )}
               </div>
 
-              <div className="pt-3 flex items-center justify-end border-t border-[#253040]">
+              <div className="pt-3 flex flex-wrap items-center justify-end gap-2.5 border-t border-[#253040]">
                 <button
                   type="button"
-                  onClick={onAcceptCall}
-                  className="h-10 px-6 bg-[#B93838] hover:bg-[#C94444] text-[#F9F4EC] text-[13.5px] font-medium flex items-center gap-2 transition-colors"
+                  onClick={() => onAcceptCall('office')}
+                  className="h-10 px-5 bg-[#EFE6D5] hover:bg-[#F7F1E5] text-[#1F1B18] text-[13.5px] font-medium flex items-center gap-2 transition-colors whitespace-nowrap"
                 >
-                  接案並前往現場
+                  <BookOpen className="w-4 h-4" />
+                  先查閱卷宗
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onAcceptCall('scene')}
+                  className="h-10 px-5 bg-[#B93838] hover:bg-[#C94444] text-[#F9F4EC] text-[13.5px] font-medium flex items-center gap-2 transition-colors whitespace-nowrap"
+                >
+                  直接前往現場
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -170,10 +211,6 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
     );
   }
 
-  const selectedItem = session.selectedEvidenceId
-    ? visibleEvidence.find((e) => e.id === session.selectedEvidenceId) ?? null
-    : null;
-
   const linkedSourceIds = new Set<string>();
   for (const cpId of session.discoveredContradictionIds) {
     const cp = caseData.contradictionPairs.find((p) => p.id === cpId);
@@ -183,20 +220,14 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
     }
   }
 
-  const sortByCode = (list: EvidenceItem[]) =>
-    [...list].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
-
-  const filtered = sortByCode(
-    visibleEvidence.filter((item) => {
-      if (filter === 'all') return true;
-      if (filter === 'contradiction') return item.role === 'contradiction';
-      return item.role !== 'contradiction' && item.type === filter;
-    })
-  ).sort((a, b) => {
-    if (a.role === 'contradiction' && b.role !== 'contradiction') return -1;
-    if (a.role !== 'contradiction' && b.role === 'contradiction') return 1;
-    return a.code.localeCompare(b.code, undefined, { numeric: true });
-  });
+  const unreadSet = new Set(unreadEvidenceIds);
+  const hasUnreadForFilter = (f: DeskFilter) =>
+    visibleEvidence.some((item) => {
+      if (!unreadSet.has(item.id)) return false;
+      if (f === 'all') return true;
+      if (f === 'contradiction') return item.role === 'contradiction';
+      return item.role !== 'contradiction' && item.type === f;
+    });
 
   const showCompareModal = compareOpen || Boolean(session.pendingCombineIds);
   const initialCompareA = session.pendingCombineIds?.[0] ?? session.selectedEvidenceId ?? null;
@@ -322,20 +353,29 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
           {/* Left Sidebar: Filter + Grouped Evidence List */}
           <aside className="bg-[#121821] border border-[#2B3646] flex flex-col max-h-[calc(100vh-230px)] overflow-hidden">
             <div className="p-2 border-b border-[#253040] flex flex-wrap gap-1 bg-[#10161F]">
-              {FILTER_TABS.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setFilter(tab.id)}
-                  className={`px-2 py-1 text-[11.5px] whitespace-nowrap transition-colors ${
-                    filter === tab.id
-                      ? 'bg-[#EFE6D5] text-[#1F1B18] font-medium'
-                      : 'text-[#9AA8BA] hover:text-[#EFE6D5] bg-[#161E29]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+              {FILTER_TABS.map((tab) => {
+                const tabUnread = hasUnreadForFilter(tab.id);
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setFilter(tab.id)}
+                    className={`relative px-2 py-1 text-[11.5px] whitespace-nowrap transition-colors ${
+                      filter === tab.id
+                        ? 'bg-[#EFE6D5] text-[#1F1B18] font-medium'
+                        : 'text-[#9AA8BA] hover:text-[#EFE6D5] bg-[#161E29]'
+                    }`}
+                  >
+                    {tab.label}
+                    {tabUnread && (
+                      <span
+                        aria-label="有未讀證物"
+                        className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-[#D64B4B]"
+                      />
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="flex-1 overflow-y-auto">
@@ -391,12 +431,16 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
                           const isSelectedA = session.selectedEvidenceId === item.id;
                           const analyzed = session.analyzedEvidenceIds.includes(item.id);
                           const linked = linkedSourceIds.has(item.id);
+                          const isUnread = unreadSet.has(item.id);
                           return (
                             <button
                               key={item.id}
                               type="button"
                               draggable={item.role !== 'contradiction'}
-                              onClick={() => setPreviewId(item.id)}
+                              onClick={() => {
+                                setPreviewId(item.id);
+                                if (isUnread) onMarkRead(item.id);
+                              }}
                               onDragStart={(e) => {
                                 setDraggedId(item.id);
                                 e.dataTransfer.setData('text/plain', item.id);
@@ -419,7 +463,7 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
                                   onStartCombine(src, item.id);
                                 }
                               }}
-                              className={`w-full text-left px-3.5 py-2.5 border-l-2 transition-colors space-y-1 ${
+                              className={`relative w-full text-left px-3.5 py-2.5 border-l-2 transition-colors space-y-1 ${
                                 dragOverId === item.id && draggedId !== item.id
                                   ? 'bg-[#2A191B] border-l-[#D64B4B] text-[#F4EFE6]'
                                   : isViewing
@@ -427,7 +471,13 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
                                     : 'border-l-transparent text-[#C5D0DF] hover:bg-[#17202C]'
                               }`}
                             >
-                              <div className="flex items-center justify-between gap-2">
+                              {isUnread && (
+                                <span
+                                  aria-label="未讀"
+                                  className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#D64B4B]"
+                                />
+                              )}
+                              <div className="flex items-center justify-between gap-2 pr-3">
                                 <span
                                   className={`font-mono-tabular text-[11px] font-semibold ${
                                     item.role === 'contradiction' ? 'text-[#F28B82]' : 'text-[#C9A063]'
@@ -453,7 +503,7 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
                                   )}
                                 </div>
                               </div>
-                              <p className="font-serif-tc text-[13px] font-bold leading-snug line-clamp-2">
+                              <p className="font-serif-tc text-[13px] font-bold leading-snug line-clamp-2 pr-2">
                                 {item.title}
                               </p>
                             </button>
@@ -468,12 +518,6 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
 
           {/* Right Detail Panel */}
           {(() => {
-            const activeItem =
-              (previewId && filtered.find((x) => x.id === previewId)) ||
-              (selectedItem && filtered.find((x) => x.id === selectedItem.id)) ||
-              filtered[0] ||
-              null;
-
             if (!activeItem) {
               return (
                 <div className="p-10 text-center border border-[#253040] bg-[#141B24]/70 text-[13px] text-[#8C9BB0]">

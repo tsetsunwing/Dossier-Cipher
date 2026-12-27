@@ -10,7 +10,7 @@ interface ForensicLabViewProps {
   caseData: CaseData;
   session: ActiveSession;
   onSubmitToLab: (evidenceId: string) => void;
-  onCompareSample: (evidenceId: string, personId: string) => void;
+  onCompareSample: (evidenceId: string, personId: string, sampleId?: string) => void;
   onInspectEvidence: (item: EvidenceItem) => void;
 }
 
@@ -23,6 +23,7 @@ export const ForensicLabView: React.FC<ForensicLabViewProps> = ({
 }) => {
   const [mode, setMode] = useState<LabMode>('workbench');
   const [selectedEvId, setSelectedEvId] = useState<string>('');
+  const [selectedSampleId, setSelectedSampleId] = useState<string>('');
   const [selectedPersonId, setSelectedPersonId] = useState<string>('');
 
   const physicalCollected = caseData.evidence
@@ -43,6 +44,12 @@ export const ForensicLabView: React.FC<ForensicLabViewProps> = ({
     ? comparisons.filter((r) => r.evidenceId === activeItem.id)
     : [];
 
+  const activeSamples = activeItem?.samples ?? [];
+  const activeSample =
+    activeSamples.length > 0
+      ? activeSamples.find((s) => s.id === selectedSampleId) ?? activeSamples[0]
+      : null;
+
   const peopleOptions = [
     { id: 'victim', name: `死者 ${caseData.victimName}`, subtitle: caseData.victimRole },
     ...caseData.suspects.map((s) => ({
@@ -55,12 +62,15 @@ export const ForensicLabView: React.FC<ForensicLabViewProps> = ({
   const alreadyCompared =
     Boolean(activeItem && selectedPersonId) &&
     comparisons.some(
-      (r) => r.evidenceId === activeItem!.id && r.personId === selectedPersonId
+      (r) =>
+        r.evidenceId === activeItem!.id &&
+        r.personId === selectedPersonId &&
+        (activeSample ? r.sampleId === activeSample.id : true)
     );
 
   const handleRunCompare = () => {
     if (!activeItem || !selectedPersonId || alreadyCompared) return;
-    onCompareSample(activeItem.id, selectedPersonId);
+    onCompareSample(activeItem.id, selectedPersonId, activeSample?.id);
   };
 
   return (
@@ -129,6 +139,7 @@ export const ForensicLabView: React.FC<ForensicLabViewProps> = ({
                       type="button"
                       onClick={() => {
                         setSelectedEvId(ev.id);
+                        setSelectedSampleId('');
                         setSelectedPersonId('');
                       }}
                       className={`w-full text-left px-3.5 py-3 transition-colors space-y-1.5 border-l-2 ${
@@ -219,49 +230,107 @@ export const ForensicLabView: React.FC<ForensicLabViewProps> = ({
                       )}
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
-                      {peopleOptions.map((p) => {
-                        const active = selectedPersonId === p.id;
-                        const tested = activeComparisons.find((r) => r.personId === p.id);
-                        return (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => setSelectedPersonId(p.id)}
-                            className={`p-3 border text-left transition-colors flex items-center justify-between gap-2 ${
-                              active
-                                ? 'bg-[#1D2D3D] border-[#C9A063] text-[#F4EFE6]'
-                                : 'bg-[#0F151D] border-[#2B3646] text-[#C5D0DF] hover:border-[#4B5E78]'
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <p className="font-serif-tc text-[13.5px] font-bold truncate">
-                                {p.name}
-                              </p>
-                              <p className="text-[11px] text-[#9AA8BA] truncate">{p.subtitle}</p>
-                            </div>
-                            {tested && (
-                              <span
-                                className={`shrink-0 inline-flex items-center rounded-full border px-2 h-5 text-[10px] font-mono-tabular ${
-                                  tested.isMatch
-                                    ? 'bg-[#2A1719] border-[#B93838] text-[#F5B4B0]'
-                                    : 'bg-[#18212C] border-[#344256] text-[#9AA8BA]'
+                    {activeSamples.length > 0 && (
+                      <div className="space-y-1.5">
+                        <p className="text-[11.5px] font-mono-tabular text-[#9AA8BA]">
+                          步驟一：選擇待比對樣本（同一物證可能含多處及不同層位之跡痕）
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                          {activeSamples.map((sample) => {
+                            const isSel = activeSample?.id === sample.id;
+                            const sampleMatches = activeComparisons.filter(
+                              (r) => r.sampleId === sample.id && r.isMatch
+                            );
+                            const layerLabel =
+                              sample.kind === 'fingerprint'
+                                ? sample.isForceLayer
+                                  ? '表層殘紋（拖痕上方）'
+                                  : '底層紋路（乾燥）'
+                                : sample.isBlood === false
+                                  ? '待鑑別跡痕'
+                                  : '生物跡痕';
+                            return (
+                              <button
+                                key={sample.id}
+                                type="button"
+                                onClick={() => setSelectedSampleId(sample.id)}
+                                className={`p-2.5 border text-left transition-colors space-y-1 ${
+                                  isSel
+                                    ? 'bg-[#232018] border-[#C9A063] text-[#F8EFE0]'
+                                    : 'bg-[#0F151D] border-[#2B3646] text-[#C5D0DF] hover:border-[#4B5E78]'
                                 }`}
                               >
-                                {tested.isMatch ? '吻合' : '不符'}
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
+                                <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular">
+                                  <span className="font-semibold text-[#E5B869]">{sample.id}</span>
+                                  <span className="text-[10.5px] text-[#9AA8BA]">{layerLabel}</span>
+                                </div>
+                                <p className="text-[12px] leading-snug">{sample.locationDesc}</p>
+                                {sampleMatches.length > 0 && (
+                                  <p className="text-[10.5px] font-mono-tabular text-[#F28B82]">
+                                    已吻合：{sampleMatches.map((m) => m.personName).join('、')}
+                                  </p>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5">
+                      {activeSamples.length > 0 && (
+                        <p className="text-[11.5px] font-mono-tabular text-[#9AA8BA]">
+                          步驟二：選擇核對對象
+                        </p>
+                      )}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+                        {peopleOptions.map((p) => {
+                          const active = selectedPersonId === p.id;
+                          const tested = activeComparisons.find(
+                            (r) =>
+                              r.personId === p.id &&
+                              (activeSample ? r.sampleId === activeSample.id : true)
+                          );
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => setSelectedPersonId(p.id)}
+                              className={`p-3 border text-left transition-colors flex items-center justify-between gap-2 ${
+                                active
+                                  ? 'bg-[#1D2D3D] border-[#C9A063] text-[#F4EFE6]'
+                                  : 'bg-[#0F151D] border-[#2B3646] text-[#C5D0DF] hover:border-[#4B5E78]'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <p className="font-serif-tc text-[13.5px] font-bold truncate">
+                                  {p.name}
+                                </p>
+                                <p className="text-[11px] text-[#9AA8BA] truncate">{p.subtitle}</p>
+                              </div>
+                              {tested && (
+                                <span
+                                  className={`shrink-0 inline-flex items-center border px-2 h-5 text-[10px] font-mono-tabular ${
+                                    tested.isMatch
+                                      ? 'bg-[#2A1719] border-[#B93838] text-[#F5B4B0]'
+                                      : 'bg-[#18212C] border-[#344256] text-[#9AA8BA]'
+                                  }`}
+                                >
+                                  {tested.isMatch ? '吻合' : '不符'}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
 
                     <div className="pt-3 border-t border-[#253040] flex flex-wrap items-center justify-between gap-3">
                       <span className="text-[12.5px] text-[#9AA8BA]">
                         {alreadyCompared
-                          ? '此組合已完成比對，結果已寫回證物卡與比對紀錄。'
+                          ? '此樣本與對象已完成比對，結果已寫回證物卡與比對紀錄。'
                           : selectedPersonId
-                            ? `核對對象：${peopleOptions.find((p) => p.id === selectedPersonId)?.name}`
+                            ? `${activeSample ? `${activeSample.id} × ` : ''}${peopleOptions.find((p) => p.id === selectedPersonId)?.name}`
                             : '請選擇一位死者或嫌疑人進行樣本比對。'}
                       </span>
                       <button

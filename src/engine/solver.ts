@@ -44,15 +44,28 @@ export function verifyFourSlotAccusation(
   const wrongParts: string[] = [];
   if (payload.suspectId !== caseData.solution.killerId) wrongParts.push('真兇人選');
 
-  // 2: Motive evidence directly selected from collected Evidence Library
+  // 2: Motive evidence directly selected from collected Evidence Library (Option B: explain wrong target!)
   const validMotiveIds = new Set(caseData.solution.motiveEvidenceIds);
   const motiveItem = evidenceMap.get(payload.motiveEvidenceId);
+  const accusedName =
+    caseData.suspects.find((s) => s.id === payload.suspectId)?.name ?? '被指認者';
   if (
     !motiveItem ||
     !validMotiveIds.has(motiveItem.id) ||
     (collectedSet && !collectedSet.has(motiveItem.id))
   ) {
-    wrongParts.push('作案動機證據');
+    if (motiveItem?.supportsMotiveOf && motiveItem.supportsMotiveOf.length > 0) {
+      const targetNames = motiveItem.supportsMotiveOf
+        .map((id) => caseData.suspects.find((s) => s.id === id)?.name ?? id)
+        .join('、');
+      wrongParts.push(
+        `作案動機證據（${motiveItem.code} 指向「${targetNames}」的動機，而非被指認者${accusedName}）`
+      );
+    } else if (motiveItem) {
+      wrongParts.push(`作案動機證據（${motiveItem.code} 並未支持任何嫌疑人的作案動機）`);
+    } else {
+      wrongParts.push('作案動機證據');
+    }
   }
 
   // 3A: Evidence proving the alibi forgery trick (analyzed chip, witness reveal evidence, or a DIFFERENT discovered contradiction card)
@@ -83,7 +96,8 @@ export function verifyFourSlotAccusation(
     wrongParts.push('不在場證明偽造手法證據（該物證尚未完成化驗分析）');
   }
 
-  // 3B: Physical murder weapon evidence card (must be analyzed and match sample in Lab)
+  // 3B: Physical murder weapon — STRICT 3-layer verification:
+  // (1) Wound shape match (lab analyzed + woundMatchNote), (2) Victim bio stain/DNA match, (3) Accused suspect force/blood-layer fingerprint match!
   const weaponItem = evidenceMap.get(payload.weaponEvidenceId);
   if (
     !weaponItem ||
@@ -92,12 +106,43 @@ export function verifyFourSlotAccusation(
   ) {
     wrongParts.push('關鍵兇器物證');
   } else if (weaponItem.needsLabForClue && analyzedSet && !analyzedSet.has(weaponItem.id)) {
-    wrongParts.push('關鍵兇器物證（兇器尚未送交政府化驗所進行初檢）');
-  } else if (
-    labComparisons &&
-    !labComparisons.some((r) => r.evidenceId === weaponItem.id && r.isMatch)
-  ) {
-    wrongParts.push('關鍵兇器物證（尚未於化驗所完成吻合之血跡或指紋樣本比對）');
+    wrongParts.push('關鍵兇器物證（兇器尚未送交政府化驗所進行初檢與傷勢形狀核對）');
+  } else if (labComparisons) {
+    const hasVictimBioMatch = labComparisons.some(
+      (r) => r.evidenceId === weaponItem.id && r.personId === 'victim' && r.isMatch
+    );
+    const hasAccusedForceFpMatch = labComparisons.some(
+      (r) =>
+        r.evidenceId === weaponItem.id &&
+        r.personId === payload.suspectId &&
+        r.isMatch &&
+        r.isForceLayer !== false
+    );
+    const hasAccusedDailyOnly =
+      !hasAccusedForceFpMatch &&
+      labComparisons.some(
+        (r) =>
+          r.evidenceId === weaponItem.id &&
+          r.personId === payload.suspectId &&
+          r.isMatch &&
+          r.isForceLayer === false
+      );
+    const hasWoundCorrelation =
+      Boolean(weaponItem.woundMatchNote) && weaponItem.woundMatchesVictimInjury !== false;
+
+    const missingWeaponLayers: string[] = [];
+    if (!hasWoundCorrelation) missingWeaponLayers.push('缺乏法醫傷勢形狀相符紀錄');
+    if (!hasVictimBioMatch) missingWeaponLayers.push('尚未比對出死者生物跡痕（血跡／DNA）吻合');
+    if (!hasAccusedForceFpMatch) {
+      missingWeaponLayers.push(
+        hasAccusedDailyOnly
+          ? `僅吻合${accusedName}乾燥底層截斷紋，尚未吻合拖痕上方表層殘紋`
+          : `尚未比對出被指認者${accusedName}之拖痕上方表層殘紋吻合`
+      );
+    }
+    if (missingWeaponLayers.length > 0) {
+      wrongParts.push(`關鍵兇器物證（${missingWeaponLayers.join('；')}）`);
+    }
   }
 
   const validCx =
@@ -268,6 +313,55 @@ export function solveCase(caseData: CaseData): SolverReport {
   for (const cp of caseData.contradictionPairs) {
     if (!validReasons.has(cp.correctReason)) {
       errors.push(`Contradiction ${cp.id} has invalid reason ${cp.correctReason}`);
+    }
+  }
+
+  // 10. Audit invariants: zero deathWindowSceneRecord, unique continuous sample IDs, zero unquoted 係由 in system texts
+  const seenSampleIds = new Set<string>();
+  for (const ev of caseData.evidence) {
+    const serialized = JSON.stringify({
+      summary: ev.labResult?.summary,
+      chipRows: ev.chipView?.forensicRows,
+      chipConclusion: ev.chipView?.forensicConclusion,
+      statusLines: ev.chipView?.forensicStatusLines,
+    });
+    if (serialized.includes('死亡窗口現場在場紀錄')) {
+      errors.push(`Evidence ${ev.id} still contains removed 死亡窗口現場在場紀錄`);
+    }
+    if (ev.labResult?.summary?.includes('係由')) {
+      errors.push(`Evidence ${ev.id} labResult.summary contains Cantonese 係由`);
+    }
+    if (ev.samples) {
+      for (const s of ev.samples) {
+        if (seenSampleIds.has(s.id)) {
+          errors.push(`Duplicate sample ID across case: ${s.id}`);
+        }
+        seenSampleIds.add(s.id);
+        if (s.sourceEvidenceId !== ev.id) {
+          errors.push(`Sample ${s.id} sourceEvidenceId mismatch (${s.sourceEvidenceId} !== ${ev.id})`);
+        }
+      }
+    }
+  }
+  for (const cp of caseData.contradictionPairs) {
+    if (`${cp.title}${cp.clashLine}${cp.detailLine}`.includes('係由')) {
+      errors.push(`Contradiction ${cp.id} system prose contains Cantonese 係由`);
+    }
+  }
+  if (caseData.solution.trickExplanation.includes('係由')) {
+    errors.push(`solution.trickExplanation contains Cantonese 係由`);
+  }
+  const chipEvCheck = evidenceMap.get('EV-CHIP');
+  if (chipEvCheck?.cardStyle === 'receipt' && chipEvCheck.chipView) {
+    errors.push(`EV-CHIP receipt card must not attach metallic chipView`);
+  }
+  if (weaponEv?.samples) {
+    const hasBio = weaponEv.samples.some((s) => s.matchesVictim && s.isBlood !== false);
+    const hasForce = weaponEv.samples.some(
+      (s) => s.kind === 'fingerprint' && s.isForceLayer && s.matchesSuspectId === caseData.solution.killerId
+    );
+    if (!hasBio || !hasForce) {
+      errors.push(`EV-WEAPON missing required bio (${hasBio}) or killer force fingerprint (${hasForce})`);
     }
   }
 

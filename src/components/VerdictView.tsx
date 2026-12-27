@@ -105,14 +105,43 @@ export const VerdictView: React.FC<VerdictViewProps> = ({
           </div>
         </section>
 
-        <section className="bg-[#EFE6D5] text-[#1F1B18] border border-[#C9BEA8] p-5 sm:p-6 space-y-2.5">
+        <section className="bg-[#EFE6D5] text-[#1F1B18] border border-[#C9BEA8] p-5 sm:p-6 space-y-3">
           <h2 className="font-serif-tc text-lg font-bold border-b border-[#CFC4AE] pb-2">
             案件真相總結
           </h2>
           <p className="text-[14.5px] font-semibold">{caseData.solution.summary}</p>
-          <p className="text-[13.5px] leading-relaxed text-[#3F3830]">
-            {caseData.solution.trickExplanation}
-          </p>
+          {caseData.solution.narrative ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+              <div className="p-3 bg-[#E5DAC4] border border-[#C9BEA8] space-y-1">
+                <span className="block font-mono-tabular text-[11px] font-bold text-[#7A3528]">
+                  【起因】
+                </span>
+                <p className="text-[13px] leading-relaxed text-[#2C251F]">
+                  {caseData.solution.narrative.cause}
+                </p>
+              </div>
+              <div className="p-3 bg-[#E5DAC4] border border-[#C9BEA8] space-y-1">
+                <span className="block font-mono-tabular text-[11px] font-bold text-[#7A3528]">
+                  【過程】
+                </span>
+                <p className="text-[13px] leading-relaxed text-[#2C251F]">
+                  {caseData.solution.narrative.execution}
+                </p>
+              </div>
+              <div className="p-3 bg-[#E5DAC4] border border-[#C9BEA8] space-y-1">
+                <span className="block font-mono-tabular text-[11px] font-bold text-[#7A3528]">
+                  【收拾】
+                </span>
+                <p className="text-[13px] leading-relaxed text-[#2C251F]">
+                  {caseData.solution.narrative.coverUp}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <p className="text-[13.5px] leading-relaxed text-[#3F3830]">
+              {caseData.solution.trickExplanation}
+            </p>
+          )}
         </section>
 
         {/* Horizontal Train-Map Truth Timeline */}

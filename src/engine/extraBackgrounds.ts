@@ -106,7 +106,7 @@ export function createExtraBackgroundPacks(
       [
         ['table', '修復木質工作檯', 48, 68, ['weapon', 'digital_item', 'paper_doc'], '木檯放著畫框與數份整理到一半的文件。'],
         ['cabinet', '黑色平圖文件櫃', 68, 54, ['paper_doc', 'receipt'], '櫃門掛著銅鎖，頂層及抽屜邊角露出列印紙。'],
-        ['crate', '右側運輸木箱旁', 83, 76, ['paper_doc', 'receipt'], '木箱表面貼著運單，縫隙夾著單據。'],
+        ['crate', '右側運輸木箱旁', 83, 76, ['paper_doc', 'receipt'], '木箱表面貼著運單，邊緣縫隙可再細查。'],
         ['pc', '左側器材與檔案架', 11, 46, ['digital_item'], '層架上放著平板電腦與備用紀錄裝置，機身尚存微溫。'],
         ['bin', '畫框暫存架底', 50, 38, ['receipt', 'paper_doc'], '畫框與紙箱角落堆有碎紙與揉皺便條。'],
         ['door2', '庫房藍色走廊門', 22, 44, [], '半掩木門後方通往走廊，門鎖未損壞、地面乾爽。'],
@@ -159,10 +159,10 @@ export function createExtraBackgroundPacks(
       ],
       [
         ['sofa', '墨綠絲絨沙發', 14, 72, ['paper_doc', 'receipt'], '沙發縫隙邊緣露出半截摺疊紙張。'],
-        ['table', '茶几與冷咖啡', 26, 82, ['digital_item', 'receipt'], '低茶几放置著一隻冷掉的咖啡杯與電子裝置。'],
+        ['table', '茶几與冷咖啡', 26, 82, ['digital_item', 'receipt'], '低茶几放置著一隻冷掉的咖啡杯與玻璃杯墊。'],
         ['cabinet', '木質邊櫃與酒器', 37, 58, ['weapon', 'paper_doc', 'receipt'], '邊櫃放著水晶酒器及數份摺疊備忘文件。'],
         ['counter', '咖啡吧檯與玻璃架', 56, 48, ['digital_item'], '檯面留有處於休眠狀態的手提裝置。'],
-        ['bin', '吧檯旁編織廢紙簍', 51, 76, ['paper_doc', 'receipt'], '桶底壓著揉皺的列印紙與單據。'],
+        ['bin', '吧檯旁編織廢紙簍', 51, 76, ['paper_doc', 'receipt'], '桶內散落少量揉皺紙團。'],
         ['glassdoor', '走廊玻璃雙開門', 75, 46, [], '玻璃門並無撬動痕跡，門鎖完好。'],
       ]
     ),
@@ -213,7 +213,7 @@ export function createExtraBackgroundPacks(
       ],
       [
         ['reception', '接待處電腦與印表機', 33, 56, ['digital_item'], '電腦處於休眠狀態，旁側放置熱感印表機。'],
-        ['printer', '藥房發藥機台', 86, 52, ['weapon', 'receipt', 'paper_doc'], '櫃檯旁疊放著數張未分類收據與備忘。'],
+        ['printer', '藥房發藥機台', 86, 52, ['weapon', 'receipt', 'paper_doc'], '櫃檯發藥機旁整齊留出一小塊工作空位。'],
         ['filecab', '病歷鐵皮櫃', 44, 48, ['paper_doc'], '抽屜縫隙夾著一份未歸檔文件。'],
         ['waitchair', '候診區深色座椅', 8, 70, ['receipt', 'paper_doc'], '座椅下方滑落一張皺褶紙條。'],
         ['trash', '藥房配藥櫃檯底', 92, 72, ['paper_doc', 'receipt'], '下層櫃門邊混雜著碎紙與舊便條。'],
@@ -266,8 +266,8 @@ export function createExtraBackgroundPacks(
         ['lamp', '中央水晶吊燈', 50, 16, [], '燈具運作正常，未見異常損毀。'],
       ],
       [
-        ['counter', '不鏽鋼備餐檯單據座', 14, 78, ['weapon', 'receipt', 'paper_doc'], '檯面壓著一疊未整理點菜單與便條。'],
-        ['winerack', '深木紅酒架', 38, 30, ['paper_doc', 'receipt'], '酒架下層放有盤點紀錄簿與數張單據。'],
+        ['counter', '不鏽鋼備餐檯單據座', 14, 78, ['weapon', 'receipt', 'paper_doc'], '不鏽鋼備餐檯表面整潔，金屬單據座置於角落。'],
+        ['winerack', '深木紅酒架', 38, 30, ['paper_doc', 'receipt'], '深木紅酒架下層設有小型儲物格與交更登記架。'],
         ['tray', '堆疊備餐托盤', 36, 64, ['paper_doc', 'receipt'], '托盤邊緣夾著一張揉皺紙條。'],
         ['tablet', '備餐區咖啡機與點單角', 29, 56, ['digital_item'], '檯面留有員工聯絡裝置與待整理紀錄。'],
         ['apron', '圍裙掛鉤旁', 45, 52, ['digital_item', 'receipt'], '圍裙口袋內放有物件。'],
@@ -321,7 +321,7 @@ export function createExtraBackgroundPacks(
       ],
       [
         ['sofa', '復古真皮沙發', 26, 68, ['paper_doc', 'receipt'], '沙發縫隙夾著一份摺疊合約草稿。'],
-        ['table', '茶几與煙灰缸', 39, 82, ['weapon', 'digital_item', 'receipt'], '茶几遺留一部手機／便攜裝置與單據。'],
+        ['table', '茶几與煙灰缸', 39, 82, ['weapon', 'digital_item', 'receipt'], '低矮茶几中央放著玻璃煙灰缸與杯墊。'],
         ['shelf', '黑膠唱片架', 24, 36, ['paper_doc'], '唱片封套之間夾著摺疊便條。'],
         ['pc', '列印與印表機角', 73, 58, ['digital_item'], '印表機旁放置一部休眠終端，機身微溫。'],
         ['bin', '小冰箱旁廢紙簍', 88, 80, ['paper_doc', 'receipt'], '廢紙簍壓著揉皺的清單與小票。'],
@@ -375,9 +375,9 @@ export function createExtraBackgroundPacks(
       ],
       [
         ['sofa', '甲板白色沙發', 20, 72, ['paper_doc', 'receipt'], '抱枕旁滑落數張摺疊紙張。'],
-        ['bar', '吧檯咖啡機與水槽', 64, 54, ['weapon', 'digital_item', 'receipt'], '吧檯放著咖啡機、休眠電子裝置與收據。'],
+        ['bar', '吧檯咖啡機與水槽', 64, 54, ['weapon', 'digital_item', 'receipt'], '吧檯上擺著不鏽鋼咖啡機，水槽邊仍有少許水漬。'],
         ['locker', '船艙木框玻璃門', 83, 52, ['paper_doc', 'receipt'], '門框側縫夾著一份手寫備忘。'],
-        ['galley', '上部柚木吊櫃', 64, 32, ['digital_item'], '吊櫃角落遺留私人手機／平板紀錄。'],
+        ['galley', '上部柚木吊櫃', 64, 32, ['digital_item'], '上部柚木吊櫃門半掩，內層空間略顯凌亂。'],
         ['bin', '甲板柚木茶几', 38, 82, ['paper_doc', 'receipt'], '木几下層壓著揉皺的登船小票。'],
         ['rail', '雨夜船舷欄杆', 38, 48, [], '欄杆外雨勢持續，未見異常攀爬痕跡。'],
       ]
@@ -428,7 +428,7 @@ export function createExtraBackgroundPacks(
         ['lamp', '綠色銀行檯燈', 25, 54, [], '黃銅燈座穩固，未見異常跡象。'],
       ],
       [
-        ['counter', '大理石接待檯', 24, 52, ['digital_item', 'receipt'], '檯面放著休眠平板與交收憑證。'],
+        ['counter', '大理石接待檯', 24, 52, ['digital_item', 'receipt'], '大理石接待檯表面光潔，邊角放著黑色筆筒與立牌。'],
         ['chair', '絲絨賓客椅', 16, 78, ['paper_doc', 'receipt'], '椅側滑落數張摺疊紙張。'],
         ['filecab', '高身深木文件櫃', 48, 54, ['weapon', 'paper_doc'], '櫃頂及抽屜露出一份備忘草稿。'],
         ['umbrella', '入口黃銅傘架', 69, 72, ['receipt', 'paper_doc'], '傘架旁地面遺留一張潮濕小票。'],
@@ -482,10 +482,10 @@ export function createExtraBackgroundPacks(
         ['vent', '左上通風百葉口', 29, 10, [], '百葉柵欄穩固，無人為拆動痕跡。'],
       ],
       [
-        ['desk', '燈控混音作業桌', 72, 62, ['weapon', 'digital_item', 'paper_doc'], '桌面放著混音器、膠帶與電子裝置。'],
+        ['desk', '燈控混音作業桌', 72, 62, ['weapon', 'digital_item', 'paper_doc'], '桌面擺著混音器與一卷黑色絕緣膠帶。'],
         ['locker', '鐵製狹長儲物櫃', 16, 46, ['paper_doc', 'receipt'], '櫃門半掩，夾著數張備忘紙。'],
-        ['cable', '桌下線材膠箱', 84, 84, ['receipt', 'paper_doc'], '線材膠箱旁遺落一張折疊單據。'],
-        ['clip', '壁掛排期記錄板', 82, 56, ['digital_item'], '記錄板旁放著私人手機。'],
+        ['cable', '桌下線材膠箱', 84, 84, ['receipt', 'paper_doc'], '桌下線材膠箱蓋子微微掀開，箱內纏著多捆電線。'],
+        ['clip', '壁掛排期記錄板', 82, 56, ['digital_item'], '壁掛排期板下方設有小型置物架。'],
         ['bin', '牆掛後備線纜', 89, 30, ['paper_doc', 'receipt'], '線圈掛鉤後方夾著揉皺的草稿紙。'],
         ['exit', '走廊盡頭逃生門', 34, 46, [], '此門通往劇場外側逃生梯，門檻乾爽，並非連接後勤區域與主角化妝間的後勤服務通道消防門。'],
       ]
@@ -536,11 +536,11 @@ export function createExtraBackgroundPacks(
         ['plant', '磨砂玻璃隔間', 70, 66, [], '隔間玻璃完好無損，可視外區未見異常活動。'],
       ],
       [
-        ['counter', '濃縮咖啡吧檯', 26, 50, ['weapon', 'receipt', 'paper_doc'], '吧檯放著咖啡機、水杯與數張單據。'],
+        ['counter', '濃縮咖啡吧檯', 26, 50, ['weapon', 'receipt', 'paper_doc'], '吧檯擺著咖啡機與兩個空玻璃杯。'],
         ['stool', '高腳吧檯與筆電', 12, 62, ['digital_item'], '一台手提電腦置於吧檯上，仍保持低功耗休眠。'],
         ['shelf', '文件盒與檔案架', 65, 38, ['paper_doc'], '資料夾縫隙露出一份對折紙本。'],
         ['printer', '共享大型影印機', 58, 64, ['digital_item', 'paper_doc'], '出紙槽留有幾張未取走的列印紀錄。'],
-        ['bin', '三色分類回收桶', 24, 84, ['paper_doc', 'receipt'], '桶底壓著皺褶草稿與收據。'],
+        ['bin', '三色分類回收桶', 24, 84, ['paper_doc', 'receipt'], '分類桶蓋半開，內裡疊放少量廢紙。'],
         ['stair', '盡頭玻璃逃生門', 86, 46, [], '逃生門未接電子讀卡系統，門檻乾爽。'],
       ]
     ),
@@ -593,7 +593,7 @@ export function createExtraBackgroundPacks(
         ['sink', '不鏽鋼沖洗長槽', 47, 60, ['weapon', 'paper_doc', 'receipt'], '槽邊堆著數份未整理沖洗紀錄與紙條。'],
         ['clips', '懸掛底片乾燥夾', 50, 24, ['digital_item'], '紅燈微映下夾繩旁放置一部紀錄裝置。'],
         ['filecab', '舊鐵皮抽屜櫃', 66, 54, ['paper_doc', 'receipt'], '抽屜夾縫露出一份對折草稿。'],
-        ['boxes', '相紙與檔案紙箱', 64, 36, ['paper_doc', 'receipt'], '紙箱邊滑落數張收據。'],
+        ['boxes', '相紙與檔案紙箱', 64, 36, ['paper_doc', 'receipt'], '相紙與檔案紙箱疊放在角落，箱蓋稍有移位。'],
         ['bin', '槽旁黑色廢料桶', 62, 70, ['paper_doc', 'receipt'], '桶底壓著揉皺的清單與小票。'],
         ['darkdoor', '紅光暗房半掩門', 18, 52, [], '門檻乾爽，未見破壞痕跡。'],
       ]
@@ -644,11 +644,11 @@ export function createExtraBackgroundPacks(
         ['corner', '床下毛巾置物層', 78, 80, [], '毛巾整齊疊放，未見翻動跡象。'],
       ],
       [
-        ['locker', '胡桃木感應儲物櫃', 20, 38, ['weapon', 'paper_doc', 'receipt'], '櫃門縫隙夾著摺疊紙本與單據。'],
+        ['locker', '胡桃木感應儲物櫃', 20, 38, ['weapon', 'paper_doc', 'receipt'], '胡桃木儲物櫃門面微合，感應鎖指示燈暗下。'],
         ['vanity', '木質梳妝洗手台', 59, 58, ['digital_item'], '檯面遺留一部處於休眠的裝置。'],
         ['hamper', '編織毛巾回收籃', 42, 72, ['paper_doc', 'receipt'], '籃邊滑落一張揉皺小票。'],
-        ['bench', '長木更衣長凳', 21, 82, ['digital_item', 'paper_doc'], '長凳角落放著私人紀錄本／手機。'],
-        ['bin', '梳妝台下層格', 57, 78, ['paper_doc', 'receipt'], '下層置物格壓著舊便條與單據。'],
+        ['bench', '長木更衣長凳', 21, 82, ['digital_item', 'paper_doc'], '長木更衣凳表面微有壓痕，角落空間略顯雜亂。'],
+        ['bin', '梳妝台下層格', 57, 78, ['paper_doc', 'receipt'], '梳妝台下層置物格積存少量雜物與舊紙屑。'],
         ['svc', '走廊盡頭職員門', 80, 46, [], '職員門無電子讀卡系統，門檻乾爽。'],
       ]
     ),

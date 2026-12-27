@@ -112,8 +112,16 @@ export function buildCategorizedTopics(
     const m = ((mins % 1440) + 1440) % 1440;
     return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   };
+  const parseCaseBaseDate = (): Date => {
+    const raw = caseData.caseDate;
+    if (raw && /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      const [y, m, d] = raw.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+    return new Date();
+  };
   const fmtMmDd = (mins: number): string => {
-    const d = new Date();
+    const d = parseCaseBaseDate();
     d.setDate(d.getDate() + (mins >= 1440 ? 1 : mins < 0 ? -1 : 0));
     return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
@@ -124,10 +132,10 @@ export function buildCategorizedTopics(
   const deathEndMin = parseCaseOvernightMin(deathEndRaw);
   const actualKillMin = parseCaseOvernightMin(caseData.killTime);
   const chipAnalyzedForWindow = analyzed.has('EV-CHIP');
-  const killerLeaveMin = deathStartMin - 15;
+  const killerLeaveMin = actualKillMin - 15;
   const killerLeaveTime = fmtHhMm(killerLeaveMin);
   const truthEvtForSuspect = (caseData.truth ?? []).find(
-    (t) => !t.isFake && t.actorId === suspect.id
+    (t) => !t.isFake && t.actorId === suspect.id && t.id !== 'T-MECHANISM'
   );
   const innLastMin = truthEvtForSuspect
     ? truthEvtForSuspect.minutes
@@ -141,7 +149,7 @@ export function buildCategorizedTopics(
     innLastMin <= actualKillMin + 5;
   const innocentWindowNote =
     !suspect.isKiller && (statedFallsInReportedWindow || statedFallsInActualWindow)
-      ? `不過 ${innLastTime} 落在${statedFallsInActualWindow && !statedFallsInReportedWindow ? '化驗修正後的' : ''}死亡窗口之內。我當時人在${truthEvtForSuspect?.location ?? '自己崗位'}，並沒有進入${caseData.crimeZone}；這句行蹤只說明我離開附近的時間，不能當成我在案發房間。`
+      ? `不過講真，${innLastTime} 係撞正咗${statedFallsInActualWindow && !statedFallsInReportedWindow ? '化驗改返嘅' : ''}死亡時段，但我嗰陣人喺${truthEvtForSuspect?.location ?? '自己崗位'}，根本冇入過${caseData.crimeZone}，只係講我離開附近嘅時間，唔好當我喺案發房入面。`
       : '';
 
   const list: ExpandedTopic[] = [];
@@ -325,7 +333,7 @@ export function buildCategorizedTopics(
     },
     death_time_shift: {
       label: '【物理】現場異常升溫與溫控曲線對質',
-      question: `化驗提取到案發前後室溫突然上升超過 5.5°C，改變咗法醫冷卻推算窗口，你當時有冇見過或掂過溫控？`,
+      question: `化驗提取到案發前後室溫突然上升超過 5°C，改變咗法醫冷卻推算窗口，你當時有冇見過或掂過溫控？`,
       excuse: `「……夜晚冷氣跳掣或者自動調節好平常，你唔好樣樣扯到我身上。」`,
       lockedHint: '需先於政府化驗所完成溫控環境日誌初檢',
     },
@@ -348,9 +356,9 @@ export function buildCategorizedTopics(
       lockedHint: '需先於政府化驗所完成死者裝置同步日誌初檢',
     },
     recycled_receipt: {
-      label: '【物理】收據批次序號與天候不符對質',
-      question: `你提交嘅單據寫住大雨外帶，但化驗顯示授權批次屬前一日，而且當晚只係潮濕有霧並無落雨，你點解釋？`,
-      excuse: `「……收銀機未過數印錯日子，或者我自己喺銀包攞錯舊單咋嘛。」`,
+      label: '【物理】收據批次序號與限定菜單對質',
+      question: `現場尋獲嗰張有你註記嘅收據印住前一日限定餐，化驗亦確認授權批次屬 #D-1（前一日營業日），同當晚營業批次 #D-2 對唔上，你點解釋？`,
+      excuse: `「……收銀機未過數印錯日子，或者我唔小心喺銀包攞錯咗舊單放低啫。」`,
       lockedHint: '需先於政府化驗所完成商戶收據批次核驗',
     },
   };
@@ -405,7 +413,23 @@ export function buildCategorizedTopics(
     label: '【物理】物證潛伏指紋吻合質疑',
     questionLine: `化驗所已經喺收存物證上面比對到同你吻合嘅指紋，你當晚真係冇掂過？`,
     replyLine: hasAnySuspectWeaponMatch
-      ? `「……日頭入房交嘢順手移開過件擺設啫！有指紋又證明唔到係我當晚用佢動手！」`
+      ? comparisons.some(
+          (r) =>
+            r.evidenceId === 'EV-WEAPON' &&
+            r.personId === suspect.id &&
+            r.isMatch &&
+            r.isForceLayer === false
+        )
+        ? /前伴侶|前度|伴侶|親屬|朋友|客戶|記者|買家|債主|鄰居|投資|舊識|合夥|股東|家屬|房東|業主|收藏|訪客|住客|會員|病人|家長|經紀/.test(
+            `${suspect.role}${suspect.relation}`
+          )
+          ? `「……之前嚟探佢或者傾嘢嗰陣順手移開過件擺設啫！乾底層有被截斷嘅紋路有咩奇，拖痕邊緣覆喺暗紅痕上面嗰層又唔係我！」`
+          : `「……日頭做嘢或交收時順手移開過件擺設啫！乾底層有被截斷嘅紋路有咩奇，拖痕邊緣覆喺暗紅痕上面嗰層又唔係我！」`
+        : /前伴侶|前度|伴侶|親屬|朋友|客戶|記者|買家|債主|鄰居|投資|舊識|合夥|股東|家屬|房東|業主|收藏|訪客|住客|會員|病人|家長|經紀/.test(
+              `${suspect.role}${suspect.relation}`
+            )
+          ? `「……唔好淨係憑一層指紋就入我數，之前上嚟見佢我都有掂過擺設！」`
+          : `「……唔好淨係憑一層指紋就入我數，日頭入房交嘢我都有掂過擺設！」`
       : `「件嘢平時就放喺嗰度，我之前經過唔覺意掂過一兩次一啲都唔出奇，但當晚絕對冇入過去。」`,
     locked: !hasAnyFingerprintMatchForSuspect,
     lockedReason: '需先於化驗所比對出與此人吻合的指紋樣本',
@@ -417,12 +441,22 @@ export function buildCategorizedTopics(
     label: '【認知】隱瞞與死者的私下糾紛',
     questionLine: `你頭先仲話同${caseData.victimName}冇乜過節，但係文件同其他證言都指向你近期同佢有嚴重爭執，你係咪隱瞞緊啲嘢？`,
     replyLine: suspect.isKiller
-      ? getPersonalityReply(personality, {
-          composed: `「……承認之前大家確實意見唔合，但係職場衝突好普遍，咁就認定我有殺意會唔會太牽強？」`,
-          defensive: `「拗過幾句又有咩咁出奇！邊個返工冇同老細嘈過？你就係想捉我做代罪羔羊！」`,
-          anxious: `「……我係怕你知咗之後即時當我係兇手先唔敢講出嚟……但係嬲歸嬲，我真係冇諗過要佢死！」`,
-          gossipy: `「哎呀，呢啲陳年拗撬我都以為冇人再提……係有啲唔開心，但邊至於去到殺人呢？」`,
-        })
+      ? (() => {
+          const isExternalRole =
+            /前伴侶|前度|伴侶|親屬|朋友|客戶|記者|買家|債主|鄰居|投資|舊識|合夥|股東|家屬|房東|業主|收藏|訪客|住客|會員|病人|家長|經紀/.test(
+              `${suspect.role}${suspect.relation}`
+            );
+          return getPersonalityReply(personality, {
+            composed: isExternalRole
+              ? `「……承認之前大家確實意見唔合，但係人與人之間有啲爭執好普遍，咁就認定我有殺意會唔會太牽強？」`
+              : `「……承認之前大家確實意見唔合，但係職場衝突好普遍，咁就認定我有殺意會唔會太牽強？」`,
+            defensive: isExternalRole
+              ? `「拗過幾句又有咩咁出奇！邊兩個人之間未試過鬧意見？你就係想捉我做代罪羔羊！」`
+              : `「拗過幾句又有咩咁出奇！邊個返工冇同老細嘈過？你就係想捉我做代罪羔羊！」`,
+            anxious: `「……我係怕你知咗之後即時當我係兇手先唔敢講出嚟……但係嬲歸嬲，我真係冇諗過要佢死！」`,
+            gossipy: `「哎呀，呢啲陳年拗撬我都以為冇人再提……係有啲唔開心，但邊至於去到殺人呢？」`,
+          });
+        })()
       : suspect.motiveSpokenHint ??
         `「嗰件事我承認大家有拗過幾句，之前唔想主動講係怕你誤會，但真係同佢遇害冇關係。」`,
     locked: !((hasSuspectMotiveDoc || hasHeardThisSuspectDispute) && (hasAskedCognition || hasHeardThisSuspectDispute)),
@@ -451,23 +485,31 @@ export function buildInterrogationTimelineEntries(
     return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   };
   const fmtSlashDate = (mins: number): string => {
-    const d = new Date();
+    const raw = caseData.caseDate;
+    const d =
+      raw && /^\d{4}-\d{2}-\d{2}$/.test(raw)
+        ? (() => {
+            const [y, m, day] = raw.split('-').map(Number);
+            return new Date(y, m - 1, day);
+          })()
+        : new Date();
     d.setDate(d.getDate() + (mins >= 1440 ? 1 : mins < 0 ? -1 : 0));
     return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
   };
 
   const deathStartRaw = caseData.deathWindow.split('–')[0]?.trim() || caseData.killTime;
   const deathStartMin = parseOvernightMin(deathStartRaw);
+  const actualKillMin = parseOvernightMin(caseData.killTime);
 
   caseData.suspects.forEach((suspect, idx) => {
     const asked = session.askedTopicsBySuspect[suspect.id] ?? [];
     if (!asked.includes('st_leave')) return;
 
     const truthEvt = (caseData.truth ?? []).find(
-      (t) => !t.isFake && t.actorId === suspect.id
+      (t) => !t.isFake && t.actorId === suspect.id && t.id !== 'T-MECHANISM'
     );
     const targetMin = suspect.isKiller
-      ? deathStartMin - 15
+      ? actualKillMin - 15
       : truthEvt
         ? truthEvt.minutes
         : deathStartMin - 20;
@@ -480,12 +522,13 @@ export function buildInterrogationTimelineEntries(
       time: targetTime,
       sortMinutes: targetMin,
       actor: suspect.name,
-      location: suspect.isKiller ? `${caseData.crimeZone}附近` : '離開／崗位',
+      location: suspect.isKiller ? `${caseData.crimeZone}附近` : truthEvt?.location ?? '離開／崗位',
       summary: suspect.isKiller
         ? `時空座標追問：聲稱約 ${targetTime} 最後見到${caseData.victimName}，隨即於 ${fmtHhMm(targetMin + 4)} 離開`
         : `時空座標追問：陳述約 ${targetTime} 已離開並返回崗位，之後未再靠近現場`,
       sourceCode: `T-${codeNum} · 時空座標`,
       kind: 'testimony',
+      layer: 'surface',
     });
   });
 

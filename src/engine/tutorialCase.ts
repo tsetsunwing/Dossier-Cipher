@@ -30,6 +30,9 @@ export function buildTutorialCase(): CaseData {
   const todayShort = fmtDate(0, 'short');
   const twoDaysAgoIso = fmtDate(-2, '-');
   const twoDaysAgoCn = fmtDate(-2, 'cn');
+  const weekdayLabels = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+  const todayWeekday = weekdayLabels[new Date().getDay()];
+  const weatherText = '夜間潮濕濃霧，伴隨零星微雨';
 
   return {
     seed: 'TUTORIAL-01',
@@ -50,8 +53,11 @@ export function buildTutorialCase(): CaseData {
     alibiZone: '機房',
     killTime: '22:10',
     deathWindow: '22:05–22:15',
+    caseDate: todayIso,
+    caseWeekday: todayWeekday,
+    weatherText,
     briefingSummary:
-      '教學案件：中環商業大廈 18 樓董事辦公室內，財務董事鄭宏達於 22:05–22:15 遇害。請依次完成現場採證、化驗分析、警署盤問、組合矛盾卡及四要素結案。',
+      `教學案件：${todayCn}（${todayWeekday}），中環商業大廈 18 樓董事辦公室內，財務董事鄭宏達於 22:05–22:15 遇害。請依次完成現場採證、化驗分析、警署盤問、組合矛盾卡及四要素結案。`,
     policeCallIntro:
       '「喂，呢度係重案組許承澤。中環 18 樓出咗單命案，死者係財務董事鄭宏達。現場封鎖好喇，你方便即刻過嚟睇下嗎？」',
     policeCallTopics: [
@@ -195,7 +201,7 @@ export function buildTutorialCase(): CaseData {
             label: '詢問是否見過異常',
             questionLine: '「你喺機房期間有冇撞見其他人？」',
             replyLine:
-              '「冇，我一直鎖住門做嘢。不過陳詠詩好似九點幾仲喺走廊行過。」',
+              '「冇，我一直鎖住門做嘢。不過陳詠詩好似 21:30 幾仲喺走廊行過。」',
             unlocksEvidenceId: 'EV-T-KILLER-WIT',
           },
         ],
@@ -270,7 +276,7 @@ export function buildTutorialCase(): CaseData {
             label: '詢問當晚行蹤',
             questionLine: '「陳小姐，案發嗰陣你喺邊度？」',
             replyLine:
-              '「我九點半左右已經落咗大堂等雨停，十點幾搭地鐵返屋企，有大堂門禁紀錄。」',
+              '「我 21:30 左右已經落咗大堂等雨停，21:40 經大廳正門拍卡離開搭地鐵返屋企。」',
             unlocksEvidenceId: 'EV-T-WITNESS',
           },
           {
@@ -323,7 +329,7 @@ export function buildTutorialCase(): CaseData {
         title: '警方初步勘察單',
         subtitle: `重案組 · ${todayCn} 22:40 建檔`,
         description:
-          `死者鄭宏達（52 歲，財務董事），於 ${todayCn} 在 18 樓董事辦公室遇害，初步推估死亡時間窗為 22:05–22:15。`,
+          `死者鄭宏達（52 歲，財務董事），於 ${todayCn}（${todayWeekday}）在 18 樓董事辦公室遇害，初步推估死亡時間窗為 22:05–22:15。`,
         sourceTruthId: 'T-3',
         sourceKind: 'scene_intro',
         timelineEvents: [
@@ -342,8 +348,9 @@ export function buildTutorialCase(): CaseData {
         data: {
           reportCode: 'PRE-001',
           reportBody: [
+            `案發日期：${todayCn}（${todayWeekday}）`,
             `發現經過：於 ${todayCn} 22:40 由當值人員巡樓時發現，隨即封鎖 18 樓董事辦公室。`,
-            '案發夜天候：夜間持續微雨，空氣潮濕（天文台及現場外圍巡查紀錄均一致）。',
+            `案發夜天候：${weatherText}（天文台及現場外圍巡查紀錄均一致）。`,
             '環境狀態：室內門窗從內鎖上，未發現外力撬開痕跡。',
           ],
         },
@@ -406,6 +413,7 @@ export function buildTutorialCase(): CaseData {
         isPhysical: true,
         needsLabForClue: false,
         supportsMotiveOf: [killerId],
+        mentionedSuspectIds: [killerId, witnessId],
         labResult: {
           summary: '紙張為一般辦公列印紙，未檢出血液或化學異常殘留。',
           isAbnormal: false,
@@ -422,8 +430,8 @@ export function buildTutorialCase(): CaseData {
         data: {
           reportCode: 'DC-101',
           metaFields: [
-            { label: '收件人', value: '林志豪（財務部高級會計）' },
-            { label: '發件人', value: '鄭宏達（財務董事）' },
+            { label: '收件人', value: '林志豪' },
+            { label: '發件人', value: '鄭宏達' },
             { label: '日期', value: twoDaysAgoCn },
             { label: '主旨', value: '【緊急覆核】季度帳目差異及資金流向說明' },
           ],
@@ -438,8 +446,8 @@ export function buildTutorialCase(): CaseData {
           stampLabel: '內部覆核',
           dateStamp: twoDaysAgoIso,
           headerLines: [
-            { label: '收件人', value: '林志豪（財務部高級會計）' },
-            { label: '發件人', value: '鄭宏達（財務董事）' },
+            { label: '收件人', value: '林志豪' },
+            { label: '發件人', value: '鄭宏達' },
             { label: '日期', value: twoDaysAgoCn },
             { label: '主旨', value: '【緊急覆核】季度帳目差異及資金流向說明' },
           ],
@@ -464,10 +472,10 @@ export function buildTutorialCase(): CaseData {
         code: 'E-03',
         type: 'physical',
         role: 'core',
-        title: '染跡重型黃銅鎮紙',
-        subtitle: '董事辦公桌 · 實體物證',
+        title: '有擦拭痕跡的重型黃銅鎮紙',
+        subtitle: '董事辦公桌 · 實體物證（擦拭未淨企圖歸位）',
         description:
-          '桌面發現的重型黃銅鎮紙，邊緣沾有疑似血跡與指紋殘留。',
+          '桌面歸位位置發現的重型黃銅鎮紙，表面可見草率擦拭痕，但底緣接縫仍殘留暗色痕跡與分層指紋。',
         sourceTruthId: 'T-3',
         sourceKind: 'hotspot',
         sceneZone: 'primary',
@@ -478,23 +486,61 @@ export function buildTutorialCase(): CaseData {
         canMatchSample: true,
         matchesSuspectId: killerId,
         matchesVictim: true,
-        sampleLabels: ['BLD-01（邊緣殘留血跡）', 'FP-01（握持面潛伏指紋）'],
+        weaponDisposition: 'wiped_return',
+        woundMatchNote: '後枕部單一凹陷性創口寬度及鈍角緣特徵，與本鎮紙底緣棱角高度吻合。',
+        sampleLabels: [
+          'STN-01（底緣接縫 · 擦拭遺漏跡痕）',
+          'FP-01（側面平滑處 · 乾層截斷紋）',
+          'FP-02（底緣折角與擦拭終端 · 織紋邊緣殘痕）',
+        ],
+        samples: [
+          {
+            id: 'STN-01',
+            kind: 'stain',
+            sourceEvidenceId: 'EV-WEAPON',
+            locationDesc: '底緣接縫凹處',
+            isBlood: true,
+            confirmedMaterial: '血液（與死者 DNA 吻合）',
+            matchesVictim: true,
+          },
+          {
+            id: 'FP-01',
+            kind: 'fingerprint',
+            sourceEvidenceId: 'EV-WEAPON',
+            locationDesc: '側面平滑處',
+            layerNote: '乾燥底層 · 完整紋路，邊緣見橫向擦拭拖痕截斷',
+            isForceLayer: false,
+            matchesSuspectId: witnessId,
+          },
+          {
+            id: 'FP-02',
+            kind: 'fingerprint',
+            sourceEvidenceId: 'EV-WEAPON',
+            locationDesc: '底緣折角與擦拭終端',
+            layerNote: '異常擦淨區邊緣 · 見細微織紋壓痕及疊壓於暗紅微痕上方之殘紋',
+            isForceLayer: true,
+            matchesSuspectId: killerId,
+          },
+        ],
         labResult: {
-          summary: '已提取未知血跡樣本（BLD-01）與握持面潛伏指紋（FP-01）。單一跡痕未能獨立確認案發時間與經過，請於「樣本比對」核對各相關人士樣本。',
-          isAbnormal: false,
+          summary: '鎮紙中段異常潔淨，可見單向擦拭拖痕截斷底層乾紋並覆於暗紅微痕上方，疑似以布料或手套倉促清理但遺漏縫隙。已提取接縫血跡 STN-01、底層截斷紋 FP-01，以及擦拭終端邊緣殘痕 FP-02。傷勢形狀比對顯示創口與鎮紙底緣棱角吻合。請自行判讀層疊順序並於「樣本比對」核對相關人士。',
+          isAbnormal: true,
           tone: 'info',
           chartKind: 'trace',
-          metricLabel: '跡痕與指紋提取狀態',
+          metricLabel: '擦拭拖痕與分層樣本狀態',
           normalLabel: '樣本數量',
-          normalValue: '2 組待比對',
+          normalValue: '3 組待比對',
           measuredLabel: '黃銅鎮紙樣本',
-          measuredValue: 'BLD-01 · FP-01 已提取',
+          measuredValue: 'STN-01（血跡）· FP-01 · FP-02',
           ratio: 88,
-          stampText: '初檢完成 · 已提取樣本',
+          stampText: '初檢完成 · 見選擇性擦拭痕',
         },
         data: {
           reportCode: 'OB-101',
-          reportBody: ['物件表面帶有撞擊凹痕，建議提交政府化驗所提取樣本並人工比對身份。'],
+          reportBody: [
+            '外觀狀態：鎮紙被放回桌面原位，中段握持面異常潔淨，但紙巾／手套微纖維與單向拖痕顯示表面曾遭倉促擦拭。',
+            '形狀初核：底緣鈍角棱邊與 F-02 所載後枕部凹陷性創口形態相符，須提交化驗所提取跡痕與分層樣本。',
+          ],
         },
       },
       {
@@ -511,6 +557,7 @@ export function buildTutorialCase(): CaseData {
         sceneZone: 'primary',
         hotspotId: 'hs_door',
         placementCategory: 'device_chip',
+        cardStyle: 'chip',
         isPhysical: true,
         needsLabForClue: true,
         timelineEvents: [
@@ -727,6 +774,7 @@ export function buildTutorialCase(): CaseData {
         sceneZone: 'secondary',
         hotspotId: 'hs_bin',
         placementCategory: 'paper_doc',
+        mentionedSuspectIds: [witnessId, killerId],
         isPhysical: true,
         needsLabForClue: false,
         labResult: {
@@ -814,7 +862,7 @@ export function buildTutorialCase(): CaseData {
         data: {
           speakerId: killerId,
           speakerName: '林志豪（高級會計）',
-          quote: '「冇，我一直鎖住門做嘢。不過陳詠詩好似九點幾仲喺走廊行過。」',
+          quote: '「冇，我一直鎖住門做嘢。不過陳詠詩好似 21:30 幾仲喺走廊行過。」',
         },
       },
       {
@@ -824,7 +872,7 @@ export function buildTutorialCase(): CaseData {
         role: 'auxiliary',
         title: '陳詠詩口供（行蹤）',
         subtitle: `警署筆錄 · ${todayCn} 21:30 後行蹤`,
-        description: `陳詠詩於警署聲稱 ${todayCn} 21:30 左右已下樓至大堂避雨，其後於十時許乘搭地鐵離去。`,
+        description: `陳詠詩於警署聲稱 ${todayCn} 21:30 左右已下樓至大堂避雨，21:40 經大廳正門拍卡離開。`,
         sourceTruthId: 'T-4',
         sourceKind: 'interrogation',
         timelineEvents: [
@@ -835,15 +883,16 @@ export function buildTutorialCase(): CaseData {
             sortMinutes: 21 * 60 + 30,
             actor: '陳詠詩',
             location: '大堂',
-            summary: '口供宣稱 21:30 左右已下樓至大堂避雨，十時許乘搭地鐵離去',
+            summary: '口供宣稱 21:30 左右已下樓至大堂避雨，21:40 經大廳正門拍卡離開',
             sourceCode: 'T-02a',
             kind: 'testimony',
+            layer: 'surface',
           },
         ],
         data: {
           speakerId: witnessId,
           speakerName: '陳詠詩（行政助理）',
-          quote: '「我九點半左右已經落咗大堂等雨停，十點幾搭地鐵返屋企，有大堂門禁紀錄。」',
+          quote: '「我 21:30 左右已經落咗大堂等雨停，21:40 經大廳正門拍卡離開搭地鐵返屋企。」',
         },
       },
       {
@@ -1043,6 +1092,14 @@ export function buildTutorialCase(): CaseData {
       summary: '真兇為高級會計林志豪，因挪用公款面臨核數審查而起殺意。',
       trickExplanation:
         '林志豪先於 21:32 將機房讀卡機手動調快 30 分鐘，刷卡製造 22:08 不在場假紀錄，實際於 22:10 前往董事辦公室以重型黃銅鎮紙行兇。',
+      narrative: {
+        cause:
+          '林志豪私自挪用備用金帳戶款項填補個人債務，鄭宏達發出緊急覆核通知，限兩日內向董事會交代資金去向，令林志豪面臨東窗事發。',
+        execution:
+          '21:32 林志豪先將機房讀卡機手動調快 30 分鐘，隨即在 21:34–21:38 刷卡製造 22:04–22:08 身處機房的假紀錄；22:10 他趁無人之際進入董事辦公室，從桌面順手抄起黃銅鎮紙重擊鄭宏達後枕。',
+        coverUp:
+          '事後他選擇性擦拭鎮紙中段並放回桌面原位，卻忽略底緣接縫仍殘留血液（STN-01），且擦拭拖痕邊緣留下疊壓於暗紅微痕上方的殘紋（FP-02），與陳詠詩早前留在側面被截斷的乾燥底層紋路（FP-01）形成鮮明層次。',
+      },
     },
   };
 }

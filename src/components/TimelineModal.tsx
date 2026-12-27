@@ -104,15 +104,23 @@ export const TimelineModal: React.FC<TimelineModalProps> = ({
           ) : (
             <div className="overflow-x-auto pb-3">
               <div
-                className="flex items-center gap-4 text-[11px] font-mono-tabular text-[#9AA8BA] mb-3 px-2"
+                className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] font-mono-tabular text-[#9AA8BA] mb-3 px-2"
               >
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3.5 h-3.5 border border-dashed border-[#6D7D94] bg-[#131922] inline-block" />
-                  <span>表面紀錄（未驗證／已修正保留原貌）</span>
+                  <span className="w-3.5 h-3.5 border border-dashed border-[#4D5D73] bg-[#131922] inline-block" />
+                  <span>表面紀錄（未驗證）</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3.5 h-3.5 border border-[#C9A063] bg-[#1E242E] inline-block" />
-                  <span>化驗修正（客觀依據）</span>
+                  <span className="w-3.5 h-3.5 border border-dashed border-[#5A677A] bg-[#11161E] opacity-70 inline-block" />
+                  <span>已修正（原紀錄）</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3.5 h-3.5 border-2 border-[#C9A063] bg-[#1B222D] inline-block" />
+                  <span>化驗修正（實線金框）</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3.5 h-3.5 border border-[#446787] bg-[#172330] inline-block" />
+                  <span>客觀核對備註</span>
                 </span>
               </div>
               <div
@@ -177,6 +185,11 @@ export const TimelineModal: React.FC<TimelineModalProps> = ({
                       <p className={`${isSuperseded ? 'text-[#A0ACB9] line-through decoration-[#667488]' : 'text-[#E4E9F0]'} line-clamp-3`}>
                         {entry.summary}
                       </p>
+                      {(entry.verificationNote || isSuperseded) && (
+                        <p className="pt-1 border-t border-white/10 text-[10.5px] leading-snug text-[#BBD7F0]">
+                          {entry.verificationNote ?? '化驗結果已修正此紀錄，詳見對應實線金框節點。'}
+                        </p>
+                      )}
                     </div>
                   );
 

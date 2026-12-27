@@ -58,7 +58,13 @@ export const PaperDocCard: React.FC<PaperDocCardProps> = ({
         <div className="flex items-center gap-2 text-[12px] font-mono-tabular text-[#B6C4D4]">
           <span className="font-semibold text-[#C9A063]">{item.code}</span>
           <span aria-hidden="true">·</span>
-          <span>{view.docStyle === 'complaint' ? '紙本函件影本' : '內部紙本備忘'}</span>
+          <span>
+            {view.logTable
+              ? '紙本登記簿影本'
+              : view.docStyle === 'complaint'
+                ? '紙本函件影本'
+                : '內部紙本備忘'}
+          </span>
           <span aria-hidden="true">·</span>
           <span>{view.dateStamp}</span>
         </div>
@@ -134,33 +140,78 @@ export const PaperDocCard: React.FC<PaperDocCardProps> = ({
             ))}
           </dl>
 
+          {/* Structured Logbook / Ledger Table (Show facts directly instead of prose) */}
+          {view.logTable && (
+            <div className="mt-5 space-y-2">
+              {view.logTable.caption && (
+                <p className="font-mono-tabular text-[11.5px] font-semibold text-[#5C4B36] tracking-wide">
+                  {view.logTable.caption}
+                </p>
+              )}
+              <div className="overflow-x-auto border border-[#BFA988] bg-[#FAF4E8]/80">
+                <table className="w-full text-left border-collapse font-mono-tabular text-[12px]">
+                  <thead>
+                    <tr className="border-b border-[#BFA988] bg-[#EAE0C9]/80 text-[#5C4B36]">
+                      {view.logTable.headers.map((h, i) => (
+                        <th key={i} className="px-3 py-2 font-semibold whitespace-nowrap">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#D3C4A8]">
+                    {view.logTable.rows.map((row, ri) => (
+                      <tr key={ri}>
+                        {row.cells.map((cell, ci) => (
+                          <td
+                            key={ci}
+                            className="px-3 py-2 text-[#1F1914] align-top whitespace-nowrap first:text-[#4F4030]"
+                          >
+                            {cell}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {view.logTable.footnote && (
+                <p className="pt-1 font-serif-tc text-[12.5px] text-[#4E4031] leading-relaxed whitespace-pre-line">
+                  {view.logTable.footnote}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Document Body */}
-          <div className="mt-5 space-y-3.5 text-[#241E18] font-serif-tc text-[14.5px] leading-[1.85] tracking-[0.015em]">
-            {view.paragraphs.map((p, idx) => {
-              const flagged = showOverlay && Boolean(p.flagNote);
-              return (
-                <div
-                  key={idx}
-                  className={
-                    flagged
-                      ? 'bg-[#D97706]/14 border border-[#B45309]/45 px-3 py-2 space-y-1 transition-colors'
-                      : ''
-                  }
-                >
-                  <p>{p.text}</p>
-                  {flagged && (
-                    <p className="font-mono-tabular text-[11.5px] text-[#8E2F2F] font-medium">
-                      批註：{p.flagNote}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+          {view.paragraphs.length > 0 && (
+            <div className="mt-5 space-y-3.5 text-[#241E18] font-serif-tc text-[14.5px] leading-[1.85] tracking-[0.015em]">
+              {view.paragraphs.map((p, idx) => {
+                const flagged = showOverlay && Boolean(p.flagNote);
+                return (
+                  <div
+                    key={idx}
+                    className={
+                      flagged
+                        ? 'bg-[#D97706]/14 border border-[#B45309]/45 px-3 py-2 space-y-1 transition-colors'
+                        : ''
+                    }
+                  >
+                    <p className="whitespace-pre-line">{p.text}</p>
+                    {flagged && (
+                      <p className="font-mono-tabular text-[11.5px] text-[#8E2F2F] font-medium">
+                        批註：{p.flagNote}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {/* Sign-off */}
           <div className="mt-6 pt-3 border-t border-[#C4B294]/70 flex flex-wrap items-end justify-between gap-3">
-            <p className="font-serif-tc text-[13px] text-[#352B21]">
+            <p className="font-serif-tc text-[13px] text-[#352B21] whitespace-pre-line">
               {view.signOff}
             </p>
           </div>

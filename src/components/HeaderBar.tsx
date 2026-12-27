@@ -7,6 +7,7 @@ interface HeaderBarProps {
   callAccepted: boolean;
   ap: number;
   maxAp: number;
+  hasUnreadEvidence?: boolean;
   onChangeLocation: (loc: LocationId) => void;
   onOpenAccuse: () => void;
   onGoTitle: () => void;
@@ -24,6 +25,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   callAccepted,
   ap,
   maxAp,
+  hasUnreadEvidence = false,
   onChangeLocation,
   onOpenAccuse,
   onGoTitle,
@@ -52,7 +54,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                   type="button"
                   disabled={locked}
                   onClick={() => onChangeLocation(l.id)}
-                  className={`text-[13px] sm:text-[13.5px] font-medium whitespace-nowrap shrink-0 pb-0.5 border-b transition-colors duration-150 ${
+                  className={`relative text-[13px] sm:text-[13.5px] font-medium whitespace-nowrap shrink-0 pb-0.5 border-b transition-colors duration-150 ${
                     active
                       ? 'text-[#F4EFE6] border-[#B93838]'
                       : locked
@@ -61,6 +63,12 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                   }`}
                 >
                   {l.label}
+                  {l.id === 'office' && hasUnreadEvidence && callAccepted && (
+                    <span
+                      aria-label="尚有未讀證物"
+                      className="absolute -top-0.5 -right-2 w-2 h-2 rounded-full bg-[#D64B4B] ring-2 ring-[#0F141B]"
+                    />
+                  )}
                 </button>
               );
             })}
@@ -93,7 +101,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 type="button"
                 disabled={locked}
                 onClick={() => onChangeLocation(l.id)}
-                className={`h-9 px-2 text-[12.5px] font-medium border transition-colors ${
+                className={`relative h-9 px-2 text-[12.5px] font-medium border transition-colors ${
                   active
                     ? 'bg-[#1D2835] border-[#B93838] text-[#F4EFE6]'
                     : locked
@@ -102,6 +110,12 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 }`}
               >
                 {l.label}
+                {l.id === 'office' && hasUnreadEvidence && callAccepted && (
+                  <span
+                    aria-label="尚有未讀證物"
+                    className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#D64B4B]"
+                  />
+                )}
               </button>
             );
           })}
