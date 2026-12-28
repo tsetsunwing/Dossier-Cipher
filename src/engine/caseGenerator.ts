@@ -1685,7 +1685,7 @@ function buildCaseAttempt(
       },
       data: {
         metaFields: [
-          { label: '設備範圍', value: '樓層各區門禁讀卡終端' },
+          { label: '設備範圍', value: '各區門禁終端' },
           { label: '原始狀態', value: '下表僅為表面刷卡清單；校時日誌需化驗讀取' },
         ],
         headers: ['刷卡時間', '登記卡主', '區域', '動作'],
@@ -2212,7 +2212,7 @@ function buildCaseAttempt(
           sortMinutes: witnessActSpec.minutes,
           actor: witness.name,
           location: witnessActSpec.location,
-          summary: `即時訊息記錄 ${alibiFakeTime} 樓層冷氣曾短暫重啟且廣播播放正常報時`,
+          summary: `即時訊息記錄 ${alibiFakeTime} ${pack.orgLabel}冷氣曾短暫重啟且廣播播放正常報時`,
           sourceCode: 'M-01',
           kind: 'device',
         },
@@ -3419,9 +3419,25 @@ function buildCaseAttempt(
     const isMedicine = /藥/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
     const isCashOrReceipt = /收據|私單|收費/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
     const isSystemReset = /還原|測試機|設定/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
+    const isPersonalNote = /私人寄物/.test(`${tpl.docTitle}`);
     const primaryMetaLabel = tpl.metaFields?.[0]?.label ?? '';
     const primaryMetaVal = tpl.metaFields?.[0]?.value ?? tpl.short;
     const secondaryMetaVal = tpl.metaFields?.[1]?.value ?? '待覆核';
+
+    if (isPersonalNote) {
+      return {
+        metaFields: [
+          { label: '書寫人', value: ownerName },
+          { label: '登記日期', value: shiftDateLabel },
+          ...(tpl.metaFields ?? []),
+        ],
+        reportBody: [
+          `留記事項：當晚 ${time} 暫存一宗私人物件，暫勿轉告其他人。`,
+          `補充備註：預定翌晨自行領回，不涉及${pack.orgLabel}公物或當晚交接。`,
+          `—— ${ownerName}`,
+        ],
+      };
+    }
 
     let logBookTitle = '物品交接與盤點登記簿';
     let headers: string[];
@@ -3580,6 +3596,9 @@ function buildCaseAttempt(
     if (tpl.displayKind === 'chat') return `自通訊裝置匯出之對話紀錄，詳情見下方原文。`;
     if (tpl.displayKind === 'email') return `自裝置草稿匣檢獲之未發送郵件草稿，詳情見下方信件。`;
     if (tpl.displayKind === 'transfer') return `自電子裝置匯出之交易明細紀錄，詳情見下方表冊。`;
+    if (/私人寄物/.test(tpl.docTitle)) {
+      return `於${pack.secondaryZone}檢獲之手寫便條，內容詳見下方原文。`;
+    }
     return `於${pack.secondaryZone}檢獲之${tpl.docSubtitle}，詳情見下方原始表冊與交接註記。`;
   };
 
@@ -4017,7 +4036,7 @@ function buildCaseAttempt(
         role: 'auxiliary',
         title: `${inn.name}口供（異常目擊）`,
         subtitle: '警署筆錄 · 目擊陳述',
-        description: `${inn.name}講述其當晚於樓層所見所聞之細節。`,
+        description: `${inn.name}講述其當晚於現場之所見所聞。`,
         sourceTruthId: `T-INN-${idx}`,
         sourceKind: 'interrogation',
         data: {
@@ -4811,7 +4830,7 @@ function buildCaseAttempt(
         ),
         signOff,
         forensicNotes: [
-          '紙張批次：一般 80g 辦公列印紙，與本樓層影印機領用批次相符。',
+          '紙張批次：一般 80g 辦公列印紙，與現場影印機領用批次相符。',
           '墨水與印色：單一雷射碳粉，覆核印章屬常見事務印泥。',
           `簽署筆跡：紙尾「${victimName}」簽署與死者日常公務文件一致。`,
         ],

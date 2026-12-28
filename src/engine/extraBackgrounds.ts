@@ -589,7 +589,7 @@ export function createExtraBackgroundPacks(
     crimeZone: '影樓主廳',
     alibiZones: ['修圖室', '器材庫', '貨運電梯口'],
     secondaryZone: '暗房通道與儲物間',
-    recordUnitNames: ['影樓電子門鎖', '暗房感應器', '樓層打卡機'],
+    recordUnitNames: ['影樓電子門鎖', '暗房感應器', '影樓打卡終端'],
     cardLabel: '工作室門卡',
     weapons: ['重型黃銅鏡頭座', '金屬燈架壓鐵', '厚重水晶獎座', '實心鋁製器材箱', '相紙裁切刀片', '金屬修邊長剪', '相機粗織背帶', '影棚燈具電源線'],
     roles: makeRoles([
