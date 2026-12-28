@@ -24,6 +24,7 @@ import { ASSETS } from './engine/backgrounds';
 import { generateVerifiedCaseV3 } from './engine/caseGenerator';
 import {
   buildMentionedSuspectReply,
+  stripRedHerringHint,
   UNRELATED_CONTRADICTION_REPLY,
   WITNESS_UNANALYZED_CHIP_REPLY,
 } from './engine/dialogueTemplates';
@@ -893,6 +894,14 @@ export function App() {
         (matchedInLab && customReaction?.matchedLine) ||
         customReaction?.line ||
         suspect.confrontReactions.onRedHerring.line;
+      if (
+        isWitnessSuspect &&
+        isRedHerringTrigger &&
+        revealId &&
+        session.collectedEvidenceIds.includes(revealId)
+      ) {
+        reaction = stripRedHerringHint(reaction);
+      }
       expression =
         customReaction?.expression ?? suspect.confrontReactions.onRedHerring.expression;
       delta = 0;

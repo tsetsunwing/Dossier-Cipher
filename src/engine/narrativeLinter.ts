@@ -100,7 +100,12 @@ function collectEvidenceTextChunks(ev?: EvidenceItem): string[] {
     for (const x of ev.data.exif) chunks.push(`${x.label} ${x.value}`);
   }
   if (ev.data.chat) {
-    for (const c of ev.data.chat) chunks.push(c.text);
+    for (const c of ev.data.chat) chunks.push(`${c.time} ${c.text}`);
+  }
+  if (ev.timelineEvents) {
+    for (const t of ev.timelineEvents) {
+      if (t.time) chunks.push(t.time);
+    }
   }
   if (ev.unlockedRows) {
     for (const r of ev.unlockedRows) chunks.push(r.join(' '));
@@ -109,7 +114,7 @@ function collectEvidenceTextChunks(ev?: EvidenceItem): string[] {
     for (const x of ev.unlockedExif) chunks.push(`${x.label} ${x.value}`);
   }
   if (ev.unlockedChat) {
-    for (const c of ev.unlockedChat) chunks.push(c.text);
+    for (const c of ev.unlockedChat) chunks.push(`${c.time} ${c.text}`);
   }
   if (ev.labResult) {
     if (ev.labResult.summary) chunks.push(ev.labResult.summary);

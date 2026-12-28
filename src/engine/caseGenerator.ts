@@ -3481,8 +3481,8 @@ function buildCaseAttempt(
     delayed_device: {
       alibi: `「我當時喺${otherZone}忙緊，之後就行走廊走咗。」`,
       witnessHint: `「嗰陣行經${alibiZone}出面見門內黑鼆鼆，只係隱約閃過一下螢幕光，我趕住走冇留神。」`,
-      chipReply: '「你出示嘅排程快取日誌顯示嗰段回報唔係案發當時先至手動操作。」',
-      updatedLine: `「既然你查到我當晚經過走廊，我交出當時拍到${alibiZone}無人開燈嘅相片原圖，你自己睇下。」`,
+      chipReply: '「你出示嘅排程快取日誌原來有後台預設執行嘅痕跡。」',
+      updatedLine: `「既然你查到嗰段回報唔係當時手動操作，我都坦白講——我當晚經過嗰陣拍到${alibiZone}無人開燈嘅相，原圖交俾你。」`,
     },
     forged_access: {
       alibi: `「我當時喺${otherZone}忙緊，之後就行走廊走咗。」`,

@@ -21,6 +21,9 @@ export const WITNESS_UNANALYZED_CHIP_REPLY =
 export const WITNESS_RED_HERRING_HINT_SUFFIX =
   '不過……嗰晚其實我仲有啲事未講得出口，暫時唔方便再講。';
 
+export const TUTORIAL_WITNESS_RED_HERRING_HINT_SUFFIX =
+  '不過……嗰晚我喺走廊仲有少少事未講得出口。';
+
 export function buildMentionedSuspectReply(isKiller: boolean): string {
   return isKiller ? KILLER_MENTIONED_REPLY : INNOCENT_MENTIONED_REPLY;
 }
@@ -37,6 +40,19 @@ export function appendRedHerringHint(admitLine: string): string {
   return `${trimmed}${joiner}${WITNESS_RED_HERRING_HINT_SUFFIX}`;
 }
 
+export function stripRedHerringHint(line: string): string {
+  let out = line;
+  for (const suffix of [
+    WITNESS_RED_HERRING_HINT_SUFFIX,
+    TUTORIAL_WITNESS_RED_HERRING_HINT_SUFFIX,
+  ]) {
+    if (out.includes(suffix)) {
+      out = out.replace(suffix, '');
+    }
+  }
+  return out;
+}
+
 /**
  * Exposed solely so the Narrative Linter scans every runtime suspect reply line
  * alongside per-case suspect testimony and confrontation maps.
@@ -47,6 +63,7 @@ export const ALL_SHARED_SUSPECT_DIALOGUE_LINES: string[] = [
   UNRELATED_CONTRADICTION_REPLY,
   WITNESS_UNANALYZED_CHIP_REPLY,
   WITNESS_RED_HERRING_HINT_SUFFIX,
+  TUTORIAL_WITNESS_RED_HERRING_HINT_SUFFIX,
 ];
 
 export interface TrickPairReasonSpec {

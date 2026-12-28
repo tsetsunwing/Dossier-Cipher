@@ -1,4 +1,5 @@
 import { CaseData } from '../types/game';
+import { TUTORIAL_WITNESS_RED_HERRING_HINT_SUFFIX } from './dialogueTemplates';
 import { ASSETS, LIAISON_OFFICER } from './backgrounds';
 
 /**
@@ -311,7 +312,7 @@ export function buildTutorialCase(): CaseData {
           },
           onRedHerring: {
             expression: 'guarded',
-            line: '「……好啦好啦，我認嗰晚係偷偷印咗份裁員名單，驚有自己名先唔敢講出嚟！不過……嗰晚我喺走廊仲有少少事未講得出口。」',
+            line: `「……好啦好啦，我認嗰晚係偷偷印咗份裁員名單，驚有自己名先唔敢講出嚟！${TUTORIAL_WITNESS_RED_HERRING_HINT_SUFFIX}」`,
           },
           onIrrelevant: {
             expression: 'calm',
