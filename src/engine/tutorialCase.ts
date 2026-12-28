@@ -297,7 +297,7 @@ export function buildTutorialCase(): CaseData {
           },
         ],
         updatedAlibiLine:
-          '「唔好意思，頭先驚俾公司追究先唔敢講……其實我 21:38 行過機房門口，見過林志豪急急腳出嚟，電話仲影咗張相！」',
+          '「既然你查到機房讀卡機時間唔對路，我承認 21:38 經過機房門口時見過林志豪急急腳出嚟，當時手機影低嘅相已經交俾你。」',
         confrontEvidenceIds: ['EV-RH', 'EV-CHIP'],
         revealEvidenceIdOnConfront: 'EV-WITNESS-PHOTO',
         confrontReactions: {
@@ -307,11 +307,11 @@ export function buildTutorialCase(): CaseData {
           },
           onKeyEvidence: {
             expression: 'nervous',
-            line: '「吓？機房部機個時間真係唔對路？好啦，我唔再隱瞞喇——我嗰晚偷偷喺走廊處理私事，剛巧見到林志豪 21:38 急步出嚟，手機仲影咗相！」',
+            line: '「吓？機房部機個時間真係唔對路？好啦，我唔再隱瞞喇——我嗰晚 21:38 行過機房門口剛巧見到林志豪急步出嚟，手機仲影低咗相，交俾你啦。」',
           },
           onRedHerring: {
             expression: 'guarded',
-            line: '「……好啦好啦，我認嗰晚係偷偷印咗份裁員名單，驚有自己名先唔敢講出嚟！亦因為咁我怕俾人撞見，冇主動交張相。其實我 21:38 見過林志豪急步離開機房，張相喺度，你睇下啦！」',
+            line: '「……好啦好啦，我認嗰晚係偷偷印咗份裁員名單，驚有自己名先唔敢講出嚟！不過……嗰晚我喺走廊仲有少少事未講得出口。」',
           },
           onIrrelevant: {
             expression: 'calm',

@@ -22,6 +22,11 @@ import {
 } from './types/game';
 import { ASSETS } from './engine/backgrounds';
 import { generateVerifiedCaseV3 } from './engine/caseGenerator';
+import {
+  buildMentionedSuspectReply,
+  UNRELATED_CONTRADICTION_REPLY,
+  WITNESS_UNANALYZED_CHIP_REPLY,
+} from './engine/dialogueTemplates';
 import { buildTutorialCase } from './engine/tutorialCase';
 import { generateRandomSeed } from './engine/prng';
 import { verifyFourSlotAccusation } from './engine/solver';
@@ -820,15 +825,17 @@ export function App() {
     const evMentionsSuspect =
       Boolean(ev.mentionedSuspectIds?.includes(suspect.id)) ||
       `${ev.title} ${ev.description} ${ev.data.quote ?? ''}`.includes(suspect.name);
+    const isWitnessSuspect = !suspect.isKiller && Boolean(suspect.revealEvidenceIdOnConfront);
+    const revealId = suspect.revealEvidenceIdOnConfront;
+    const isRedHerringTrigger =
+      isWitnessSuspect && (ev.id === 'EV-RH-1' || ev.id === 'EV-RH');
+    const isChipTrigger = isWitnessSuspect && ev.id === 'EV-CHIP';
+    const chipIsAnalyzed = session.analyzedEvidenceIds.includes('EV-CHIP');
     const presentableIds = new Set(suspect.confrontEvidenceIds);
-    const isDirectWitnessTrigger =
-      !suspect.isKiller &&
-      Boolean(suspect.revealEvidenceIdOnConfront) &&
-      (ev.id === 'EV-CHIP' || ev.id === 'EV-RH-1' || ev.id === 'EV-W-REVEAL');
-    if (!suspect.isKiller && suspect.revealEvidenceIdOnConfront) {
+    if (isWitnessSuspect && revealId) {
       presentableIds.add('EV-CHIP');
-      presentableIds.add('EV-RH-1');
-      presentableIds.add('EV-W-REVEAL');
+      presentableIds.add(revealId);
+      presentableIds.add(caseData.isTutorial ? 'EV-RH' : 'EV-RH-1');
     }
 
     let result: 'contradiction' | 'key_evidence' | 'red_herring' | 'miss' = 'miss';
@@ -856,54 +863,53 @@ export function App() {
         delta = 0;
       } else if (evMentionsSuspect) {
         result = 'key_evidence';
-        reaction = `「呢份${ev.code}提過我個名又點？唔好單靠片面提及就亂扣帽子。」`;
+        reaction = buildMentionedSuspectReply(true);
         expression = 'guarded';
         delta = 0;
       }
+    } else if (isChipTrigger) {
+      result = 'key_evidence';
+      delta = 0;
+      if (!chipIsAnalyzed) {
+        reaction = WITNESS_UNANALYZED_CHIP_REPLY;
+        expression = 'guarded';
+        markUpdated = false;
+        revealedEvidenceId = null;
+      } else {
+        reaction =
+          (matchedInLab && customReaction?.matchedLine) ||
+          customReaction?.line ||
+          suspect.confrontReactions.onKeyEvidence.line;
+        expression =
+          customReaction?.expression ?? suspect.confrontReactions.onKeyEvidence.expression;
+        markUpdated = true;
+        if (revealId) {
+          revealedEvidenceId = revealId;
+        }
+      }
     } else if (presentableIds.has(ev.id) || suspect.confrontEvidenceIds.includes(ev.id)) {
       result = 'red_herring';
-      const primary =
+      reaction =
         (matchedInLab && customReaction?.matchedLine) ||
         customReaction?.line ||
         suspect.confrontReactions.onRedHerring.line;
-      const revealId = suspect.revealEvidenceIdOnConfront;
-      const revealAlready =
-        Boolean(revealId) && session.collectedEvidenceIds.includes(revealId!);
-      const chipItem = caseData.evidence.find((item) => item.id === 'EV-CHIP');
-      const extraSentences: string[] = [];
-      const revealItem = revealId
-        ? caseData.evidence.find((item) => item.id === revealId)
-        : null;
-      if (isDirectWitnessTrigger && revealId && !revealAlready && ev.id !== revealId) {
-        if (ev.id === 'EV-CHIP' && revealItem) {
-          extraSentences.push(
-            `另外，至於 ${revealItem.code}「${revealItem.title}」：${suspect.updatedAlibiLine}`
-          );
-        } else if (ev.id === 'EV-RH-1' && chipItem) {
-          extraSentences.push(
-            `另外，關於 ${chipItem.code}「${chipItem.title}」：${suspect.updatedAlibiLine}`
-          );
-        }
-      }
-      reaction = [primary, ...extraSentences].filter(Boolean).join(' ');
       expression =
         customReaction?.expression ?? suspect.confrontReactions.onRedHerring.expression;
       delta = 0;
-      const isWitnessSuspect = !suspect.isKiller && Boolean(suspect.revealEvidenceIdOnConfront);
-      markUpdated = isWitnessSuspect
-        ? isDirectWitnessTrigger
-        : suspect.confrontEvidenceIds.includes(ev.id);
-      if (isDirectWitnessTrigger && revealId) {
-        revealedEvidenceId = revealId;
-      }
+      // Red herrings, unanalyzed chips, and unrelated contradictions NEVER unlock M-01
+      // or mark the witness statement updated; only analyzed EV-CHIP unlocks M-01 above.
+      markUpdated =
+        !isWitnessSuspect &&
+        !isRedHerringTrigger &&
+        suspect.confrontEvidenceIds.includes(ev.id);
     } else if (evMentionsSuspect || ev.id === 'CX-1' || ev.id === 'CX-2') {
       // Allow asking suspects about cards that explicitly name them (or contradictions) with zero AP penalty,
       // WITHOUT auto-revealing M-01!
       result = 'red_herring';
       reaction =
         ev.id === 'CX-1' || ev.id === 'CX-2'
-          ? `「呢份矛盾發現針對嘅唔係我嘅陳述，我都係第一次睇到，幫唔到你交代其他細節。」`
-          : `「${ev.code}確實有提到我，但佢同當晚命案無關，我手頭亦冇其他物證可以交俾你。」`;
+          ? UNRELATED_CONTRADICTION_REPLY
+          : buildMentionedSuspectReply(false);
       expression = 'calm';
       delta = 0;
     }

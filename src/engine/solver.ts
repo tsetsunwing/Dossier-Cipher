@@ -312,6 +312,22 @@ export function solveCase(caseData: CaseData): SolverReport {
   if (killer && witnessReveal && !killer.confrontEvidenceIds.includes(witnessReveal.id)) {
     errors.push(`Killer confrontEvidenceIds missing witness reveal evidence ${witnessReveal.id}`);
   }
+  const witnessWithReveal = caseData.suspects.find((s) => s.revealEvidenceIdOnConfront);
+  if (witnessWithReveal) {
+    const revealId = witnessWithReveal.revealEvidenceIdOnConfront!;
+    if (!evidenceMap.has(revealId)) {
+      errors.push(`Witness ${witnessWithReveal.id} revealEvidenceIdOnConfront ${revealId} missing from evidence`);
+    }
+    const chipEvForWitness = evidenceMap.get('EV-CHIP');
+    if (!chipEvForWitness) {
+      errors.push(`Witness ${witnessWithReveal.id} requires EV-CHIP to unlock ${revealId}, but EV-CHIP is missing`);
+    } else if (!caseData.hotspots.some((h) => h.evidenceId === 'EV-CHIP')) {
+      errors.push(`EV-CHIP is not assigned to any hotspot, blocking witness reveal ${revealId}`);
+    }
+    if (!witnessWithReveal.confrontEvidenceIds.includes('EV-CHIP')) {
+      errors.push(`Witness ${witnessWithReveal.id} confrontEvidenceIds missing EV-CHIP required to unlock ${revealId}`);
+    }
+  }
   const validReasons = new Set(['spacetime', 'physical', 'cognition']);
   for (const cp of caseData.contradictionPairs) {
     if (!validReasons.has(cp.correctReason)) {

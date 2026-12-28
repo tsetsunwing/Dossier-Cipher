@@ -32,6 +32,10 @@ import {
   SURNAMES,
 } from './backgrounds';
 import { complaintLine, victimMemoLine } from './motiveLetters';
+import {
+  appendRedHerringHint,
+  TRICK_CONTRADICTION_REASONS,
+} from './dialogueTemplates';
 import { lintCaseNarrative } from './narrativeLinter';
 import { SeededRng } from './prng';
 import { solveCase } from './solver';
@@ -2896,6 +2900,16 @@ function buildCaseAttempt(
     );
   }
 
+  // Normalize all contradiction pair accepted reasons from the single reviewed table
+  const trickReasonSpec = TRICK_CONTRADICTION_REASONS[trickSubtype];
+  contradictionPairs.forEach((cp) => {
+    const spec = cp.id === 'CP-1' ? trickReasonSpec.cp1 : cp.id === 'CP-2' ? trickReasonSpec.cp2 : null;
+    if (spec) {
+      cp.correctReason = spec.correctReason;
+      cp.acceptedReasons = [...spec.acceptedReasons];
+    }
+  });
+
   evidence.push(
     evIntro,
     evAutopsy,
@@ -3440,10 +3454,81 @@ function buildCaseAttempt(
   rhItems.push(evWitnessRH);
   evidence.push(evWitnessRH);
 
-  const witnessReplyAlibi =
-    trickSubtype === 'proxy_checkin'
-      ? `「我當時喺${otherZone}忙緊，之後就提早離開，其他嘢……唔方便講太多。」`
-      : `「我當時喺${otherZone}忙緊，之後就行走廊走咗，真係冇見過乜嘢特別事。」`;
+  // Grouped per-trick witness dialogue bundle so alibi, pre-confrontation hint,
+  // analyzed EV-CHIP reaction, and post-confrontation reveal stay side by side.
+  const witnessDialogueByTrick: Record<
+    TrickSubtype,
+    {
+      alibi: string;
+      witnessHint: string;
+      chipReply: string;
+      updatedLine: string;
+    }
+  > = {
+    clock_tamper: {
+      alibi: `「我當時喺${otherZone}忙緊，之後就行走廊走咗。」`,
+      witnessHint: '「嗰晚我覺得時間好似有啲唔對路，但冇細心睇。」',
+      chipReply: '「你出示嘅校時晶片顯示讀卡機時鐘同主伺服器唔一致。」',
+      updatedLine:
+        '「既然你查到部讀卡機時鐘唔對路，我都無謂再隱瞞……我當晚經過剛巧影低咗一張連背景時鐘嘅相，你睇下係咪有關。」',
+    },
+    proxy_checkin: {
+      alibi: `「我當時喺${otherZone}忙緊，之後就提早離開，其他嘢……唔方便講太多。」`,
+      witnessHint: '「……唔好意思，嗰晚啲事我唔想惹麻煩，唔好再問咁多得唔得？」',
+      chipReply: '「你出示嘅監控測量顯示當時只有一個人，身高同慣用手都同我吻合，呢份讀數我無得否認。」',
+      updatedLine: `「算啦，唔瞞你喇……我怕借卡幫人打卡俾公司追究，所以頭先唔敢認。${alibiFakeTime} 張卡確實係我幫${killer.name}代拍，對話紀錄喺度。」`,
+    },
+    delayed_device: {
+      alibi: `「我當時喺${otherZone}忙緊，之後就行走廊走咗。」`,
+      witnessHint: `「嗰陣行經${alibiZone}出面見門內黑鼆鼆，只係隱約閃過一下螢幕光，我趕住走冇留神。」`,
+      chipReply: '「你出示嘅排程快取日誌顯示嗰段回報唔係案發當時先至手動操作。」',
+      updatedLine: `「既然你查到我當晚經過走廊，我交出當時拍到${alibiZone}無人開燈嘅相片原圖，你自己睇下。」`,
+    },
+    forged_access: {
+      alibi: `「我當時喺${otherZone}忙緊，之後就行走廊走咗。」`,
+      witnessHint: `「我離開之前好似見過${alibiZone}個門禁燈閃過一下，但嗰陣忙住私事冇行近睇。」`,
+      chipReply: '「你出示嘅門禁晶片顯示卡號同正本對唔上。」',
+      updatedLine: `「既然你查到張門禁卡序號對唔上，我都無謂再隱瞞……其實我當晚經過走廊剛巧影低咗${pack.crimeZone}門外嘅畫面，你睇下係咪有關。」`,
+    },
+    loop_recording: {
+      alibi: `「我當時喺${otherZone}忙緊，之後就行走廊走咗。」`,
+      witnessHint: '「嗰晚臨走前走廊機電聲同平時節奏好似有少少唔同，中間仲突然靜咗一陣，我唔太肯定幾點。」',
+      chipReply: '「你出示嘅影音緩衝記憶卡顯示畫面有重複。」',
+      updatedLine: '「既然你查到嗰陣嘅異常，我都坦白講——我當時行過走廊其實有即時發訊息記低停冷氣同廣播報時，時間紀錄喺度。」',
+    },
+    death_time_shift: {
+      alibi: `「我當時喺${otherZone}忙緊，之後就行走廊走咗。」`,
+      witnessHint: '「嗰晚行經樓層走廊總覺得空氣有啲翳焗唔流通，風口亦似停咗陣，但當時趕時間冇細查。」',
+      chipReply: '「你出示嘅溫控曲線顯示案發時段室溫有異常升高。」',
+      updatedLine: `「見你已經查到溫控紀錄，我都唔隱瞞——嗰晚經過${pack.crimeZone}門外確實覺得熱浪撲面，我怕出事順手影低咗走廊電子溫度計，相片交俾你。」`,
+    },
+    secret_route: {
+      alibi: `「我當時喺${otherZone}忙緊，之後就行走廊走咗。」`,
+      witnessHint: '「我行經後廊嗰陣隱約聽到安全門急促響過一下，但轉過去睇已經靜晒。」',
+      chipReply: '「你出示嘅後勤服務通道消防門磁力紀錄顯示案發時段門扇曾經開啟。」',
+      updatedLine: '「唔再收埋喇，嗰晚我聽到後樓梯防火門急促響過之後行近望過，影咗張鞋印同門栓未歸位嘅相，你自己對下。」',
+    },
+    double_decoy: {
+      alibi: `「我當時喺${otherZone}忙緊，之後就行走廊走咗。」`,
+      witnessHint: '「逆光嗰陣見過個著同款深色外套嘅背影，但身形同走路姿勢好似有少少怪，我唔敢肯定係邊個。」',
+      chipReply: '「你出示嘅纖維同身形數據顯示目擊背影未必係同一個人。」',
+      updatedLine: `「其實我手機仲有連拍清晰角度，重新放大睇返個背影身形同${witness.handedness === 'left' ? '左手' : '右手'}拎袋，唔似原本以為嗰個人，原圖交俾你。」`,
+    },
+    staged_discovery: {
+      alibi: `「我當時喺${otherZone}忙緊，之後就行走廊走咗。」`,
+      witnessHint: `「我當晚手機收過${victimName}一條簡短訊息，但行近房門總覺得入面靜到好唔尋常。」`,
+      chipReply: '「你出示嘅裝置紀錄顯示短訊唔係死者當時親手送出。」',
+      updatedLine: '「唔再隱瞞喇，其實我收到短訊同一分鐘就敲過門，入面完全冇人應，當時嘅對話紀錄喺度，你參考下。」',
+    },
+    recycled_receipt: {
+      alibi: `「我當時喺${otherZone}忙緊，之後就行走廊走咗。」`,
+      witnessHint: '「我嗰晚出去買嘢飲，間舖好似照舊賣平時嗰啲嘢。」',
+      chipReply: '「你出示嘅收據核驗顯示授權批次同餐牌日期都屬前一日，對唔上案發當晚。」',
+      updatedLine: `「唔好意思頭先唔敢講實——我當晚喺商戶門口順手影咗街景同牌價相，畫面寫明當晚只賣${eventWeekday}常規菜單，根本冇${prevEventWeekday}限定餐。」`,
+    },
+  };
+  const witnessDialogue = witnessDialogueByTrick[trickSubtype];
+  const witnessReplyAlibi = witnessDialogue.alibi;
   const motiveHearsayLine = (target: SuspectProfile): string => {
     switch (target.motiveCategory) {
       case '金錢':
@@ -3467,19 +3552,7 @@ function buildCaseAttempt(
       ? `另外我同${decoySuspect.name}${frictionPhraseCantonese(witness, decoySuspect)}；至於${killer.name}，`
       : '';
   const witnessReplyRelation = `${baseWitnessRel}；${witnessPeerMention}${motiveHearsayLine(killer)}」`;
-  const witnessAnomalyHintMap: Record<TrickSubtype, string> = {
-    clock_tamper: `「我離開前經過${alibiZone}望過一眼，個${recordUnit}顯示好似同手機時間有啲出入，但嗰陣趕住處理私事冇理。」`,
-    proxy_checkin: '「……唔好意思，嗰晚啲事我唔想惹麻煩，唔好再問咁多得唔得？」',
-    delayed_device: `「嗰陣行經${alibiZone}出面見門內黑鼆鼆，只係隱約閃過一下螢幕光，我趕住走冇留神。」`,
-    forged_access: `「我離開之前好似見過${alibiZone}個門禁燈閃過一下，但嗰陣忙住私事冇行近睇。」`,
-    loop_recording: '「嗰晚臨走前走廊機電聲同平時節奏好似有少少唔同，中間仲突然靜咗一陣，我唔太肯定幾點。」',
-    death_time_shift: '「嗰晚行經樓層走廊總覺得空氣有啲翳焗唔流通，風口亦似停咗陣，但當時趕時間冇細查。」',
-    secret_route: '「我行經後廊嗰陣隱約聽到安全門急促響過一下，但轉過去睇已經靜晒。」',
-    double_decoy: '「逆光嗰陣見過個著同款深色外套嘅背影，但身形同走路姿勢好似有少少怪，我唔敢肯定係邊個。」',
-    staged_discovery: `「我當晚手機收過${victimName}一條簡短訊息，但行近房門總覺得入面靜到好唔尋常。」`,
-    recycled_receipt: `「當晚我去過鄰街買嘢飲，總覺得門口餐牌同平時${eventWeekday}見到嗰套有少少唔同，但要睇返相先敢講實。」`,
-  };
-  const witnessReplyWitness = witnessAnomalyHintMap[trickSubtype];
+  const witnessReplyWitness = witnessDialogue.witnessHint;
   const witnessInnIdx = Math.max(0, innocents.findIndex((s) => s.id === witness.id));
   const witnessTruthId = `T-INN-${witnessInnIdx}`;
 
@@ -3569,52 +3642,23 @@ function buildCaseAttempt(
       unlocksEvidenceId: witnessWitId,
     },
   ];
-  const witnessUpdatedMap: Record<TrickSubtype, string> = {
-    clock_tamper: `「既然你查到我當晚偷走去處理私事，我都無謂再隱瞞……我當時影低咗一張連背景時鐘嘅相，你睇下係咪有關。」`,
-    proxy_checkin: `「算啦，唔瞞你喇……我怕借卡幫人打卡俾公司追究，所以頭先唔敢認。${alibiFakeTime} 張卡確實係我幫${killer.name}代拍，對話紀錄喺度。」`,
-    delayed_device: `「既然你查到我當晚經過走廊，我交出當時拍到${alibiZone}無人開燈嘅相片原圖，你自己睇下。」`,
-    forged_access: `「既然你查到我當晚偷走去處理私事，我都無謂再隱瞞……我怕俾人知先唔敢主動交出走廊張相，其實當時剛巧拍到${pack.crimeZone}門外嘅畫面。」`,
-    loop_recording: `「既然你查到嗰陣嘅異常，我都坦白講——我當時行過走廊其實有即時發訊息記低停冷氣同廣播報時，時間紀錄喺度。」`,
-    death_time_shift: `「見你已經查到溫控紀錄，我都唔隱瞞——嗰晚經過${pack.crimeZone}門外確實覺得熱浪撲面，我怕出事順手影低咗走廊電子溫度計，相片交俾你。」`,
-    secret_route: `「唔再收埋喇，嗰晚我聽到後樓梯防火門急促響過之後行近望過，影咗張鞋印同門栓未歸位嘅相，你自己對下。」`,
-    double_decoy: `「其實我手機仲有連拍清晰角度，重新放大睇返個背影身形同${witness.handedness === 'left' ? '左手' : '右手'}拎袋，唔似原本以為嗰個人，原圖交俾你。」`,
-    staged_discovery: `「唔再隱瞞喇，其實我收到短訊同一分鐘就敲過門，入面完全冇人應，當時嘅對話紀錄喺度，你參考下。」`,
-    recycled_receipt: `「唔好意思頭先唔敢講實——我當晚喺商戶門口順手影咗街景同牌價相，畫面寫明當晚只賣${eventWeekday}常規菜單，根本冇${prevEventWeekday}限定餐。」`,
-  };
-  const witnessKeyMap: Record<TrickSubtype, string> = {
-    clock_tamper: `「你出示嘅校時晶片顯示讀卡機時鐘同主伺服器唔一致。呢份紀錄我睇過，表面刷卡時間唔可以照單全收。」`,
-    proxy_checkin: `「你出示嘅監控測量顯示當時只有一個人，身高同慣用手都同我吻合。呢份讀數我無得否認。」`,
-    delayed_device: `「你出示嘅排程快取日誌顯示嗰段回報唔係案發當時先至手動操作。呢份紀錄我睇過。」`,
-    forged_access: `「你出示嘅門禁晶片顯示卡號同正本對唔上。呢份紀錄我睇過。」`,
-    loop_recording: `「你出示嘅影音緩衝記憶卡顯示畫面有重複。呢份紀錄我睇過。」`,
-    death_time_shift: `「你出示嘅溫控曲線顯示案發時段室溫有異常升高。呢份紀錄我睇過。」`,
-    secret_route: `「你出示嘅後勤服務通道消防門磁力紀錄顯示案發時段門扇曾經開啟。呢份紀錄我睇過。」`,
-    double_decoy: `「你出示嘅纖維同身形數據顯示目擊背影未必係同一個人。呢份紀錄我睇過。」`,
-    staged_discovery: `「你出示嘅裝置紀錄顯示短訊唔係死者當時親手送出。呢份紀錄我睇過。」`,
-    recycled_receipt: `「你出示嘅收據核驗顯示授權批次同餐牌日期都屬前一日，對唔上案發當晚。呢份紀錄我睇過。」`,
-  };
-  witness.updatedAlibiLine = witnessUpdatedMap[trickSubtype];
-  witness.confrontEvidenceIds =
-    trickSubtype === 'proxy_checkin'
-      ? [evChip.id, evWitnessReveal.id, 'CX-1', 'CX-2']
-      : [evWitnessRH.id, evChip.id, evWitnessReveal.id, 'CX-1', 'CX-2'];
+  const witnessChipConfrontLine = `${witnessDialogue.chipReply.replace(/」$/, '')}${witnessDialogue.updatedLine.replace(/^「/, '')}`;
+  witness.updatedAlibiLine = witnessDialogue.updatedLine;
+  witness.confrontEvidenceIds = [evWitnessRH.id, evChip.id, evWitnessReveal.id, 'CX-1', 'CX-2'];
   witness.revealEvidenceIdOnConfront = evWitnessReveal.id;
   witness.confrontReactions.onRedHerring = {
     expression: 'nervous',
-    line:
-      trickSubtype === 'proxy_checkin'
-        ? `「……算啦，我係驚公司處分私下幫人打卡先口啞啞！${alibiFakeTime} 張卡係我幫${killer.name}代拍嘅，但係我完全唔知佢之後做過啲咩，對話紀錄喺呢度！」`
-        : witnessRH.admitCantonese,
+    line: appendRedHerringHint(witnessRH.admitCantonese),
   };
   witness.confrontReactionsByEvidenceId = {
     ...(witness.confrontReactionsByEvidenceId ?? {}),
     [evChip.id]: {
       expression: 'nervous',
-      line: witnessKeyMap[trickSubtype],
+      line: witnessChipConfrontLine,
     },
     [evWitnessReveal.id]: {
       expression: 'nervous',
-      line: witnessUpdatedMap[trickSubtype],
+      line: witnessDialogue.updatedLine,
     },
     'CX-1': {
       expression: 'nervous',
@@ -3627,7 +3671,7 @@ function buildCaseAttempt(
   };
   witness.confrontReactions.onKeyEvidence = {
     expression: 'nervous',
-    line: witnessKeyMap[trickSubtype],
+    line: witnessChipConfrontLine,
   };
 
   // Distinct HK Cantonese dialogue pools with plausible resolvable gaps for innocent suspects

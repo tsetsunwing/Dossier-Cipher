@@ -2,6 +2,11 @@ import { ActiveSession, CaseData } from '../types/game';
 import { buildCategorizedTopics } from '../utils/interrogationBuilder';
 import { BACKGROUND_PACKS } from './backgrounds';
 import { hasMotiveTopic } from './motiveLetters';
+import {
+  ALL_SHARED_SUSPECT_DIALOGUE_LINES,
+  TRICK_CONTRADICTION_REASONS,
+} from './dialogueTemplates';
+import type { EvidenceItem } from '../types/game';
 
 export type LintSeverity = 'error' | 'warn';
 
@@ -66,6 +71,105 @@ function findSharedCjkToken(a: string, b: string): string | null {
   }
   return null;
 }
+
+function normalizeUnitToken(raw: string): string {
+  return raw
+    .replace(/\s+/g, '')
+    .replace(/℃|°C/g, '度')
+    .replace(/公分/g, 'cm')
+    .replace(/分貝/g, 'dB')
+    .replace(/毫升/g, 'mL')
+    .replace(/毫米/g, 'mm')
+    .replace(/％/g, '%')
+    .toLowerCase();
+}
+
+function collectEvidenceTextChunks(ev?: EvidenceItem): string[] {
+  if (!ev) return [];
+  const chunks: string[] = [];
+  if (ev.description) chunks.push(ev.description);
+  if (ev.data.quote) chunks.push(ev.data.quote);
+  if (ev.data.reportBody) chunks.push(...ev.data.reportBody);
+  if (ev.data.rows) {
+    for (const r of ev.data.rows) chunks.push(r.join(' '));
+  }
+  if (ev.data.metaFields) {
+    for (const m of ev.data.metaFields) chunks.push(`${m.label} ${m.value}`);
+  }
+  if (ev.data.exif) {
+    for (const x of ev.data.exif) chunks.push(`${x.label} ${x.value}`);
+  }
+  if (ev.data.chat) {
+    for (const c of ev.data.chat) chunks.push(c.text);
+  }
+  if (ev.unlockedRows) {
+    for (const r of ev.unlockedRows) chunks.push(r.join(' '));
+  }
+  if (ev.unlockedExif) {
+    for (const x of ev.unlockedExif) chunks.push(`${x.label} ${x.value}`);
+  }
+  if (ev.unlockedChat) {
+    for (const c of ev.unlockedChat) chunks.push(c.text);
+  }
+  if (ev.labResult) {
+    if (ev.labResult.summary) chunks.push(ev.labResult.summary);
+    if (ev.labResult.measuredValue) chunks.push(ev.labResult.measuredValue);
+    if (ev.labResult.extraRows) {
+      for (const r of ev.labResult.extraRows) {
+        chunks.push(`${r.colA} ${r.colB} ${r.colC} ${r.colD ?? ''}`);
+      }
+    }
+  }
+  if (ev.chipView) {
+    if (ev.chipView.forensicConclusion) chunks.push(ev.chipView.forensicConclusion);
+    for (const s of ev.chipView.forensicStatusLines ?? []) chunks.push(s.text);
+    for (const r of ev.chipView.forensicRows ?? []) chunks.push(`${r.label} ${r.value}`);
+    for (const e of ev.chipView.forensicEventRows ?? []) {
+      chunks.push(`${e.localTime} ${e.serverTime} ${e.offsetLabel} ${e.location} ${e.action}`);
+    }
+  }
+  return chunks;
+}
+
+/**
+ * Extract ONLY distinctive, high-signal tokens from M-01 / EV-CHIP so ordinary
+ * bare numbers ("1", "2", "10") never trigger false-positive spoiler errors.
+ */
+function extractDistinctiveEvidenceTokens(ev?: EvidenceItem): { raw: string; normalized: string }[] {
+  const joined = collectEvidenceTextChunks(ev).join(' | ');
+  if (!joined) return [];
+  const seen = new Set<string>();
+  const out: { raw: string; normalized: string }[] = [];
+  const add = (raw: string, normalized: string) => {
+    if (!normalized || seen.has(normalized)) return;
+    seen.add(normalized);
+    out.push({ raw, normalized });
+  };
+
+  // 1. Exact HH:MM timestamps
+  for (const m of joined.matchAll(/\b\d{1,2}:\d{2}\b/g)) {
+    add(m[0], m[0]);
+  }
+  // 2. Unit-bearing readings (temperatures, lengths, seconds, dB, volume, %, minutes)
+  for (const m of joined.matchAll(
+    /\d+(?:\.\d+)?\s*(?:°C|℃|度|cm|公分|秒|dB|分貝|mL|毫升|mm|毫米|分鐘|%|％)/g
+  )) {
+    add(m[0], normalizeUnitToken(m[0]));
+  }
+  // 3. Multi-segment serials / hex UIDs (at least 3 dash-separated segments, ignoring E-01 codes)
+  for (const m of joined.matchAll(/\b[A-Za-z0-9]{2,}(?:-[A-Za-z0-9]{2,}){2,}\b/g)) {
+    // Skip ISO calendar dates like 2026-12-29
+    if (/^\d{4}-\d{2}-\d{2}$/.test(m[0])) continue;
+    add(m[0], m[0].toLowerCase());
+  }
+  // 4. Batch codes like #D-4 or #B-12
+  for (const m of joined.matchAll(/#[A-Z]-\d+\b/gi)) {
+    add(m[0], m[0].toLowerCase());
+  }
+  return out;
+}
+
+const EVIDENCE_CODE_IN_DIALOGUE_RE = /\b(?:E|F|P|M|N|T|CX)-\d{1,2}[a-c]?\b/;
 
 /**
  * Narrative Linter (generalized offline/dev audit layer).
@@ -859,16 +963,48 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
     }
   }
 
-  // 20. TEXT_WITNESS_NO_PRECONFRONT_SPOILER (error) — pre-confrontation -WIT cannot leak M-01 reveal or contradict updatedAlibiLine
-  if (!caseData.isTutorial && witness) {
-    const witCard = evidenceMap.get('EV-T-INN-0-WIT');
+  // 20. TEXT_WITNESS_NO_PRECONFRONT_SPOILER (error) — dynamically verify -WIT does not leak distinctive M-01 / EV-CHIP tokens or contradict updatedAlibiLine
+  if (witness) {
+    const witCardId = caseData.isTutorial ? 'EV-T-WITNESS-WIT' : 'EV-T-INN-0-WIT';
+    const witCard = evidenceMap.get(witCardId);
     const witQuote = witCard?.data.quote ?? '';
-    if (/開咗暖風|電子溫度計|限定餐|對話紀錄|相片交俾你|鞋印|門栓/.test(witQuote)) {
+    const witQuoteNormalized = normalizeUnitToken(witQuote);
+    const revealEv = witness.revealEvidenceIdOnConfront
+      ? evidenceMap.get(witness.revealEvidenceIdOnConfront)
+      : undefined;
+    const chipEv = evidenceMap.get('EV-CHIP');
+    const spoilerTokens = [
+      ...extractDistinctiveEvidenceTokens(revealEv),
+      ...extractDistinctiveEvidenceTokens(chipEv),
+    ];
+    const leaked = new Set<string>();
+    for (const tok of spoilerTokens) {
+      if (witQuoteNormalized.includes(tok.normalized)) {
+        leaked.add(tok.raw);
+      }
+    }
+    if (leaked.size > 0) {
       push(
         'TEXT_WITNESS_NO_PRECONFRONT_SPOILER',
         'error',
-        `證人未對質口供 EV-T-INN-0-WIT 提前劇透 M-01 核心內容：「${witQuote.slice(0, 40)}」`,
-        'EV-T-INN-0-WIT'
+        `證人未對質口供 ${witCardId} 提前洩漏 M-01／EV-CHIP 關鍵時間、讀數或序號：${Array.from(leaked).join('、')}`,
+        witCardId
+      );
+    }
+    if (caseData.trickSubtype === 'clock_tamper' && /快過|慢過|有啲出入|偏快|偏慢|校快|校慢/.test(witQuote)) {
+      push(
+        'TEXT_WITNESS_NO_PRECONFRONT_SPOILER',
+        'error',
+        `改時鐘手法證人未對質口供 ${witCardId} 提示過於直接：「${witQuote.slice(0, 40)}」`,
+        witCardId
+      );
+    }
+    if (caseData.trickSubtype === 'recycled_receipt' && /同平時.*唔同|唔似平時/.test(witQuote)) {
+      push(
+        'TEXT_WITNESS_NO_PRECONFRONT_SPOILER',
+        'error',
+        `舊收據手法證人未對質口供 ${witCardId} 與對質後常規菜單說法前後矛盾：「${witQuote.slice(0, 40)}」`,
+        witCardId
       );
     }
     if (/之前怕多事冇主動講|頭先唔敢講|之前冇講/.test(witness.updatedAlibiLine)) {
@@ -884,8 +1020,11 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
     }
   }
 
-  // 21. CONTRADICTION_REASON_LOGICAL (error) — temporal shifts must accept spacetime, acceptedReasons must include correctReason
+  // 21. CONTRADICTION_REASON_LOGICAL (error) — verify acceptedReasons against centralized TRICK_CONTRADICTION_REASONS table
   const validReasons = new Set(['spacetime', 'physical', 'cognition']);
+  const trickSpec = !caseData.isTutorial
+    ? TRICK_CONTRADICTION_REASONS[caseData.trickSubtype]
+    : undefined;
   for (const cp of caseData.contradictionPairs) {
     const accepted =
       cp.acceptedReasons && cp.acceptedReasons.length > 0
@@ -899,6 +1038,19 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
         cp.id
       );
     }
+    if (trickSpec && (cp.id === 'CP-1' || cp.id === 'CP-2')) {
+      const expected = cp.id === 'CP-1' ? trickSpec.cp1 : trickSpec.cp2;
+      const actualSet = [...new Set(accepted)].sort().join(',');
+      const expectedSet = [...new Set(expected.acceptedReasons)].sort().join(',');
+      if (cp.correctReason !== expected.correctReason || actualSet !== expectedSet) {
+        push(
+          'CONTRADICTION_REASON_LOGICAL',
+          'error',
+          `矛盾組合 ${cp.id}（${caseData.trickSubtype}）類型設定 ${cp.correctReason}/[${actualSet}] 與集中審核表 ${expected.correctReason}/[${expectedSet}] 不一致`,
+          cp.id
+        );
+      }
+    }
     const text = `${cp.title} ${cp.clashLine} ${cp.detailLine}`;
     if (
       /死亡窗口.*前移|窗口前移|時間偏移|早於宣稱|跨區.*不可能|步行耗時|僅需.*分鐘/.test(text) &&
@@ -911,6 +1063,48 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
         cp.id
       );
     }
+  }
+
+  // 22. TEXT_NO_EVIDENCE_CODES_IN_DIALOGUE (error) — suspects must never utter internal detective evidence codes
+  const checkDialogueForCode = (text: string | undefined, entityId: string, label: string) => {
+    if (!text) return;
+    const match = text.match(EVIDENCE_CODE_IN_DIALOGUE_RE);
+    if (match) {
+      push(
+        'TEXT_NO_EVIDENCE_CODES_IN_DIALOGUE',
+        'error',
+        `${label} 含偵探內部證物編號「${match[0]}」：「${text.slice(0, 48)}」`,
+        entityId
+      );
+    }
+  };
+  for (const ev of caseData.evidence) {
+    if (ev.type === 'testimony') {
+      checkDialogueForCode(ev.data.quote, ev.id, `口供證物 ${ev.id}`);
+    }
+  }
+  for (const s of caseData.suspects) {
+    checkDialogueForCode(s.updatedAlibiLine, s.id, `${s.name} updatedAlibiLine`);
+    checkDialogueForCode(s.motiveSpokenHint, s.id, `${s.name} motiveSpokenHint`);
+    checkDialogueForCode(s.motiveGossipLine, s.id, `${s.name} motiveGossipLine`);
+    for (const t of s.topics) {
+      checkDialogueForCode(t.replyLine, t.id, `${s.name} 問話 ${t.id}`);
+    }
+    checkDialogueForCode(s.confrontReactions.onContradiction.line, s.id, `${s.name} onContradiction`);
+    checkDialogueForCode(s.confrontReactions.onKeyEvidence.line, s.id, `${s.name} onKeyEvidence`);
+    checkDialogueForCode(s.confrontReactions.onRedHerring.line, s.id, `${s.name} onRedHerring`);
+    checkDialogueForCode(s.confrontReactions.onIrrelevant.line, s.id, `${s.name} onIrrelevant`);
+    for (const [evId, reaction] of Object.entries(s.confrontReactionsByEvidenceId ?? {})) {
+      checkDialogueForCode(reaction.line, s.id, `${s.name} 對質反應 ${evId}`);
+      checkDialogueForCode(reaction.matchedLine, s.id, `${s.name} 對質反應(已比對) ${evId}`);
+    }
+  }
+  for (let i = 0; i < ALL_SHARED_SUSPECT_DIALOGUE_LINES.length; i++) {
+    checkDialogueForCode(
+      ALL_SHARED_SUSPECT_DIALOGUE_LINES[i],
+      `SHARED_DIALOGUE_${i}`,
+      `共用疑犯對白[${i}]`
+    );
   }
 
   const errorCount = issues.filter((i) => i.severity === 'error').length;
