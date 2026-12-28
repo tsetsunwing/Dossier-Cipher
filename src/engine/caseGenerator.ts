@@ -30,6 +30,7 @@ import {
   SKIN_TONES,
   SURNAMES,
 } from './backgrounds';
+import { complaintLine, victimMemoLine } from './motiveLetters';
 import { SeededRng } from './prng';
 import { solveCase } from './solver';
 import {
@@ -917,21 +918,21 @@ function buildCaseAttempt(
         killerBucket === 'visitor'
           ? [
               `${killer.name}台鑒：`,
-              `就近日場內往來與投訴紀錄中涉及閣下之爭議事項（「${killer.motiveDetail}」），本人已完成覆核並正式列檔。另外，${witness.name}亦反映雙方早前於現場協調時多次推卸責任，令跟進程序一再停滯。`,
-              `上述事宜已列入正式跟進議程，請於 ${reviewDueCn} 前彙整書面回覆並交回本人，逾期將按規定轉交法律及管理部門處理。`,
+              `${victimMemoLine(killer.motiveDetail)}另外，${witness.name}向本人反映，閣下早前與人協調時多次推卸責任，令跟進一再停滯。`,
+              `請閣下於 ${reviewDueCn} 前以書面回覆本人。逾期未覆，本人將自行採取後續行動。`,
               `—— ${victimName}`,
             ]
           : killerBucket === 'partner'
             ? [
                 `${killer.name}台鑒：`,
-                `就近日合作及帳務紀錄中涉及貴方之爭議事項（「${killer.motiveDetail}」），經本人覆閱後現正式發函要求釐清。此外，${witness.name}呈交之對接清單亦指貴方進度與單據多有延誤推託。`,
-                `上述事宜已列入內部正式審查議程，請務必於 ${reviewDueCn} 前向本人提交完整書面說明及佐證文件。逾期未覆，將按規定交由相關委員會處理。`,
+                `${victimMemoLine(killer.motiveDetail)}此外，${witness.name}向本人呈交的對接清單亦顯示，閣下近期的進度與單據多有延誤。`,
+                `請閣下務必於 ${reviewDueCn} 前向本人提交書面回覆及相關文件。逾期未覆，本人將按合作條款處理。`,
                 `—— ${victimName}`,
               ]
             : [
                 `${killer.name}台鑒：`,
-                `就近日紀錄中涉及閣下職責之爭議事項（「${killer.motiveDetail}」），經本人覆閱後已納入正式覆核議程。另據 ${witness.name} 反映，近期多項部門交接安排亦因貴處拖延而引發爭議。`,
-                `上述事宜已列入內部正式審查議程，請務必於 ${reviewDueCn} 前向本人提交完整書面說明及佐證文件。逾期未覆，將按規定交由相關委員會處理。`,
+                `${victimMemoLine(killer.motiveDetail)}另據${witness.name}向本人反映，近期多項工作交接亦因閣下拖延而引發爭議。`,
+                `本人已將此事列入正式覆核議程，請閣下務必於 ${reviewDueCn} 前向本人提交書面回覆及相關文件。逾期未覆，本人將交由管理層處理。`,
                 `—— ${victimName}`,
               ],
     },
@@ -976,8 +977,10 @@ function buildCaseAttempt(
       ],
       reportBody: [
         `${victimName}台鑒：`,
-        `本人就近日涉及「${decoySuspect.motiveDetail}」之覆核與處分安排深表不滿，至今仍未獲合理釐清或正面答覆。此外，本人與${decoyCounterpart.name}多番在協作對接上各執一詞、互相推卸責任，令矛盾持續加劇。`,
-        `請於收到本函後儘速召開會議跟進。如情況再無改善，本人將保留一切申訴及追究權利。`,
+        `${complaintLine(decoySuspect.motiveDetail)}此外，${decoyCounterpart.name}近期多次與本人發生爭執，並將責任推到本人身上，令情況更加惡劣。`,
+        decoyBucket === 'visitor'
+          ? `請閣下收到本函後儘速與本人面談。如情況再無改善，本人將保留追究的權利。`
+          : `請閣下收到本函後儘速召開會議跟進。如情況再無改善，本人將保留一切申訴及追究權利。`,
         `${decoySuspect.name}\n敬上`,
       ],
     },
@@ -2223,7 +2226,7 @@ function buildCaseAttempt(
       role: 'core',
       title: '後勤服務通道消防門磁力紀錄',
       subtitle: '後勤服務通道消防門 · 無身份辨識機能',
-      description: `自後勤服務通道消防門取出之磁力日誌（僅記錄推開時間與秒數，無刷卡讀寫功能），通往連接${alibiZone}後方與${pack.crimeZone}側廊之捷徑通道。`,
+      description: `自後勤服務通道消防門取出之磁力日誌，僅記錄門扇推開時間與秒數，無刷卡讀寫功能。此門通往連接${alibiZone}後方與${pack.crimeZone}側廊之捷徑通道。`,
       sourceTruthId: 'T-MECHANISM',
       sourceKind: 'hotspot',
       sceneZone: 'primary',
@@ -3184,7 +3187,8 @@ function buildCaseAttempt(
     const eventDate = dateIsoForMin(effectiveMin);
     const earlyShiftDate = effectiveMin >= 1440 ? dateIsoForMin(0) : eventDate;
     const shiftDateLabel = dateCnForMin(effectiveMin);
-    const shiftPeriodLabel = effectiveMin >= 1440 ? '跨夜值班 18:00–04:00' : '晚班 18:00–24:00';
+    const shiftPeriodFor = (lastMin: number) =>
+      lastMin >= 1440 ? '跨夜值班 18:00–04:00' : '晚班 18:00–24:00';
     const isStockOrWine = /酒|吧櫃|盤點/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
     const isPrintOrLog = /列印|日誌|佇列/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
     const isMedicine = /藥/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
@@ -3323,7 +3327,10 @@ function buildCaseAttempt(
       metaFields: [
         { label: '簿冊類別', value: logBookTitle },
         { label: '登記日期', value: shiftDateLabel },
-        { label: '當班時段', value: shiftPeriodLabel },
+        {
+          label: '當班時段',
+          value: shiftPeriodFor(isVisitorGenericLog ? Math.max(effectiveMin, killMin + 14) : effectiveMin),
+        },
       ],
       headers,
       rows,
@@ -3970,6 +3977,15 @@ function buildCaseAttempt(
     }
     if (!pickedTpl) continue;
 
+    if (ev.id === 'EV-CHIP' && trickSubtype === 'secret_route') {
+      // Reuse the door's scene position, but present it as the unguarded fire door.
+      pickedTpl = {
+        ...pickedTpl,
+        label: '後勤服務通道消防門',
+        observation: '厚重的防火門未設讀卡機或密碼鎖，門框內側裝有磁力啟閉感應器。',
+      };
+    }
+
     usedHotspotIds.add(pickedTpl.id);
     const hs: Hotspot = {
       id: pickedTpl.id,
@@ -4024,7 +4040,7 @@ function buildCaseAttempt(
       hs.observeDetail = `表面僅顯示當前室溫，連續溫度曲線日誌須收存移交化驗所匯出核對。`;
       hs.hiddenUntilChecked = true;
     } else if (ev.id === 'EV-CHIP' && ev.cardStyle === 'door_mag') {
-      hs.observation = `${pickedTpl.observation} 門框內側設有磁力啟閉感應器。`;
+      hs.observation = pickedTpl.observation;
       hs.observeDetail = `感應模組僅記錄開關秒數，不具身份辨識或讀卡功能；歷史啟閉紀錄須收存讀取。`;
       hs.hiddenUntilChecked = true;
     } else if (ev.id === 'EV-CHIP' && ev.cardStyle === 'fiber_bag') {
