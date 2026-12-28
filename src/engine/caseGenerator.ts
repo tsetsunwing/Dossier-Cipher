@@ -13,6 +13,7 @@ import {
   NameTheme,
   PortraitSpec,
   RelationshipEdge,
+  RoleCategory,
   SuspectPersonality,
   SuspectProfile,
   TimelineEventEntry,
@@ -28,6 +29,8 @@ import {
   LIAISON_OFFICER,
   MALE_GIVEN_NAMES,
   MALE_HAIR_STYLES,
+  NEUTRAL_RED_HERRINGS,
+  RedHerringTemplate,
   SKIN_TONES,
   SURNAMES,
 } from './backgrounds';
@@ -115,31 +118,87 @@ const TRICK_LABELS: Record<TrickSubtype, string> = {
 
 const PERSONALITY_POOL: SuspectPersonality[] = ['composed', 'defensive', 'anxious', 'gossipy'];
 
-function spokenMotiveSelfHint(cat: MotiveCategory): string {
+function spokenMotiveSelfHint(
+  cat: MotiveCategory,
+  roleCategory: RoleCategory,
+  motiveDetail?: string
+): string {
+  const detail = motiveDetail ?? '';
   switch (cat) {
     case '金錢':
+      if (roleCategory === 'personal') {
+        return '「……啲私人借貸係有啲阻滯，但我自己會傾掂，唔好將佢同命案扯埋一齊。」';
+      }
+      if (roleCategory === 'visitor') {
+        return '「……係有啲錢銀退還嘅問題未解決，但講規矩追討好正常，邊至於搞出人命。」';
+      }
+      if (roleCategory === 'partner') {
+        return '「……條數同墊支係未清，但合作做嘢周轉有壓好平常，唔好將佢同命案扯埋一齊。」';
+      }
+      if (/酒|藥|鑰匙|器材/.test(detail)) {
+        return '「……係有啲帳目同交接問題未交代清楚，但我自己會處理，唔好屈我殺人。」';
+      }
       return '「……啲帳目係有啲周轉壓力，但我自己會處理，唔好將佢同命案扯埋一齊。」';
     case '利益':
-      return '「合約同位置嘅嘢大家各有諗法，商業社會講數好平常啫。」';
+      if (roleCategory === 'personal') {
+        return '「……啲家族安排同權益本來就要傾清楚，有分歧好正常啫。」';
+      }
+      if (roleCategory === 'visitor') {
+        return '「……大家就單交易同退款條款各有堅持，我只係爭取返應得嘅嘢。」';
+      }
+      if (roleCategory === 'management') {
+        return '「……權責同管理方向大家各有諗法，有爭議好平常，邊至於動手。」';
+      }
+      if (roleCategory === 'partner') {
+        return '「合約同分成嘅嘢大家各有諗法，商業社會講數好平常啫。」';
+      }
+      return '「晉升同分工嘅嘢大家各有諗法，返工有意見唔合好平常啫。」';
     case '報復':
+      if (roleCategory === 'service') {
+        return '「之前排班同扣薪係有啲氣唔順，但打工仔邊個唔受氣，邊會去到殺人咁誇張。」';
+      }
+      if (roleCategory === 'partner') {
+        return '「之前合作條件係令我幾唔忿氣，但過去咗嘅嘢就算數啦，邊會去到殺人咁誇張。」';
+      }
       return '「之前係有啲氣唔順，但過去咗嘅嘢就算數啦，邊會去到殺人咁誇張。」';
     case '秘密':
+      if (roleCategory === 'visitor') {
+        return '「每個人都有啲唔想公開嘅私隱，我只係唔想外人亂傳，並冇傷害過佢。」';
+      }
+      if (roleCategory === 'personal') {
+        return '「私底下嘅嘢好難向人逐一解釋，總之我冇做過見唔得光嘅事。」';
+      }
       return '「每個人都有少少唔想公開嘅私事，唔代表我做咗咩見唔得光嘅事。」';
     default:
+      if (roleCategory === 'personal') {
+        return '「大家之間啲私人恩怨好難同外人解釋，總之我冇諗過要傷害佢。」';
+      }
       return '「感情嘅嘢好難同外人解釋，總之我冇諗過要傷害佢。」';
   }
 }
 
-function spokenMotiveGossip(name: string, cat: MotiveCategory): string {
+function spokenMotiveGossip(name: string, cat: MotiveCategory, roleCategory?: RoleCategory): string {
   switch (cat) {
     case '金錢':
+      if (roleCategory === 'personal' || roleCategory === 'visitor') {
+        return `「前排聽講${name}因為一筆私數未解決，同死者黑晒面。」`;
+      }
       return `「前排聽講${name}因為條數周轉唔掂，俾死者追得好緊，兩個人試過黑晒面。」`;
     case '利益':
+      if (roleCategory === 'personal') {
+        return `「我聽講${name}同死者為咗遺產同協議安排拗到好僵，一直好唔滿意。」`;
+      }
+      if (roleCategory === 'visitor') {
+        return `「我見過${name}同死者為咗退費同合約條款嘈到拍檯，火藥味好重。」`;
+      }
       return `「我見過${name}同死者傾權益分配傾到拍檯，聽講佢呢幾個月對件事好唔滿意。」`;
     case '報復':
+      if (roleCategory === 'service') {
+        return `「早排${name}因為投訴同扣薪件事俾死者當眾責難，之後一直好似懷恨在心。」`;
+      }
       return `「早排${name}嘅申請俾死者否決咗，之後一直好似懷恨在心，喺走廊撞見都唔打招呼。」`;
     case '秘密':
-      return `「我試過撞見${name}同死者閉門傾秘密，氣氛緊張到連門外都感覺到。」`;
+      return `「我試過撞見${name}同死者閉門傾私事，氣氛緊張到連門外都感覺到。」`;
     default:
       return `「佢哋兩個私底下好似一直有心結，前兩日仲見${name}情緒好激動咁搵死者。」`;
   }
@@ -147,49 +206,59 @@ function spokenMotiveGossip(name: string, cat: MotiveCategory): string {
 
 type RoleBucket = 'staff' | 'partner' | 'visitor';
 
-function getRoleBucket(s: { role: string; relation: string }): RoleBucket {
-  if (
-    ['前度關係', '私人關係', '私交關係', '往來人士', '長期熟客', '長期會員', '相識熟客'].includes(
-      s.relation
-    ) ||
-    ['前伴侶', '長期病人家屬', '舊友兼債主', '私人買家', 'VIP 熟客'].includes(s.role)
-  ) {
-    return 'visitor';
-  }
-  if (
-    [
-      '外部合作',
-      '資金拍檔',
-      '外部顧問',
-      '外部供應',
-      '合夥拍檔',
-      '股權拍檔',
-      '投資拍檔',
-      '共同投資',
-      '多年拍檔',
-      '管理拍檔',
-      '外部合夥',
-      '合作夥伴',
-      '董事顧問',
-      '供應商',
-      '技術合夥',
-      '旗下藝人',
-      '創作夥伴',
-    ].includes(s.relation)
-  ) {
-    return 'partner';
-  }
+function getRoleBucket(s: { roleCategory?: RoleCategory }): RoleBucket {
+  const cat = s.roleCategory ?? 'staff';
+  if (cat === 'personal' || cat === 'visitor') return 'visitor';
+  if (cat === 'partner') return 'partner';
   return 'staff';
 }
 
-function frictionPhraseCantonese(a: { role: string; relation: string }, b: { role: string; relation: string }): string {
-  const bA = getRoleBucket(a);
-  const bB = getRoleBucket(b);
-  if (bA === 'visitor' || bB === 'visitor') {
-    return '之前喺現場碰面時因為溝通態度同各自立場頂撞過幾次';
+function frictionPhraseCantonese(
+  a: { roleCategory?: RoleCategory },
+  b: { roleCategory?: RoleCategory }
+): string {
+  const cA = a.roleCategory ?? 'staff';
+  const cB = b.roleCategory ?? 'staff';
+  const pair = new Set<RoleCategory>([cA, cB]);
+
+  if (cA === 'personal' && cB === 'personal') {
+    return '之前因為私人安排同舊帳各有堅持，見面講兩句已經唔太投契';
   }
-  if (bA === 'partner' || bB === 'partner') {
-    return '最近喺合作條款同對接進度上一直各執一詞、鬧得唔太愉快';
+  if (cA === 'visitor' && cB === 'visitor') {
+    return '之前喺現場碰面時各有訴求，傾兩句已經互睇唔順眼';
+  }
+  if (pair.has('personal') || pair.has('visitor')) {
+    if (pair.has('service') || pair.has('staff')) {
+      return '之前喺現場接待同溝通態度上頂撞過幾次，互有怨氣';
+    }
+    if (pair.has('management')) {
+      return '最近就安排同投訴處理各執一詞，對話幾唔愉快';
+    }
+    return '之前傾到立場同私事時頂撞過幾次，關係一向僵硬';
+  }
+  if (cA === 'partner' && cB === 'partner') {
+    return '最近喺合作分成同合約條款上各執一詞、鬧得唔太愉快';
+  }
+  if (pair.has('partner')) {
+    if (pair.has('management')) {
+      return '最近喺合作條件同執行方針上意見不合、鬧得唔太愉快';
+    }
+    if (pair.has('service')) {
+      return '平時對接現場安排同要求成日溝通唔夾，互有微言';
+    }
+    return '平時喺項目要求同交接進度上各執一詞、鬧得唔太愉快';
+  }
+  if (cA === 'management' && cB === 'management') {
+    return '近排喺管理權責同資源分配上一直互不相讓';
+  }
+  if (pair.has('management') && pair.has('service')) {
+    return '平時為咗排班、紀律同執行要求頂撞過唔少次';
+  }
+  if (pair.has('management') && pair.has('staff')) {
+    return '平日喺評核、分工同工作要求上成日意見不合';
+  }
+  if (cA === 'service' && cB === 'service') {
+    return '平時喺當班交更同分工細節上成日互相推諉';
   }
   return '平日喺工作交接同分工安排上成日頂撞';
 }
@@ -575,6 +644,7 @@ function buildCaseAttempt(
       heightCm = person.gender === 'female' ? rng.int(156, 170) : rng.int(166, 184);
       handedness = rng.next() < 0.3 ? 'left' : 'right';
     }
+    const pickedMotiveDetail = rng.pick(roleTpl.motivePool);
     return {
       id: `s${idx + 1}`,
       name: person.name,
@@ -583,10 +653,19 @@ function buildCaseAttempt(
       handedness,
       role: roleTpl.role,
       relation: roleTpl.relation,
+      roleCategory: roleTpl.roleCategory,
       motiveCategory: roleTpl.motiveCategory as MotiveCategory,
-      motiveDetail: rng.pick(roleTpl.motivePool),
-      motiveSpokenHint: spokenMotiveSelfHint(roleTpl.motiveCategory as MotiveCategory),
-      motiveGossipLine: spokenMotiveGossip(person.name, roleTpl.motiveCategory as MotiveCategory),
+      motiveDetail: pickedMotiveDetail,
+      motiveSpokenHint: spokenMotiveSelfHint(
+        roleTpl.motiveCategory as MotiveCategory,
+        roleTpl.roleCategory,
+        pickedMotiveDetail
+      ),
+      motiveGossipLine: spokenMotiveGossip(
+        person.name,
+        roleTpl.motiveCategory as MotiveCategory,
+        roleTpl.roleCategory
+      ),
       personality: rng.pick(PERSONALITY_POOL),
       isKiller,
       isAccomplice,
@@ -1452,7 +1531,7 @@ function buildCaseAttempt(
       code: 'P-02',
       type: 'physical',
       role: 'core',
-      title: '樓層門禁讀卡機儲存晶片',
+      title: `${recordUnit}儲存晶片`,
       subtitle: '門禁系統 · 實體儲存元件',
       description: `自走廊${recordUnit}拆出之儲存晶片。下表為系統顯示的當晚刷卡進出紀錄；晶片內嵌的「終端校時紀錄」須送交政府化驗所讀取。`,
       sourceTruthId: 'T-MECHANISM',
@@ -1687,7 +1766,7 @@ function buildCaseAttempt(
       code: 'P-02',
       type: 'physical',
       role: 'core',
-      title: '樓層門禁與監控儲存卡',
+      title: '門禁與監控儲存卡',
       subtitle: '安保系統 · 實體記憶卡',
       description: `自走廊安保主機取出之記憶卡。一般終端僅能讀取表層「刷卡日誌」（無畫面）；與刷卡同時間寫入之監控影像測量數據存放於隱藏分區，須送交化驗所還原。`,
       sourceTruthId: 'T-MECHANISM',
@@ -3075,7 +3154,7 @@ function buildCaseAttempt(
     forged_access: `「……冇錯，張複製卡係我整嘅。但係避開門禁紀錄唔等於我動過手！」`,
     loop_recording: `「……好，段畫面係我重播咗前面嗰節！我只係怕主管知我偷懶，唔代表我殺咗人！」`,
     death_time_shift: `「……嗰陣我只係覺得冷氣太凍結尾調高咗少少！溫差唔係我有意搞出嚟嘅！」`,
-    secret_route: `「……係，我係知道後樓梯條防火門可以慳時間，但行快啲唔等於我入過房動手！」`,
+    secret_route: `「……好啦，條防火門捷徑的確行得通，但係${pack.areaLabel}咁多人都知呢條路，點解淨係針對我？」`,
     double_decoy: `「……可能佢睇錯咗同款外套嘅人啫，我嗰晚確實有喺附近經過，但絕對冇動過手！」`,
     staged_discovery: `「……段排程短訊唔關我事！佢可能平時自己習慣咗較定時間報平安呢！」`,
     recycled_receipt: `「……哎呀，可能係我喺銀包攞錯咗前一日（${prevEventWeekday}）張單咋！邊至於話我專登造假？」`,
@@ -3087,7 +3166,7 @@ function buildCaseAttempt(
     forged_access: `「……連序號差一碼同跨區時間差都俾你對晒？我認張副卡係我嘅，但係咁只證明我隱瞞行蹤，唔代表我殺咗人！」`,
     loop_recording: `「……連重複影格同空調底噪都對到？係，段片唔係即時，但係隱瞞偷懶唔等於我係兇手！」`,
     death_time_shift: `「……就算間房真係升溫令死亡時間唔同，亦可能只係冷氣故障或者其他原因，你憑咩一口咬定係我調高？」`,
-    secret_route: `「……好啦，條防火門捷徑的確行得通，但係成層樓咁多人都知呢條路，點解淨係針對我？」`,
+    secret_route: `「……好啦，條防火門捷徑的確行得通，但係${pack.areaLabel}咁多人都知呢條路，點解淨係針對我？」`,
     double_decoy: `「……好，我認嗰個著同款外套嘅人唔係我，但咁只證明證人睇錯，一樣證明唔到我喺現場動手！」`,
     staged_discovery: `「……連雲端排程都俾你查出？就算短訊唔係佢本人即時發，又點證明係我設落去嘅？」`,
     recycled_receipt: `「……我係記錯咗日期，將前一日（${prevEventWeekday}）買限定餐張舊單當成當晚，但咁最多係記錯，唔可以就此定我罪呀！」`,
@@ -3100,7 +3179,7 @@ function buildCaseAttempt(
     loop_recording: `「監控壓縮卡頓有時會停格啦，你唔好樣樣當人造假。」`,
     death_time_shift: `「冷氣機夜晚自動調節或者跳掣好平常，唔好賴落我度。」`,
     secret_route: `「保潔員平日成日都會推開道防火門透氣啦，開過門有咩咁出奇？」`,
-    double_decoy: `「同款深色外套成層樓都有好多人著，一兩條纖維證明到啲咩？」`,
+    double_decoy: `「同款深色外套${pack.areaLabel}都有好多人著，一兩條纖維證明到啲咩？」`,
     staged_discovery: `「手機排程同雲端同步成日自己行，死前較落都唔出奇。」`,
     recycled_receipt: `「商戶收銀機未過數印錯日期同批次碼都見過唔少，你問商戶好過問我。」`,
   };
@@ -3134,11 +3213,13 @@ function buildCaseAttempt(
     [evMotiveDoc.id]: {
       expression: 'guarded',
       line:
-        getRoleBucket(killer) === 'visitor'
+        killer.roleCategory === 'personal' || killer.roleCategory === 'visitor'
           ? `「……係，我同${victimName}之前確係為咗呢件事有啲爭執。但係兩個人之間有過拗撬好正常，咁就叫殺人動機咩？」`
-          : getRoleBucket(killer) === 'partner'
+          : killer.roleCategory === 'partner'
             ? `「……係，我同${victimName}之前確係為咗呢件事有啲爭執。但係合作做嘢邊會冇意見不合？咁就叫殺人動機咩？」`
-            : `「……係，我同${victimName}之前確係為咗呢件事有啲爭執。但係邊個返工唔會同老細鬧意見？咁就叫殺人動機咩？」`,
+            : killer.roleCategory === 'management'
+              ? `「……係，我同${victimName}之前確係為咗呢件事有啲爭執。但係管理方向唔同拗兩句好平常，咁就叫殺人動機咩？」`
+              : `「……係，我同${victimName}之前確係為咗呢件事有啲爭執。但係邊個返工唔會同上面鬧意見？咁就叫殺人動機咩？」`,
     },
     ['CX-2']: {
       expression: 'broken',
@@ -3150,7 +3231,7 @@ function buildCaseAttempt(
           forged_access: `「……${witness.name}張相證實 ${cloneSwipeTime} 我喺${pack.crimeZone}門外刷卡又點？我只係經過門口搵下人，證明唔到係我動手！」`,
           loop_recording: `「……${witness.name}段訊息講到 ${alibiFakeTime} 冷氣停咗同有廣播報時又點？我行開一陣唔代表我係兇手！」`,
           death_time_shift: `「……連${witness.name}記錄到 ${heatStartTime} 門口異常悶熱你都查埋出嚟？就算室溫升過、死亡時段早咗，亦證明唔到係我做！」`,
-          secret_route: `「……${witness.name}影到後勤消防門有鞋印又點？成層樓咁多人行過呢度，憑幾隻腳印就話我經條通道折返行兇？」`,
+          secret_route: `「……${witness.name}影到後勤消防門有鞋印又點？${pack.areaLabel}咁多人行過呢度，憑幾隻腳印就話我經條通道折返行兇？」`,
           double_decoy: `「……${witness.name}搵返張清晰角度截圖認錯人又點？我冇靠嗰件外套去誤導任何人，你一樣冇直接證據指證我！」`,
           staged_discovery: `「……就算${witness.name}收到短訊嗰一刻敲門無人應，亦可能係${victimName}當時啱啱出事或者唔方便應門，點可以因為咁就話係我設排程？」`,
           recycled_receipt: `「……${witness.name}影到間小館當晚（${eventWeekday}）只賣常規菜單？係我記錯咗日前買限定餐張舊單當成當晚，但記錯日子唔代表我殺人！」`,
@@ -3160,9 +3241,29 @@ function buildCaseAttempt(
   };
 
   // Set up witness (Q16c: reveals evWitnessReveal when confronted with relevant item or red herring!)
+  // Gate every red-herring template strictly by owner's explicit roleCategory, using NEUTRAL_RED_HERRINGS as fallback.
   const shuffledRH = rng.shuffle(pack.redHerrings);
+  const shuffledNeutralRH = rng.shuffle(NEUTRAL_RED_HERRINGS);
+  const usedRHTitles = new Set<string>();
+  const pickRedHerringFor = (owner: SuspectProfile): RedHerringTemplate => {
+    const ownerCat: RoleCategory = owner.roleCategory ?? 'staff';
+    const eligiblePack = shuffledRH.filter((tpl) => tpl.allowedRoleCategories.includes(ownerCat));
+    const unusedEligiblePack = eligiblePack.filter((tpl) => !usedRHTitles.has(tpl.docTitle));
+    const eligibleNeutral = shuffledNeutralRH.filter((tpl) =>
+      tpl.allowedRoleCategories.includes(ownerCat)
+    );
+    const unusedNeutral = eligibleNeutral.filter((tpl) => !usedRHTitles.has(tpl.docTitle));
+    const picked =
+      unusedEligiblePack[0] ??
+      unusedNeutral[0] ??
+      eligiblePack[0] ??
+      eligibleNeutral[0] ??
+      NEUTRAL_RED_HERRINGS[0];
+    usedRHTitles.add(picked.docTitle);
+    return picked;
+  };
   const rhItems: EvidenceItem[] = [];
-  const witnessRH = shuffledRH[0];
+  const witnessRH = pickRedHerringFor(witness);
 
   const buildRedHerringData = (
     owner: SuspectProfile,
@@ -3311,7 +3412,9 @@ function buildCaseAttempt(
     const shiftDateLabel = dateCnForMin(effectiveMin);
     const shiftPeriodFor = (lastMin: number) =>
       lastMin >= 1440 ? '跨夜值班 18:00–04:00' : '晚班 18:00–24:00';
-    const isStockOrWine = /酒|吧櫃|盤點/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
+    const isStockOrWine = /酒|吧櫃|干邑|威士忌|紅酒/.test(
+      `${tpl.docTitle}${tpl.docSubtitle}${tpl.docDescription}`
+    );
     const isPrintOrLog = /列印|日誌|佇列/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
     const isMedicine = /藥/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
     const isCashOrReceipt = /收據|私單|收費/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
@@ -3514,6 +3617,7 @@ function buildCaseAttempt(
     sourceKind: 'hotspot',
     sceneZone: 'secondary',
     placementCategory: witnessRH.placementCategory,
+    allowedRoleCategories: [...witnessRH.allowedRoleCategories],
     mentionedSuspectIds: [witness.id, witnessCounterpart.id],
     isPhysical: true,
     needsLabForClue: false,
@@ -3557,7 +3661,7 @@ function buildCaseAttempt(
       alibi: `「我當時喺${otherZone}忙緊，之後就提早離開，其他嘢……唔方便講太多。」`,
       witnessHint: '「……唔好意思，嗰晚啲事我唔想惹麻煩，唔好再問咁多得唔得？」',
       chipReply: '「你出示嘅監控測量顯示當時只有一個人，身高同慣用手都同我吻合，呢份讀數我無得否認。」',
-      updatedLine: `「算啦，唔瞞你喇……我怕借卡幫人打卡俾公司追究，所以頭先唔敢認。${alibiFakeTime} 張卡確實係我幫${killer.name}代拍，對話紀錄喺度。」`,
+      updatedLine: `「算啦，唔瞞你喇……我怕借卡幫人打卡俾${pack.orgLabel}追究，所以頭先唔敢認。${alibiFakeTime} 張卡確實係我幫${killer.name}代拍，對話紀錄喺度。」`,
     },
     delayed_device: {
       alibi: `「我當時喺${otherZone}忙緊，之後就行走廊走咗。」`,
@@ -3579,7 +3683,7 @@ function buildCaseAttempt(
     },
     death_time_shift: {
       alibi: `「我當時喺${otherZone}忙緊，之後就行走廊走咗。」`,
-      witnessHint: '「嗰晚行經樓層走廊總覺得空氣有啲翳焗唔流通，風口亦似停咗陣，但當時趕時間冇細查。」',
+      witnessHint: `「嗰晚行經${pack.crimeZone}外走廊總覺得空氣有啲翳焗唔流通，風口亦似停咗陣，但當時趕時間冇細查。」`,
       chipReply: '「你出示嘅溫控曲線顯示案發時段室溫有異常升高。」',
       updatedLine: `「見你已經查到溫控紀錄，我都唔隱瞞——嗰晚經過${pack.crimeZone}門外確實覺得熱浪撲面，我怕出事順手影低咗走廊電子溫度計，相片交俾你。」`,
     },
@@ -3611,15 +3715,28 @@ function buildCaseAttempt(
   const witnessDialogue = witnessDialogueByTrick[trickSubtype];
   const witnessReplyAlibi = witnessDialogue.alibi;
   const motiveHearsayLine = (target: SuspectProfile): string => {
+    const tCat = target.roleCategory ?? 'staff';
     switch (target.motiveCategory) {
       case '金錢':
+        if (tCat === 'personal' || tCat === 'visitor') {
+          return `近期聽講${target.name}因為一筆私數未傾掂，同${victimName}黑晒面。`;
+        }
         return `近期聽講${target.name}因為條數同周轉問題，俾${victimName}追得好緊。`;
       case '利益':
+        if (tCat === 'personal') {
+          return `前排聽講${target.name}同${victimName}為咗家族或私人權益拗得好僵。`;
+        }
+        if (tCat === 'visitor') {
+          return `前排聽見${target.name}同${victimName}為咗退費同合約條款講到面左左。`;
+        }
         return `前排聽見${target.name}同${victimName}傾合約同權益分配，好似講到面左左。`;
       case '報復':
+        if (tCat === 'service') {
+          return `早排聽講${target.name}因為投訴同扣薪件事對${victimName}一直好唔忿氣。`;
+        }
         return `早排聽講${target.name}因為之前被否決定投訴單嘢，對${victimName}一直好唔忿氣。`;
       case '秘密':
-        return `我見過${target.name}同${victimName}閉門嘈過一次，好似係驚有內部秘密會被踢爆。`;
+        return `我見過${target.name}同${victimName}閉門嘈過一次，好似係驚有私事或者秘密會被踢爆。`;
       default:
         return `佢哋兩個私底下好似一直有心結，前兩日仲見${target.name}情緒好激動咁搵${victimName}。`;
     }
@@ -3759,17 +3876,17 @@ function buildCaseAttempt(
   const staffAlibiSlots = rng.shuffle([0, 1, 2, 3, 4]);
   const visitorAlibiSlots = rng.shuffle([0, 1, 2, 3]);
   const innocentWitnessPool = rng.shuffle([
-    `「當晚成層幾靜，我收拾完臨走前隱約聽過遠處有門鎖輕響，但睇唔清楚邊個。」`,
+    `「當晚${pack.areaLabel}幾靜，我收拾完臨走前隱約聽過遠處有門鎖輕響，但睇唔清楚邊個。」`,
     `「我行經走廊望過${alibiZone}方向，門內燈光一直著住，以為仲有人留低做嘢。」`,
     `「我當時低頭趕住覆訊息準備走，經過走廊轉角並冇太留心身邊有冇其他人經過。」`,
     `「我臨走前留意到${pack.crimeZone}嗰邊門扇一直關實，門外氣氛有啲唔尋常。」`,
-    `「我折返整理隨身物品準備離開嗰陣，覺得今晚成層特別安靜，好似大家都走得七七八八。」`,
+    `「我折返整理隨身物品準備離開嗰陣，覺得今晚${pack.areaLabel}特別安靜，好似大家都走得七七八八。」`,
   ]);
 
   // Remaining innocent suspects
   innocents.forEach((inn, idx) => {
     if (inn.id === witness.id) return;
-    const rhTpl = shuffledRH[(idx + 1) % shuffledRH.length];
+    const rhTpl = pickRedHerringFor(inn);
     const hasExtraRh = rhItems.length < cfg.redHerringCount;
     let extraRhId: string | undefined;
     const innPlan = innocentPlans.find((p) => p.inn.id === inn.id);
@@ -3799,6 +3916,7 @@ function buildCaseAttempt(
         sourceKind: 'hotspot',
         sceneZone: 'secondary',
         placementCategory: rhTpl.placementCategory,
+        allowedRoleCategories: [...rhTpl.allowedRoleCategories],
         mentionedSuspectIds: [inn.id, rhCounterpart.id],
         isPhysical: true,
         needsLabForClue: false,
@@ -4810,7 +4928,7 @@ function buildCaseAttempt(
             gossipLine:
               trickSubtype === 'proxy_checkin'
                 ? `「……${k.name}當晚係急急腳搵過我幫個細忙，我同佢之前已經${wClash}，當晚以為純粹係趕時間唔想遲到啫。」`
-                : `「我同${k.name}${wClash}，${spokenMotiveGossip(k.name, k.motiveCategory).replace(/^「|」$/g, '')}」`,
+                : `「我同${k.name}${wClash}，${spokenMotiveGossip(k.name, k.motiveCategory, k.roleCategory).replace(/^「|」$/g, '')}」`,
             requiredTrust: 45,
           },
           {
@@ -4834,7 +4952,7 @@ function buildCaseAttempt(
         const other = a.isKiller ? b : a;
         const otherBucket = getRoleBucket(other);
         const kBucket = getRoleBucket(k);
-        const kGossip = spokenMotiveGossip(k.name, k.motiveCategory).replace(/^「|」$/g, '');
+        const kGossip = spokenMotiveGossip(k.name, k.motiveCategory, k.roleCategory).replace(/^「|」$/g, '');
 
         if (otherBucket === 'visitor' || kBucket === 'visitor') {
           const visitorSide = otherBucket === 'visitor' ? other : k;
@@ -5089,6 +5207,8 @@ function buildCaseAttempt(
     sceneImage: pack.sceneImage,
     secondaryZoneName: pack.secondaryZone,
     secondarySceneImage: pack.secondarySceneImage,
+    sceneAreaLabel: pack.areaLabel,
+    sceneOrgLabel: pack.orgLabel,
     trickSubtype,
     trickLabel: TRICK_LABELS[trickSubtype],
     difficulty,
@@ -5110,7 +5230,7 @@ function buildCaseAttempt(
       {
         id: 'pc_suspects',
         label: '現場留有哪些相關人士',
-        answerLine: `「當晚留喺樓層嘅一共有 ${suspects.length} 名關係人，全部已經帶咗返警署等問話。」`,
+        answerLine: `「當晚留喺${pack.orgLabel}嘅一共有 ${suspects.length} 名關係人，全部已經帶咗返警署等問話。」`,
       },
       {
         id: 'pc_lab',

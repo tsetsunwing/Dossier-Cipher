@@ -1,4 +1,10 @@
-import { BackgroundId, EvidencePlacementCategory, MotiveCategory, PortraitSpec } from '../types/game';
+import {
+  BackgroundId,
+  EvidencePlacementCategory,
+  MotiveCategory,
+  PortraitSpec,
+  RoleCategory,
+} from '../types/game';
 import { createExtraBackgroundPacks } from './extraBackgrounds';
 import officeDesk from '../assets/images/hero_dossier_desk_1797949646603.jpg';
 import rainyWindow from '../assets/images/rainy_window_backdrop_1797961898778.jpg';
@@ -94,6 +100,7 @@ export interface HotspotTemplate {
 export interface RoleTemplate {
   role: string;
   relation: string;
+  roleCategory: RoleCategory;
   motiveCategory: MotiveCategory;
   motivePool: string[]; // Written Traditional Chinese
   attire: PortraitSpec['attire'];
@@ -102,11 +109,80 @@ export interface RoleTemplate {
   glassesChance: number;
 }
 
+export interface RedHerringTemplate {
+  short: string; // Written Traditional Chinese
+  docTitle: string; // Written Traditional Chinese
+  docSubtitle: string; // Written Traditional Chinese
+  docDescription: string; // Written Traditional Chinese
+  placementCategory: EvidencePlacementCategory;
+  displayKind: 'email' | 'transfer' | 'memo' | 'chat';
+  allowedRoleCategories: RoleCategory[];
+  metaFields?: { label: string; value: string }[];
+  contactName?: string; // Other person for genuine 2-person chat
+  chatLine?: string; // Cantonese direct quote inside device message
+  chatReply?: string; // Optional reply from other person
+  admitCantonese: string; // Cantonese spoken confession
+}
+
+export const ALL_ROLE_CATEGORIES: RoleCategory[] = [
+  'management',
+  'staff',
+  'service',
+  'partner',
+  'personal',
+  'visitor',
+];
+
+export const NEUTRAL_RED_HERRINGS: RedHerringTemplate[] = [
+  {
+    short: '因個人週轉急於低價轉售隨身手錶',
+    docTitle: '二手交易私訊紀錄',
+    docSubtitle: '買賣平台 · 私訊對話',
+    docDescription: '交易平台對話顯示案發當晚與一名買家急於確認二手手錶出售價格與交收安排。',
+    placementCategory: 'digital_item',
+    displayKind: 'chat',
+    allowedRoleCategories: ALL_ROLE_CATEGORIES,
+    contactName: '二手買家',
+    chatLine: '「急用錢，呢個價今晚拍板，聽日即刻交收。」',
+    chatReply: '「可以，聽朝帶齊單據見面。」',
+    admitCantonese: '「係呀我爭人錢要急放隻私人物品，但關呢單命案咩事？我完全冇動機郁手！」',
+  },
+  {
+    short: '深夜收到財務催款短訊而隱瞞行蹤',
+    docTitle: '催款簡訊截圖',
+    docSubtitle: '手機對話 · 私人聯絡',
+    docDescription: '手機紀錄顯示當晚曾收到關於私人帳單逾期的催逼短訊。',
+    placementCategory: 'digital_item',
+    displayKind: 'chat',
+    allowedRoleCategories: ALL_ROLE_CATEGORIES,
+    contactName: '財務聯絡人',
+    chatLine: '「陣間方便再覆你，唔好再打過嚟！」',
+    chatReply: '「聽日中午之前一定要交代清楚。」',
+    admitCantonese: '「我確係爭緊少少私數，怕俾人知先口啞啞，但同命案絕對無關！」',
+  },
+  {
+    short: '私下寄存私人包裹並要求暫緩通知他人',
+    docTitle: '私人寄物備忘便條',
+    docSubtitle: '手寫紀錄 · 雜項便條',
+    docDescription: '便條記載一宗尚未公開的個人物品交收及暫存安排。',
+    placementCategory: 'paper_doc',
+    displayKind: 'memo',
+    allowedRoleCategories: ALL_ROLE_CATEGORIES,
+    metaFields: [
+      { label: '備註', value: '私人物品暫存，勿轉告他人' },
+      { label: '狀態', value: '待翌日領回' },
+    ],
+    admitCantonese: '「嗰件係我私人物件唔想俾人知先鬼鬼祟祟寄存，絕對唔關命案事！」',
+  },
+];
+
 export interface BackgroundPack {
   id: BackgroundId;
   name: string;
   sceneImage: string;
   secondarySceneImage: string;
+  areaLabel: string; // e.g., 成層樓 / 成隻船 / 成個後台
+  orgLabel: string; // e.g., 公司 / 酒店 / 劇團 / 會所
   venues: string[];
   victimRoles: string[];
   crimeZone: string;
@@ -125,19 +201,7 @@ export interface BackgroundPack {
     item: string;
     location: string;
   }[];
-  redHerrings: {
-    short: string; // Written Traditional Chinese
-    docTitle: string; // Written Traditional Chinese
-    docSubtitle: string; // Written Traditional Chinese
-    docDescription: string; // Written Traditional Chinese
-    placementCategory: EvidencePlacementCategory;
-    displayKind: 'email' | 'transfer' | 'memo' | 'chat';
-    metaFields?: { label: string; value: string }[];
-    contactName?: string; // Other person for genuine 2-person chat
-    chatLine?: string; // Cantonese direct quote inside device message
-    chatReply?: string; // Optional reply from other person
-    admitCantonese: string; // Cantonese spoken confession
-  }[];
+  redHerrings: RedHerringTemplate[];
 }
 
 export const SURNAMES = [
@@ -213,6 +277,8 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
     name: '寫字樓',
     sceneImage: ASSETS.sceneOffice,
     secondarySceneImage: ASSETS.sceneOfficeSecondary,
+    areaLabel: '成層樓',
+    orgLabel: '公司',
     venues: ['中環海港商業大廈 18 樓', '尖沙咀星光中心 22 樓', '灣仔嘉華金融廣場 15 樓'],
     victimRoles: ['財務董事', '執行合夥人', '營運總監'],
     crimeZone: '董事辦公室',
@@ -225,6 +291,7 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
       {
         role: '高級會計',
         relation: '直屬下屬',
+        roleCategory: 'staff',
         motiveCategory: '金錢',
         motivePool: ['挪用公款填補私人債務，帳目即將面臨季度核數審查', '報銷帳目存在大額缺口，即將面臨內部審查'],
         attire: 'suit',
@@ -234,7 +301,8 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
       },
       {
         role: '行政經理',
-        relation: '多年拍檔',
+        relation: '直屬上司',
+        roleCategory: 'management',
         motiveCategory: '利益',
         motivePool: ['晉升名單被臨時抽起，內部評核報告引發嚴重爭議', '外判合約回扣爭議瀕臨曝光'],
         attire: 'blazer',
@@ -245,6 +313,7 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
       {
         role: '資訊工程師',
         relation: '部門下屬',
+        roleCategory: 'staff',
         motiveCategory: '秘密',
         motivePool: ['未經授權備份公司機密數據，已接獲移交法務處理之警告', '系統漏洞造成重大損失，責任報告正待簽署'],
         attire: 'knit',
@@ -255,6 +324,7 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
       {
         role: '私人助理',
         relation: '貼身下屬',
+        roleCategory: 'staff',
         motiveCategory: '報復',
         motivePool: ['多年業績遭搶佔，調職申請亦被否決', '家人緊急醫療假與調班申請均遭駁回，雙方衝突持續升溫'],
         attire: 'coat',
@@ -265,6 +335,7 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
       {
         role: '夜間保安',
         relation: '合約職員',
+        roleCategory: 'service',
         motiveCategory: '金錢',
         motivePool: ['因履約紀律與外圍債務爭議接獲解約警告', '未經登記私下借出備用鑰匙，相關門禁紀錄已被列為覆核項目'],
         attire: 'uniform',
@@ -275,6 +346,7 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
       {
         role: '業務合夥人',
         relation: '股權拍檔',
+        roleCategory: 'partner',
         motiveCategory: '利益',
         motivePool: ['融資估值出現嚴重分歧，股份正面臨稀釋', '私下洽談敵意收購之事即將走漏風聲'],
         attire: 'trench',
@@ -349,6 +421,7 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
         docDescription: '電腦草稿匣內存有一封尚未發送的辭職信，草稿最後修改於案發當晚。',
         placementCategory: 'digital_item',
         displayKind: 'email',
+        allowedRoleCategories: ['management', 'staff', 'service'],
         metaFields: [
           { label: '草稿主旨', value: '辭職通知及交接安排' },
           { label: '預設收件人', value: '人事部／直屬主管' },
@@ -363,6 +436,7 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
         docDescription: '手機截圖顯示一筆私人戶口轉帳紀錄，未經公司帳目系統登記。',
         placementCategory: 'digital_item',
         displayKind: 'transfer',
+        allowedRoleCategories: ['management', 'staff', 'service'],
         metaFields: [
           { label: '轉帳類別', value: '轉數快（私人戶口）' },
           { label: '付款備註', value: '私單尾數 · 勿入公帳' },
@@ -377,6 +451,7 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
         docDescription: '於現場尋獲一份皺褶的內部架構調整名單影本，列印紀錄隨後遭人刪除。',
         placementCategory: 'paper_doc',
         displayKind: 'memo',
+        allowedRoleCategories: ['management', 'staff', 'service'],
         metaFields: [
           { label: '文件標題', value: '下季部門架構調整評估表' },
           { label: '狀態', value: '列印後 2 分鐘內手動清除佇列' },
@@ -392,6 +467,8 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
     name: '酒店',
     sceneImage: ASSETS.sceneHotel,
     secondarySceneImage: ASSETS.sceneHotelSecondary,
+    areaLabel: '成層樓',
+    orgLabel: '酒店',
     venues: ['灣景精品酒店 12 樓', '尖東琥珀酒店 9 樓', '銅鑼灣海月飯店 14 樓'],
     victimRoles: ['集團執行董事', '古董收藏投資者', '獨立影業監製'],
     crimeZone: '套房睡房',
@@ -404,6 +481,7 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
       {
         role: '夜班經理',
         relation: '管理接待',
+        roleCategory: 'management',
         motiveCategory: '利益',
         motivePool: ['長期私吞貴賓套房差價，已接獲將向總部投訴之警告', '續約評核報告已列入多項違規紀錄，續聘安排面臨駁回'],
         attire: 'suit',
@@ -414,6 +492,7 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
       {
         role: '房務主管',
         relation: '工作往來',
+        roleCategory: 'service',
         motiveCategory: '秘密',
         motivePool: ['曾未經登記私下借出主控房卡，相關門禁權限已被列入覆核', '套房失竊賠償爭議長期隱瞞未報'],
         attire: 'blazer',
@@ -424,6 +503,7 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
       {
         role: '私人助理',
         relation: '貼身下屬',
+        roleCategory: 'staff',
         motiveCategory: '金錢',
         motivePool: ['投資失利借款遭拒，更被要求即時離職', '代管簽署支票出現不明短缺'],
         attire: 'coat',
@@ -434,6 +514,7 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
       {
         role: '前伴侶',
         relation: '前度關係',
+        roleCategory: 'personal',
         motiveCategory: '情感',
         motivePool: ['分手財產分配協議談判破裂，雙方多次為財產清單發生爭執', '過往私密協議遭單方面反悔'],
         attire: 'knit',
@@ -443,7 +524,8 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
       },
       {
         role: '酒吧領班',
-        relation: '相識熟客',
+        relation: '工作往來',
+        roleCategory: 'service',
         motiveCategory: '報復',
         motivePool: ['因服務投訴紀錄遭扣減薪資及公開處分，雙方多次發生正面衝突', '酒品差價帳目被威脅上報管理層'],
         attire: 'uniform',
@@ -454,6 +536,7 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
       {
         role: '生意合夥人',
         relation: '共同投資',
+        roleCategory: 'partner',
         motiveCategory: '利益',
         motivePool: ['海外併購資金虧空，相關異常帳目即將上報', '股權回購期限即將於本週末屆滿'],
         attire: 'trench',
@@ -528,6 +611,7 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
         docDescription: '盤點單顯示案發當晚少了一支高價紅酒，且無正常開瓶結帳紀錄。',
         placementCategory: 'paper_doc',
         displayKind: 'memo',
+        allowedRoleCategories: ['management', 'staff', 'service'],
         metaFields: [
           { label: '缺損品項', value: '波爾多紅酒 750ml × 1' },
           { label: '帳目狀態', value: '未見住客簽單或開瓶紀錄' },
@@ -542,10 +626,11 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
         docDescription: '手機紀錄顯示當晚連續四通未接來電與一段火藥味甚濃的催逼短訊。',
         placementCategory: 'digital_item',
         displayKind: 'chat',
+        allowedRoleCategories: ['management', 'staff', 'service', 'partner', 'personal'],
         contactName: '舊債催討對象',
         chatLine: '「我喺逃生門等咗你十五分鐘，唔好再避！今晚唔交代清楚呢筆數，我直接上樓搵你算數！」',
         chatReply: '「你冷靜啲，唔好喺走廊嘈住人，我落去搵你。」',
-        admitCantonese: '「嗰晚我確係好嬲咁喺逃生門打電話追數，怕俾經理撞見先閃縮，但係我根本冇動手殺佢！」',
+        admitCantonese: '「嗰晚我確係好嬲咁喺逃生門打電話追數，怕俾人撞見先閃縮，但係我根本冇動手殺佢！」',
       },
       {
         short: '因急需週轉而私下議價出售名錶',
@@ -554,6 +639,7 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
         docDescription: '交易平台對話顯示案發當晚與一名買家急於確認名錶出售價格與翌日交收安排。',
         placementCategory: 'digital_item',
         displayKind: 'chat',
+        allowedRoleCategories: ALL_ROLE_CATEGORIES,
         contactName: '二手錶買家',
         chatLine: '「急用錢，隻錶呢個價今晚拍板，聽日即交收。」',
         chatReply: '「OK，聽朝十點地鐵站等。」',

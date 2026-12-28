@@ -56,7 +56,10 @@ function isoToShortSlash(isoDate: string): string {
   return m ? `${m[2]}/${m[3]}` : isoDate;
 }
 
-function isExternalVisitor(relation: string): boolean {
+function isExternalVisitor(relation: string, roleCategory?: string): boolean {
+  if (roleCategory) {
+    return roleCategory === 'personal' || roleCategory === 'visitor' || roleCategory === 'partner';
+  }
   return /前伴侶|合作|朋友|客戶|供應商|投資|家屬|親友|鄰居|記者|顧問|律師/.test(relation);
 }
 
@@ -686,7 +689,7 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
 
   // 13. TEXT_ROLE_VOCAB (error)
   for (const s of caseData.suspects) {
-    if (!isExternalVisitor(s.relation)) continue;
+    if (!isExternalVisitor(s.relation, s.roleCategory)) continue;
     const texts: string[] = [];
     for (const ev of caseData.evidence) {
       if (ev.type === 'testimony' && ev.data.speakerId === s.id && ev.data.quote) {
@@ -1112,6 +1115,37 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
       `SHARED_DIALOGUE_${i}`,
       `共用疑犯對白[${i}]`
     );
+  }
+
+  // 23. RH_ROLE_CATEGORY_MATCH (error) — every suspect has explicit roleCategory & every red herring matches its owner's roleCategory
+  for (const s of caseData.suspects) {
+    if (!s.roleCategory) {
+      push(
+        'RH_ROLE_CATEGORY_MATCH',
+        'error',
+        `角色 ${s.name}（${s.role}）缺少明確的 roleCategory 欄位`,
+        s.id
+      );
+    }
+  }
+  for (const ev of caseData.evidence) {
+    if (ev.role !== 'red_herring') continue;
+    const ownerId = ev.mentionedSuspectIds?.[0];
+    if (!ownerId) continue;
+    const owner = caseData.suspects.find((s) => s.id === ownerId);
+    if (!owner || !owner.roleCategory) continue;
+    if (
+      ev.allowedRoleCategories &&
+      ev.allowedRoleCategories.length > 0 &&
+      !ev.allowedRoleCategories.includes(owner.roleCategory)
+    ) {
+      push(
+        'RH_ROLE_CATEGORY_MATCH',
+        'error',
+        `私事證物「${ev.title}」(${ev.id}) 分配予 ${owner.name}（${owner.role}，${owner.roleCategory}），但模板僅適用於 [${ev.allowedRoleCategories.join(', ')}]`,
+        ev.id
+      );
+    }
   }
 
   const errorCount = issues.filter((i) => i.severity === 'error').length;

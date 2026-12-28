@@ -36,6 +36,14 @@ export type SceneAction = 'observe' | 'check' | 'collect';
 
 export type MotiveCategory = '金錢' | '利益' | '報復' | '秘密' | '情感';
 
+export type RoleCategory =
+  | 'management'
+  | 'staff'
+  | 'service'
+  | 'partner'
+  | 'personal'
+  | 'visitor';
+
 export interface RelationshipEdge {
   id: string;
   fromId: string;
@@ -268,6 +276,7 @@ export interface EvidenceItem {
   weaponDisposition?: WeaponDisposition;
   mentionedSuspectIds?: string[]; // Suspects explicitly named in this evidence card
   supportsMotiveOf?: string[]; // Suspect IDs whose motive this evidence documents
+  allowedRoleCategories?: RoleCategory[]; // Applicable suspect role categories for red-herring templates
   isDecoyWeapon?: boolean; // Convincing secondary object with innocent suspect's fingerprint
   cardStyle?: EvidenceCardStyle; // Distinguishes chips from paper receipts / logs / fiber bags
   timelineEvents?: TimelineEventEntry[];
@@ -318,6 +327,7 @@ export interface SuspectProfile {
   handedness?: 'left' | 'right';
   role: string;
   relation: string;
+  roleCategory?: RoleCategory;
   motiveCategory: MotiveCategory;
   motiveDetail: string; // Written Traditional Chinese (for dossier/solution only — NEVER spoken verbatim)
   motiveSpokenHint?: string; // Natural Cantonese vague admission
@@ -396,6 +406,8 @@ export interface CaseData {
   sceneImage: string;
   secondaryZoneName: string;
   secondarySceneImage: string;
+  sceneAreaLabel?: string;
+  sceneOrgLabel?: string;
   trickSubtype: TrickSubtype;
   trickLabel: string;
   difficulty: Difficulty;
