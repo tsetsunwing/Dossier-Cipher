@@ -196,7 +196,9 @@ export const ForensicLabView: React.FC<ForensicLabViewProps> = ({
                         尚未進行初檢分析
                       </p>
                       <p className="text-[12px] text-[#9AA8BA]">
-                        送驗後將讀取晶片／裝置紀錄，或提取潛伏指紋與血跡樣本以供比對。
+                        {canAffordScreen
+                          ? '送驗後將讀取晶片／裝置紀錄，或提取潛伏指紋與血跡樣本以供比對。'
+                          : '行動力不足（需 2 AP），無法提交初檢分析。'}
                       </p>
                     </div>
                     <button
@@ -329,9 +331,11 @@ export const ForensicLabView: React.FC<ForensicLabViewProps> = ({
                       <span className="text-[12.5px] text-[#9AA8BA]">
                         {alreadyCompared
                           ? '此樣本與對象已完成比對，結果已寫回證物卡與比對紀錄。'
-                          : selectedPersonId
-                            ? `${activeSample ? `${activeSample.id} × ` : ''}${peopleOptions.find((p) => p.id === selectedPersonId)?.name}`
-                            : '請選擇一位死者或嫌疑人進行樣本比對。'}
+                          : !canAffordCompare
+                            ? '行動力不足（需 1 AP），無法執行樣本比對。'
+                            : selectedPersonId
+                              ? `${activeSample ? `${activeSample.id} × ` : ''}${peopleOptions.find((p) => p.id === selectedPersonId)?.name}`
+                              : '請選擇一位死者或嫌疑人進行樣本比對。'}
                       </span>
                       <button
                         type="button"

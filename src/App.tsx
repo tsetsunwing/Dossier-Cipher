@@ -162,21 +162,101 @@ export function App() {
 
   const applyWitnessStatementUpdates = (generated: CaseData, updatedIds: string[]): CaseData => {
     const witness = generated.suspects.find((s) => s.revealEvidenceIdOnConfront);
-    if (!witness || !updatedIds.includes(witness.id)) return generated;
-    const reveal = generated.evidence.find((item) => item.id === 'EV-W-REVEAL');
+    const killer = generated.suspects.find((s) => s.isKiller);
+    const updateWitness = Boolean(witness && updatedIds.includes(witness.id));
+    const updateKiller = Boolean(killer && updatedIds.includes(killer.id) && killer.updatedAlibiLine);
+    if (!updateWitness && !updateKiller) return generated;
+    const reveal = witness
+      ? generated.evidence.find((item) => item.id === witness.revealEvidenceIdOnConfront)
+      : undefined;
+    const witnessHiddenTruth = witness
+      ? generated.truth.find(
+          (t) =>
+            !t.isFake &&
+            t.actorId === witness.id &&
+            (t.id === 'T-WITNESS-ACT' || t.id === 'T-MECHANISM')
+        )
+      : undefined;
+    const witnessRevisedTimelineEvt =
+      witness && witnessHiddenTruth
+        ? {
+            id: `TL-WITNESS-REVISED-${witness.id}`,
+            dateLabel: (() => {
+              const raw = generated.caseDate;
+              if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return '';
+              const [y, m, day] = raw.split('-').map(Number);
+              const d = new Date(y, m - 1, day);
+              d.setDate(
+                d.getDate() +
+                  (witnessHiddenTruth.minutes >= 1440
+                    ? 1
+                    : witnessHiddenTruth.minutes < 0
+                      ? -1
+                      : 0)
+              );
+              return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+            })(),
+            time: witnessHiddenTruth.time,
+            sortMinutes: witnessHiddenTruth.minutes,
+            actor: witness.name,
+            location: witnessHiddenTruth.location,
+            summary: `承認後更正：${witnessHiddenTruth.action}`,
+            sourceCode: '筆錄更正',
+            kind: 'testimony' as const,
+            layer: 'revised' as const,
+          }
+        : null;
+
     return {
       ...generated,
       evidence: generated.evidence.map((item) => {
-        if (item.id !== 'EV-T-INN-0') return item;
-        return {
-          ...item,
-          subtitle: '警署筆錄 · 承認後更正',
-          description: `${witness.name}承認先前隱瞞，並交出「${reveal?.title ?? '相關紀錄'}」。${witness.updatedAlibiLine}`,
-          data: {
-            ...item.data,
-            quote: witness.updatedAlibiLine,
-          },
-        };
+        const isWitnessAlibiCard =
+          witness &&
+          item.type === 'testimony' &&
+          item.data.speakerId === witness.id &&
+          (item.code.endsWith('a') || item.title.includes('（行蹤）'));
+        if (updateWitness && witness && isWitnessAlibiCard) {
+          const origQuote = item.data.quote ?? '';
+          const nextEvents = item.timelineEvents ? [...item.timelineEvents] : [];
+          if (
+            witnessRevisedTimelineEvt &&
+            !nextEvents.some((evt) => evt.id === witnessRevisedTimelineEvt.id)
+          ) {
+            nextEvents.push(witnessRevisedTimelineEvt);
+          }
+          const baseDesc = item.description.includes('承認先前隱瞞')
+            ? item.description
+            : `${item.description} 承認先前隱瞞，並交出「${reveal?.title ?? '相關紀錄'}」。`;
+          return {
+            ...item,
+            subtitle: '警署筆錄 · 承認後更正',
+            description: baseDesc,
+            timelineEvents: nextEvents,
+            data: {
+              ...item.data,
+              quote: origQuote.includes('承認後更正：')
+                ? origQuote
+                : `${origQuote}\n承認後更正：${witness.updatedAlibiLine ?? ''}`,
+            },
+          };
+        }
+        if (updateKiller && killer && item.id === 'EV-T-KILLER') {
+          const origQuote = item.data.quote ?? '';
+          return {
+            ...item,
+            subtitle: '警署筆錄 · 對質後更正',
+            description: item.description.includes('對質後改口承認破綻')
+              ? item.description
+              : `${item.description} 對質後改口承認破綻。`,
+            data: {
+              ...item.data,
+              quote: origQuote.includes('對質後改口：')
+                ? origQuote
+                : `${origQuote}\n對質後改口：${killer.updatedAlibiLine}`,
+            },
+          };
+        }
+        return item;
       }),
     };
   };
@@ -873,7 +953,7 @@ export function App() {
 
     commitSession(nextSession);
 
-    if (markUpdated && !suspect.isKiller && suspect.revealEvidenceIdOnConfront) {
+    if (markUpdated && (suspect.isKiller || suspect.revealEvidenceIdOnConfront)) {
       setCaseData((prev) => (prev ? applyWitnessStatementUpdates(prev, [suspect.id]) : prev));
     }
 

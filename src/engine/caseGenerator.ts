@@ -638,18 +638,63 @@ function buildCaseAttempt(
     },
   ];
 
-  innocents.forEach((inn, i) => {
+  const innocentPlans = innocents.map((inn, i) => {
     // Strictly prior to death window (killMin - 12 or earlier) so innocent last-leave never falls inside death window
-    const tMin = Math.min(killMin - 12 - (innocents.length - 1 - i) * 2, killMin - 42 + i * 5);
+    const claimedLeaveMin = Math.min(
+      killMin - 12 - (innocents.length - 1 - i) * 2,
+      killMin - 42 + i * 5
+    );
+    const isWitness = inn.id === witness.id;
+    const isProxyWitness = isWitness && trickSubtype === 'proxy_checkin';
+    const hiddenMin =
+      isWitness && !isProxyWitness ? (isStagedMsg ? killMin + 16 : alibiFakeMin) : null;
+    const hiddenZone =
+      isWitness && !isProxyWitness
+        ? trickSubtype === 'recycled_receipt'
+          ? '館外商戶門口'
+          : trickSubtype === 'secret_route'
+            ? '後樓梯防火門'
+            : alibiZone
+        : null;
+    const hiddenAction =
+      isWitness && !isProxyWitness
+        ? `${inn.name}於承認先前隱瞞後，交代當晚曾折返或途經${hiddenZone}，並拍下或保留關鍵紀錄（未涉入行兇）`
+        : null;
+    return {
+      inn,
+      truthId: `T-INN-${i}`,
+      claimedZone: otherZone,
+      claimedLeaveMin,
+      rhTimeMin: claimedLeaveMin - 4,
+      isWitness,
+      isProxyWitness,
+      hiddenMin,
+      hiddenZone,
+      hiddenAction,
+    };
+  });
+
+  innocentPlans.forEach((plan) => {
     truth.push({
-      id: `T-INN-${i}`,
-      time: fmtTime(tMin),
-      minutes: tMin,
-      actorId: inn.id,
-      location: i === 0 ? otherZone : pack.noiseItems[i % pack.noiseItems.length].location,
-      action: `${inn.name}於正常區域活動後離開附近，並未涉入行兇事件`,
+      id: plan.truthId,
+      time: fmtTime(plan.claimedLeaveMin),
+      minutes: plan.claimedLeaveMin,
+      actorId: plan.inn.id,
+      location: plan.claimedZone,
+      action: `${plan.inn.name}於${plan.claimedZone}一帶活動後離開現場附近，並未涉入行兇事件`,
       isFake: false,
     });
+    if (plan.hiddenMin !== null && plan.hiddenZone && plan.hiddenAction) {
+      truth.push({
+        id: 'T-WITNESS-ACT',
+        time: fmtTime(plan.hiddenMin),
+        minutes: plan.hiddenMin,
+        actorId: plan.inn.id,
+        location: plan.hiddenZone,
+        action: plan.hiddenAction,
+        isFake: false,
+      });
+    }
   });
 
   // Step 2: Evidence items (ZERO delegate list — scene physical items + lab analysis + interrogation testimonies)
@@ -1204,7 +1249,7 @@ function buildCaseAttempt(
       reportBody: [
         dispInfo.bodyNote,
         '表面異常觀察：主要握持面呈現不自然擦淨狀態，伴隨單向細微拖痕與手套／布料微纖維殘留；縫隙與折緣則未完全清淨。',
-        `傷勢形狀初核：${woundMatchNote}`,
+        '傷勢比對狀態：須送交政府化驗所完成初檢後確認創口與物件邊緣是否吻合。',
       ],
     },
   };
@@ -1826,7 +1871,7 @@ function buildCaseAttempt(
         id: 'CP-1',
         evidenceAId: evKillerAlibiTestimony.id,
         evidenceBId: evChip.id,
-        correctReason: 'physical',
+        correctReason: 'spacetime',
         targetSuspectId: killer.id,
         sourceFakeTruthId: 'T-FAKE-ALIBI',
         requiresLabOnB: true,
@@ -2933,7 +2978,16 @@ function buildCaseAttempt(
       line:
         getRoleBucket(killer) === 'visitor'
           ? `「……係，我同${victimName}之前確係為咗呢件事有啲爭執。但係兩個人之間有過拗撬好正常，咁就叫殺人動機咩？」`
-          : `「……係，我同${victimName}之前確係為咗呢件事有啲爭執。但係邊個返工唔會同老細鬧意見？咁就叫殺人動機咩？」`,
+          : getRoleBucket(killer) === 'partner'
+            ? `「……係，我同${victimName}之前確係為咗呢件事有啲爭執。但係合作做嘢邊會冇意見不合？咁就叫殺人動機咩？」`
+            : `「……係，我同${victimName}之前確係為咗呢件事有啲爭執。但係邊個返工唔會同老細鬧意見？咁就叫殺人動機咩？」`,
+    },
+    ['CX-2']: {
+      expression: 'broken',
+      line:
+        trickSubtype === 'proxy_checkin'
+          ? `「……你連${witness.name}交出嚟嘅對話矛盾卡都攞到？係，張卡係我拜託佢代拍，但佢根本唔知我當晚做過咩！」`
+          : `「……連${witness.name}交出嘅「${evWitnessReveal.title}」都砌成矛盾卡？就算我嗰陣唔喺${alibiZone}，咁又證明到係我出手咩？」`,
     },
   };
 
@@ -3109,7 +3163,7 @@ function buildCaseAttempt(
       headers = ['簽到時間', '訪客姓名', '拜訪對象', '簽退時間', '櫃檯備註'];
       rows = [
         [`${eventDate} 18:20`, '陳記速遞員', '前台收件', '18:26', '文件袋 1 件'],
-        [`${eventDate} ${fmtTime(killMin - 40)}`, ownerName, victimName, '未簽退', '自報約見'],
+        [`${eventDate} ${time}`, ownerName, victimName, '未簽退', '自報約見'],
         [`${eventDate} ${fmtTime(killMin + 10)}`, '外賣專員', '值班室', fmtTime(killMin + 14), '熱飲外賣'],
       ];
       handNote = `櫃檯交接備註：「${ownerName} 當晚登記約見 ${victimName}，截至交更仍未簽退。」`;
@@ -3237,8 +3291,10 @@ function buildCaseAttempt(
     return `於${pack.secondaryZone}檢獲之${tpl.docSubtitle}，詳情見下方原始表冊與交接註記。`;
   };
 
+  const witnessPlan = innocentPlans.find((p) => p.inn.id === witness.id);
+  const witnessRhTime = witnessPlan ? fmtTime(witnessPlan.rhTimeMin) : msgTime;
   const witnessCounterpart = decoySuspect.id !== witness.id ? decoySuspect : killer;
-  const witnessRhData = buildRedHerringData(witness, witnessCounterpart, witnessRH, msgTime);
+  const witnessRhData = buildRedHerringData(witness, witnessCounterpart, witnessRH, witnessRhTime);
   const witnessLogBookName = witnessRhData.metaFields?.find((m) => m.label === '簿冊類別')?.value;
   const witnessRhTitle =
     witnessLogBookName === '前台訪客簽到簿' ? '前台訪客簽到簿' : witnessRH.docTitle;
@@ -3258,7 +3314,7 @@ function buildCaseAttempt(
     title: witnessRhTitle,
     subtitle: witnessRhSubtitle,
     description: witnessRhDesc,
-    sourceTruthId: 'T-INN-0',
+    sourceTruthId: witnessPlan ? witnessPlan.truthId : 'T-INN-0',
     sourceKind: 'hotspot',
     sceneZone: 'secondary',
     placementCategory: witnessRH.placementCategory,
@@ -3285,7 +3341,7 @@ function buildCaseAttempt(
 
   const witnessReplyAlibi =
     trickSubtype === 'proxy_checkin'
-      ? `「我嗰晚一直喺${alibiZone}執緊嘢，其他嘢……唔方便講太多。」`
+      ? `「我當時喺${otherZone}忙緊，之後就提早離開，其他嘢……唔方便講太多。」`
       : `「我當時喺${otherZone}忙緊，之後就行走廊走咗，真係冇見過乜嘢特別事。」`;
   const motiveHearsayLine = (target: SuspectProfile): string => {
     switch (target.motiveCategory) {
@@ -3340,7 +3396,7 @@ function buildCaseAttempt(
       subtitle: '警署筆錄 · 行蹤陳述',
       description:
         trickSubtype === 'proxy_checkin'
-          ? `${witness.name}於警署聲稱當晚於${alibiZone}整理物品。`
+          ? `${witness.name}於警署聲稱當晚於${otherZone}處理事務後提早離開。`
           : `${witness.name}於警署聲稱案發時段身處${otherZone}，其後經走廊離開。`,
       sourceTruthId: witnessTruthId,
       sourceKind: 'interrogation',
@@ -3478,13 +3534,13 @@ function buildCaseAttempt(
   const innocentAlibiPool = rng.shuffle([
     `「我嗰段時間一直喺${otherZone}整理報表——中途係有行過門口去攞鎖匙，但只係兩分鐘左右，完全冇入過去。」`,
     `「我喺${otherZone}覆緊供應商電話，可能記錯咗幾分鐘收線時間，但絕對冇行近過${pack.crimeZone}。」`,
-    `「我原本話 ${earlyTimeLabel} 左右走，其實中間返過嚟一次執番私人物件，怕同事誤會先冇即刻講，之後就直接返屋企喇。」`,
+    `「我原本話 ${earlyTimeLabel} 左右走，其實中間返過嚟${otherZone}執番私人物件，怕同事誤會先冇即刻講，之後就直接返屋企喇。」`,
     `「嗰陣我喺${otherZone}點齊物料準備收工，期間去過洗手間同茶水間，不過冇見過${victimName}。」`,
     `「我坐喺${otherZone}隔籬偷懶覆緊私人訊息，唔想俾主管知先至報遲少少離開時間，但我真係冇入過去。」`,
   ]);
   const visitorAlibiPool = rng.shuffle([
     `「我嗰段時間喺${otherZone}等緊覆電，期間淨係去過洗手間，完全冇行入過${pack.crimeZone}。」`,
-    `「我原本打算 ${earlyTimeLabel} 左右離開，但中途折返一次執番私人物件，怕惹人誤會先冇即刻提。」`,
+    `「我原本打算 ${earlyTimeLabel} 左右離開，但中途折返${otherZone}執番私人物件，怕惹人誤會先冇即刻提。」`,
     `「嗰陣我喺${otherZone}處理緊自己私事，可能記錯咗幾分鐘離開時間，但我真係冇見過${victimName}。」`,
     `「我喺${otherZone}打咗一輪私人電話，唔想俾人知當晚同邊個聯絡先講得含糊啲，但我絕對冇動手！」`,
   ]);
@@ -3506,7 +3562,9 @@ function buildCaseAttempt(
     if (hasExtraRh) {
       extraRhId = `EV-RH-${rhItems.length + 1}`;
       const rhCounterpart = inn.id === killer.id ? decoySuspect : killer;
-      const rhData = buildRedHerringData(inn, rhCounterpart, rhTpl, fmtTime(killMin - 12));
+      const innPlan = innocentPlans.find((p) => p.inn.id === inn.id);
+      const rhTime = fmtTime(innPlan ? innPlan.rhTimeMin : killMin - 46);
+      const rhData = buildRedHerringData(inn, rhCounterpart, rhTpl, rhTime);
       const rhLogBookName = rhData.metaFields?.find((m) => m.label === '簿冊類別')?.value;
       const rhEv: EvidenceItem = {
         id: extraRhId,
@@ -3551,7 +3609,7 @@ function buildCaseAttempt(
     const innRelId = `EV-T-INN-${idx + 1}-REL`;
     const innWitId = `EV-T-INN-${idx + 1}-WIT`;
     const innAlibiReply =
-      getRoleBucket(inn) === 'visitor'
+      getRoleBucket(inn) !== 'staff'
         ? visitorAlibiPool[idx % visitorAlibiPool.length]
         : innocentAlibiPool[idx % innocentAlibiPool.length];
     const selfDisputeLead = inn.motiveSpokenHint
@@ -3574,7 +3632,9 @@ function buildCaseAttempt(
         role: 'auxiliary',
         title: `${inn.name}口供（行蹤）`,
         subtitle: '警署筆錄 · 行蹤陳述',
-        description: `${inn.name}於警署聲稱案發期間身處${otherZone}一帶，未曾進入${pack.crimeZone}。`,
+        description: /返過嚟|折返/.test(innAlibiReply)
+          ? `${inn.name}於警署聲稱原於 ${earlyTimeLabel} 左右離場，期間曾折返${otherZone}取回私人物件，未曾進入${pack.crimeZone}。`
+          : `${inn.name}於警署聲稱案發期間身處${otherZone}一帶，未曾進入${pack.crimeZone}。`,
         sourceTruthId: `T-INN-${idx}`,
         sourceKind: 'interrogation',
         data: {
@@ -3861,8 +3921,14 @@ function buildCaseAttempt(
     ev.hotspotId = hs.id;
     ev.sceneZone = pickedTpl.zone;
 
-    if (ev.id === 'EV-CHIP' && trickSubtype === 'recycled_receipt') {
-      ev.description = ev.description.replace('於現場容器內尋獲', `於「${pickedTpl.label}」尋獲`);
+    if (ev.id === 'EV-CHIP') {
+      if (trickSubtype === 'recycled_receipt') {
+        ev.description = ev.description.replace('於現場容器內尋獲', `於「${pickedTpl.label}」尋獲`);
+      } else {
+        ev.description = ev.description
+          .replace(/自走廊安保主機取出/, `自「${pickedTpl.label}」取出`)
+          .replace(new RegExp(`由${alibiZone}終端機取出`), `由「${pickedTpl.label}」取出`);
+      }
     }
 
     if (cat === 'weapon') {
@@ -4756,6 +4822,8 @@ export function generateVerifiedCaseV3(
   nameTheme: NameTheme = 'hk'
 ): CaseData {
   const pinnedTrick = pickPinnedTrick(seed, difficulty, nameTheme);
+  let bestFallback: CaseData | null = null;
+  let bestFallbackErrors = Infinity;
   for (let attempt = 0; attempt < 50; attempt++) {
     const candidate = {
       ...buildCaseAttempt(seed, difficulty, attempt, nameTheme, pinnedTrick),
@@ -4765,6 +4833,24 @@ export function generateVerifiedCaseV3(
     if (report.pass) {
       return candidate;
     }
+    const coreChecksOk =
+      report.checks.allTruthLinked &&
+      report.checks.zeroInnocentContradictions &&
+      report.checks.uniqueKiller &&
+      report.checks.reachableChain &&
+      report.checks.labBudgetOk &&
+      report.checks.apBudgetOk &&
+      report.checks.fourSlotRejectsGuess &&
+      report.checks.semanticHotspotMatch;
+    if (coreChecksOk && report.errors.length < bestFallbackErrors) {
+      bestFallback = candidate;
+      bestFallbackErrors = report.errors.length;
+    }
   }
-  return { ...buildCaseAttempt(seed, difficulty, 0, nameTheme, pinnedTrick), nameTheme };
+  return (
+    bestFallback ?? {
+      ...buildCaseAttempt(seed, difficulty, 0, nameTheme, pinnedTrick),
+      nameTheme,
+    }
+  );
 }

@@ -12,8 +12,10 @@ export interface SolverReport {
     fourSlotRejectsGuess: boolean;
     hasMixedTypes: boolean;
     semanticHotspotMatch: boolean;
+    antiSpoilerAndIntegrity: boolean;
   };
   errors: string[];
+  warnings: string[];
 }
 
 export function verifyFourSlotAccusation(
@@ -162,6 +164,7 @@ export function verifyFourSlotAccusation(
 
 export function solveCase(caseData: CaseData): SolverReport {
   const errors: string[] = [];
+  const warnings: string[] = [];
   const truthIds = new Set(caseData.truth.map((t) => t.id));
   const fakeTruthIds = new Set(caseData.truth.filter((t) => t.isFake).map((t) => t.id));
   const evidenceMap = new Map(caseData.evidence.map((e) => [e.id, e]));
@@ -365,6 +368,16 @@ export function solveCase(caseData: CaseData): SolverReport {
     }
   }
 
+  const weaponPreLabBody = (weaponEv?.data.reportBody ?? []).join(' ');
+  if (/傷勢形狀初核|高度吻合/.test(weaponPreLabBody)) {
+    errors.push(`EV-WEAPON pre-lab reportBody leaks wound match conclusion`);
+  }
+  if (!caseData.isTutorial && killer && !killer.confrontReactionsByEvidenceId?.['CX-2']) {
+    warnings.push(`Killer missing dedicated CX-2 reaction`);
+  }
+
+  const antiSpoilerAndIntegrity = errors.length === 0;
+
   const checks = {
     allTruthLinked,
     zeroInnocentContradictions,
@@ -375,11 +388,13 @@ export function solveCase(caseData: CaseData): SolverReport {
     fourSlotRejectsGuess,
     hasMixedTypes,
     semanticHotspotMatch,
+    antiSpoilerAndIntegrity,
   };
 
   return {
     pass: Object.values(checks).every(Boolean),
     checks,
     errors,
+    warnings,
   };
 }

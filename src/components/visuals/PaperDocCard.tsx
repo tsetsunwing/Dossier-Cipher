@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FlaskConical, Paperclip } from 'lucide-react';
 import { EvidenceItem, ForensicComparisonResult } from '../../types/game';
 
@@ -33,7 +33,12 @@ export const PaperDocCard: React.FC<PaperDocCardProps> = ({
   onDrop,
 }) => {
   const view = item.paperView;
-  const [overlayMode, setOverlayMode] = useState<'original' | 'annotated'>('original');
+  const [overlayMode, setOverlayMode] = useState<'original' | 'annotated'>(
+    isAnalyzed ? 'annotated' : 'original'
+  );
+  useEffect(() => {
+    if (isAnalyzed) setOverlayMode('annotated');
+  }, [isAnalyzed, item.id]);
   if (!view) return null;
 
   const isComplaint = view.docStyle === 'complaint';

@@ -447,14 +447,15 @@ export const AccuseModal: React.FC<AccuseModalProps> = ({
                             setContradictionId(pairId);
                             if (trickEvidenceId === cx.id) setTrickEvidenceId('');
                           }}
-                          className={`w-full text-left px-3.5 py-2.5 border text-[12.5px] transition-colors ${
+                          className={`w-full text-left px-3.5 py-2.5 border text-[12.5px] transition-colors flex items-start gap-2 ${
                             checked
                               ? 'bg-[#EFE6D5] border-[#EFE6D5] text-[#1F1B18] font-medium'
                               : 'bg-[#241618] border-[#6E2D31] text-[#F5DDD6] hover:border-[#B93838]'
                           }`}
                         >
-                          <span className="font-mono-tabular mr-2 opacity-80">{cx.code}</span>
-                          <span>{cx.title}</span>
+                          <span className="font-mono-tabular font-semibold shrink-0 opacity-85">{cx.code}</span>
+                          <span aria-hidden="true" className="opacity-45 shrink-0">·</span>
+                          <span className="min-w-0 leading-snug">{cx.title}</span>
                         </button>
                       );
                     })}

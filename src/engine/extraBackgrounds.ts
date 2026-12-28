@@ -324,7 +324,7 @@ export function createExtraBackgroundPacks(
         ['table', '茶几與煙灰缸', 39, 82, ['weapon', 'digital_item', 'receipt'], '低矮茶几中央放著玻璃煙灰缸與杯墊。'],
         ['shelf', '黑膠唱片架', 24, 36, ['paper_doc'], '唱片封套之間夾著摺疊便條。'],
         ['pc', '列印與印表機角', 73, 58, ['digital_item'], '印表機旁放置一部休眠終端，機身微溫。'],
-        ['bin', '小冰箱旁廢紙簍', 88, 80, ['paper_doc', 'receipt'], '廢紙簍壓著揉皺的清單與小票。'],
+        ['bin', '小冰箱旁廢紙簍', 88, 80, ['paper_doc', 'receipt'], '小冰箱旁放置一個廢紙簍，內有日常雜物。'],
         ['corridor', '走廊盡頭門', 57, 46, [], '走廊盡頭逃生門未接電子讀卡系統。'],
       ]
     ),
@@ -347,7 +347,7 @@ export function createExtraBackgroundPacks(
     name: '豪華遊艇',
     sceneImage: ASSETS.sceneYacht,
     secondarySceneImage: ASSETS.sceneYachtSecondary,
-    venues: ['白沙灣泊位「海月號」', '香港仔遊艇會 8 號泊位', '深灣私人遊艇主艙'],
+    venues: ['白沙灣泊位「海月號」', '香港仔遊艇會 8 號泊位', '深灣私人遊艇'],
     victimRoles: ['遊艇船主', '船務合夥人', '投資富商'],
     crimeZone: '主船艙',
     alibiZones: ['下層輪機室', '駕駛橋樓', '碼頭閘口'],
@@ -367,7 +367,7 @@ export function createExtraBackgroundPacks(
       'yac',
       [
         ['porthole', '圓弧舷窗玻璃', 9, 40, [], '圓形舷窗緊鎖，玻璃完好，排除由海面潛入。'],
-        ['table', '胡桃木矮几與羅盤', 29, 78, ['weapon'], '矮几放有威士忌杯與一件沉重黃銅羅盤。'],
+        ['table', '胡桃木矮几', 29, 78, ['weapon'], '胡桃木矮几放有空威士忌杯與玻璃杯墊。'],
         ['door', '船艙電子門鎖', 84, 44, ['device_chip'], '電子門鎖指示燈正常，螺絲位置略見新刮痕。'],
         ['bed', '雙人床鋪側緣', 84, 76, ['weapon'], '床鋪邊緣放置一件異常物件。'],
         ['panel', '牆面控制開關板', 87, 60, [], '燈光與冷氣開關正常，未見損壞。'],
@@ -378,7 +378,7 @@ export function createExtraBackgroundPacks(
         ['bar', '吧檯咖啡機與水槽', 64, 54, ['weapon', 'digital_item', 'receipt'], '吧檯上擺著不鏽鋼咖啡機，水槽邊仍有少許水漬。'],
         ['locker', '船艙木框玻璃門', 83, 52, ['paper_doc', 'receipt'], '門框側縫夾著一份手寫備忘。'],
         ['galley', '上部柚木吊櫃', 64, 32, ['digital_item'], '上部柚木吊櫃門半掩，內層空間略顯凌亂。'],
-        ['bin', '甲板柚木茶几', 38, 82, ['paper_doc', 'receipt'], '木几下層壓著揉皺的登船小票。'],
+        ['bin', '甲板柚木茶几', 38, 82, ['paper_doc', 'receipt', 'weapon'], '甲板柚木茶几桌面乾爽，下層格略顯凌亂。'],
         ['rail', '雨夜船舷欄杆', 38, 48, [], '欄杆外雨勢持續，未見異常攀爬痕跡。'],
       ]
     ),
@@ -469,13 +469,13 @@ export function createExtraBackgroundPacks(
       ['燈光指導', '技術骨幹', '金錢', ['設備採購回扣遭查問', '薪資拖欠數月未發'], 'knit', '#2C3A42', '#567B8A', 0.3],
       ['服裝師', '部門職員', '秘密', ['曾遺失借來之古董戲服', '私下轉售道具被撞破'], 'trench', '#312E2C', '#753333', 0.35],
       ['劇團經理', '行政管理', '金錢', ['票房帳目出現嚴重缺口', '贊助商擬追究違約'], 'suit', '#253142', '#7A2E30', 0.55],
-      ['駐團編劇', '創作夥伴', '情感', ['私下戀情決裂後遭排擠', '創作理念衝突激烈'], 'blazer', '#2D343E', '#9C706B', 0.5],
+      ['駐團編劇', '創作夥伴', '情感', ['私下戀情決裂後遭排擠', '私人關係曝光後反目成仇'], 'blazer', '#2D343E', '#9C706B', 0.5],
     ]),
     hotspots: makeStandardHotspots(
       'the',
       [
         ['mirror', '化妝鏡燈座', 57, 34, [], '燈泡微溫正常運作，鏡面完好無裂。'],
-        ['counter', '化妝長檯面', 56, 60, ['weapon'], '檯面擺放著道具擺件與玻璃香水瓶。'],
+        ['counter', '化妝長檯面', 56, 60, ['weapon'], '化妝長檯擺滿燈泡鏡與整齊梳妝用品。'],
         ['door', '後台密碼鎖', 77, 47, ['device_chip'], '門鎖面板表面無異樣，側緣有輕微擦痕。'],
         ['rack', '戲服掛架與道具箱', 16, 54, ['weapon'], '戲服與木箱陰影處隱藏著沉重舞台道具。'],
         ['chair', '酒紅絲絨座椅', 40, 72, [], '椅墊平整，未見明顯拉扯跡象。'],
@@ -486,7 +486,7 @@ export function createExtraBackgroundPacks(
         ['locker', '鐵製狹長儲物櫃', 16, 46, ['paper_doc', 'receipt'], '櫃門半掩，夾著數張備忘紙。'],
         ['cable', '桌下線材膠箱', 84, 84, ['receipt', 'paper_doc'], '桌下線材膠箱蓋子微微掀開，箱內纏著多捆電線。'],
         ['clip', '壁掛排期記錄板', 82, 56, ['digital_item'], '壁掛排期板下方設有小型置物架。'],
-        ['bin', '牆掛後備線纜', 89, 30, ['paper_doc', 'receipt'], '線圈掛鉤後方夾著揉皺的草稿紙。'],
+        ['bin', '牆掛後備線纜', 89, 30, ['paper_doc', 'receipt'], '後備線纜整齊掛於牆鉤上，未見異常翻動。'],
         ['exit', '走廊盡頭逃生門', 34, 46, [], '此門通往劇場外側逃生梯，門檻乾爽，並非連接後勤區域與主角化妝間的後勤服務通道消防門。'],
       ]
     ),
@@ -563,7 +563,7 @@ export function createExtraBackgroundPacks(
     name: '攝影工作室',
     sceneImage: ASSETS.scenePhoto,
     secondarySceneImage: ASSETS.scenePhotoSecondary,
-    venues: ['觀塘工廈影樓主廳', '火炭藝術村攝影棚', '新蒲崗暗房工作室'],
+    venues: ['觀塘工廈工作室', '火炭藝術村攝影棚', '新蒲崗暗房工作室'],
     victimRoles: ['首席攝影師', '雜誌視覺總監', '工作室主理人'],
     crimeZone: '影樓主廳',
     alibiZones: ['修圖室', '器材庫', '貨運電梯口'],
@@ -594,7 +594,7 @@ export function createExtraBackgroundPacks(
         ['clips', '懸掛底片乾燥夾', 50, 24, ['digital_item'], '紅燈微映下夾繩旁放置一部紀錄裝置。'],
         ['filecab', '舊鐵皮抽屜櫃', 66, 54, ['paper_doc', 'receipt'], '抽屜夾縫露出一份對折草稿。'],
         ['boxes', '相紙與檔案紙箱', 64, 36, ['paper_doc', 'receipt'], '相紙與檔案紙箱疊放在角落，箱蓋稍有移位。'],
-        ['bin', '槽旁黑色廢料桶', 62, 70, ['paper_doc', 'receipt'], '桶底壓著揉皺的清單與小票。'],
+        ['bin', '槽旁黑色廢料桶', 62, 70, ['paper_doc', 'receipt'], '工作槽旁放置黑色廢料桶，內有一般包裝雜物。'],
         ['darkdoor', '紅光暗房半掩門', 18, 52, [], '門檻乾爽，未見破壞痕跡。'],
       ]
     ),

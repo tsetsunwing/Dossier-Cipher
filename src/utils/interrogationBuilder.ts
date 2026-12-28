@@ -135,7 +135,11 @@ export function buildCategorizedTopics(
   const killerLeaveMin = actualKillMin - 15;
   const killerLeaveTime = fmtHhMm(killerLeaveMin);
   const truthEvtForSuspect = (caseData.truth ?? []).find(
-    (t) => !t.isFake && t.actorId === suspect.id && t.id !== 'T-MECHANISM'
+    (t) =>
+      !t.isFake &&
+      t.actorId === suspect.id &&
+      t.id !== 'T-MECHANISM' &&
+      t.id !== 'T-WITNESS-ACT'
   );
   const innLastMin = truthEvtForSuspect
     ? truthEvtForSuspect.minutes
@@ -506,7 +510,11 @@ export function buildInterrogationTimelineEntries(
     if (!asked.includes('st_leave')) return;
 
     const truthEvt = (caseData.truth ?? []).find(
-      (t) => !t.isFake && t.actorId === suspect.id && t.id !== 'T-MECHANISM'
+      (t) =>
+        !t.isFake &&
+        t.actorId === suspect.id &&
+        t.id !== 'T-MECHANISM' &&
+        t.id !== 'T-WITNESS-ACT'
     );
     const targetMin = suspect.isKiller
       ? actualKillMin - 15
