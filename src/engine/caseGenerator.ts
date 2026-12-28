@@ -441,7 +441,13 @@ function buildCaseAttempt(
   const msgTime = fmtTime(isTempShift ? killMin + 10 : isStagedMsg ? killMin + 16 : alibiFakeMin - rng.int(3, 6));
   const discoveryMin = killMin + (isTempShift ? 45 : rng.int(28, 36));
   const discoveryTime = fmtTime(discoveryMin);
-  const discoveryPeriodLabel = discoveryMin >= 1440 ? `翌日凌晨 ${discoveryTime}` : discoveryTime;
+  const discoveryDayDiff = dayOffsetForMin(discoveryMin) - dayOffsetForMin(killMin);
+  const discoveryPeriodLabel =
+    discoveryDayDiff > 0
+      ? `翌日凌晨 ${discoveryTime}`
+      : killMin >= 1440 || discoveryMin >= 1440
+        ? `凌晨 ${discoveryTime}`
+        : `當晚 ${discoveryTime}`;
   const nightWeather = '夜間潮濕濃霧，伴隨零星微雨';
   const todayDate = formatCaseDate(0);
   const tomorrowDate = formatCaseDate(1);
@@ -638,6 +644,25 @@ function buildCaseAttempt(
     },
   ];
 
+  const witnessActRawByTrick: Record<TrickSubtype, { minutes: number; location: string }> = {
+    clock_tamper: { minutes: alibiFakeMin - clockShift, location: `${alibiZone}門口` },
+    proxy_checkin: { minutes: alibiFakeMin, location: alibiZone },
+    delayed_device: { minutes: alibiFakeMin, location: `${alibiZone}門口` },
+    forged_access: { minutes: alibiFakeMin + 2, location: `${pack.crimeZone}門外` },
+    loop_recording: { minutes: alibiFakeMin, location: `${alibiZone}外走廊` },
+    death_time_shift: { minutes: killMin + 4, location: `${pack.crimeZone}外走廊` },
+    secret_route: { minutes: killMin + 2, location: '消防通道門邊' },
+    double_decoy: { minutes: alibiFakeMin, location: `${alibiZone}走廊` },
+    staged_discovery: { minutes: alibiFakeMin, location: `${pack.crimeZone}門外` },
+    recycled_receipt: { minutes: alibiFakeMin, location: '鄰街夜間咖啡小館' },
+  };
+  const witnessActSpec = {
+    minutes: witnessActRawByTrick[trickSubtype].minutes,
+    time: fmtTime(witnessActRawByTrick[trickSubtype].minutes),
+    dateLabel: shortSlashDateForMin(witnessActRawByTrick[trickSubtype].minutes),
+    location: witnessActRawByTrick[trickSubtype].location,
+  };
+
   const innocentPlans = innocents.map((inn, i) => {
     // Strictly prior to death window (killMin - 12 or earlier) so innocent last-leave never falls inside death window
     const claimedLeaveMin = Math.min(
@@ -646,19 +671,11 @@ function buildCaseAttempt(
     );
     const isWitness = inn.id === witness.id;
     const isProxyWitness = isWitness && trickSubtype === 'proxy_checkin';
-    const hiddenMin =
-      isWitness && !isProxyWitness ? (isStagedMsg ? killMin + 16 : alibiFakeMin) : null;
-    const hiddenZone =
-      isWitness && !isProxyWitness
-        ? trickSubtype === 'recycled_receipt'
-          ? '館外商戶門口'
-          : trickSubtype === 'secret_route'
-            ? '後樓梯防火門'
-            : alibiZone
-        : null;
+    const hiddenMin = isWitness && !isProxyWitness ? witnessActSpec.minutes : null;
+    const hiddenZone = isWitness && !isProxyWitness ? witnessActSpec.location : null;
     const hiddenAction =
       isWitness && !isProxyWitness
-        ? `${inn.name}於承認先前隱瞞後，交代當晚曾折返或途經${hiddenZone}，並拍下或保留關鍵紀錄（未涉入行兇）`
+        ? `${inn.name}於承認先前隱瞞後，交代當晚曾於 ${witnessActSpec.time} 途經${hiddenZone}，並拍下或保留關鍵紀錄（未涉入行兇）`
         : null;
     return {
       inn,
@@ -1503,12 +1520,12 @@ function buildCaseAttempt(
       timelineEvents: [
         {
           id: 'TL-WIT-PHOTO',
-          dateLabel: shortSlashDateForMin(alibiFakeMin - clockShift),
-          time: realEventTime,
-          sortMinutes: alibiFakeMin - clockShift,
-          actor: killer.name,
-          location: `${alibiZone}門口`,
-          summary: `${witness.name}手機照片 EXIF 記錄 ${realEventTime} 拍攝（背景螢幕顯示 ${alibiFakeTime}）`,
+          dateLabel: witnessActSpec.dateLabel,
+          time: witnessActSpec.time,
+          sortMinutes: witnessActSpec.minutes,
+          actor: witness.name,
+          location: witnessActSpec.location,
+          summary: `${witness.name}手機照片 EXIF 記錄 ${realEventTime} 拍攝${killer.name}離開${alibiZone}門口（背景螢幕顯示 ${alibiFakeTime}）`,
           sourceCode: 'M-01',
           kind: 'device',
         },
@@ -1846,12 +1863,12 @@ function buildCaseAttempt(
       timelineEvents: [
         {
           id: 'TL-WIT-EMPTY',
-          dateLabel: shortSlashDateForMin(alibiFakeMin),
-          time: alibiFakeTime,
-          sortMinutes: alibiFakeMin,
-          actor: alibiZone,
-          location: `${alibiZone}門口`,
-          summary: `自動校時照片顯示 ${alibiFakeTime} 時${alibiZone}內完全空無一人`,
+          dateLabel: witnessActSpec.dateLabel,
+          time: witnessActSpec.time,
+          sortMinutes: witnessActSpec.minutes,
+          actor: witness.name,
+          location: witnessActSpec.location,
+          summary: `${witness.name}自動校時照片顯示 ${alibiFakeTime} 時${alibiZone}內完全空無一人`,
           sourceCode: 'M-01',
           kind: 'device',
         },
@@ -2000,11 +2017,11 @@ function buildCaseAttempt(
       timelineEvents: [
         {
           id: 'TL-WIT-LOOP',
-          dateLabel: shortSlashDateForMin(alibiFakeMin),
-          time: alibiFakeTime,
-          sortMinutes: alibiFakeMin,
+          dateLabel: witnessActSpec.dateLabel,
+          time: witnessActSpec.time,
+          sortMinutes: witnessActSpec.minutes,
           actor: witness.name,
-          location: `${alibiZone}外走廊`,
+          location: witnessActSpec.location,
           summary: `即時訊息記錄 ${alibiFakeTime} 樓層冷氣曾短暫重啟且廣播播放正常報時`,
           sourceCode: 'M-01',
           kind: 'device',
@@ -2138,11 +2155,11 @@ function buildCaseAttempt(
       timelineEvents: [
         {
           id: 'TL-WIT-TEMP',
-          dateLabel: shortSlashDateForMin(killMin + 4),
-          time: heatStart,
-          sortMinutes: killMin + 4,
+          dateLabel: witnessActSpec.dateLabel,
+          time: witnessActSpec.time,
+          sortMinutes: witnessActSpec.minutes,
           actor: witness.name,
-          location: `${pack.crimeZone}外溫控指示`,
+          location: witnessActSpec.location,
           summary: `證人相片記錄 ${heatStart} 現場周邊顯示異常升溫至 ${(22 + Number(tempRiseC)).toFixed(1)}°C`,
           sourceCode: 'M-01',
           kind: 'device',
@@ -2255,10 +2272,11 @@ function buildCaseAttempt(
       timelineEvents: [
         {
           id: 'TL-WIT-ROUTE',
-          time: fmtTime(killMin + 2),
-          sortMinutes: killMin + 2,
-          actor: '後勤消防通道',
-          location: '消防通道門邊',
+          dateLabel: witnessActSpec.dateLabel,
+          time: witnessActSpec.time,
+          sortMinutes: witnessActSpec.minutes,
+          actor: witness.name,
+          location: witnessActSpec.location,
           summary: `證人相片顯示後勤服務通道消防門底墊留有新鮮潮濕鞋印且門栓未完全復位`,
           sourceCode: 'M-01',
           kind: 'device',
@@ -2367,10 +2385,11 @@ function buildCaseAttempt(
       timelineEvents: [
         {
           id: 'TL-WIT-DECOY',
-          time: alibiFakeTime,
-          sortMinutes: alibiFakeMin,
+          dateLabel: witnessActSpec.dateLabel,
+          time: witnessActSpec.time,
+          sortMinutes: witnessActSpec.minutes,
           actor: witness.name,
-          location: alibiZone,
+          location: witnessActSpec.location,
           summary: `清晰角度相片顯示被目擊背影實為${witness.handedness === 'left' ? '左手' : '右手'}持袋且身高明顯不同，與初報辨識不符`,
           sourceCode: 'M-01',
           kind: 'device',
@@ -2492,10 +2511,11 @@ function buildCaseAttempt(
       timelineEvents: [
         {
           id: 'TL-WIT-MSG',
-          time: alibiFakeTime,
-          sortMinutes: alibiFakeMin,
+          dateLabel: witnessActSpec.dateLabel,
+          time: witnessActSpec.time,
+          sortMinutes: witnessActSpec.minutes,
           actor: witness.name,
-          location: `${pack.crimeZone}門外`,
+          location: witnessActSpec.location,
           summary: `證人於收到訊息當刻敲門未獲回應，室內完全靜音`,
           sourceCode: 'M-01',
           kind: 'device',
@@ -2620,11 +2640,11 @@ function buildCaseAttempt(
       timelineEvents: [
         {
           id: 'TL-WIT-RCPT',
-          dateLabel: shortSlashDateForMin(alibiFakeMin),
-          time: alibiFakeTime,
-          sortMinutes: alibiFakeMin,
+          dateLabel: witnessActSpec.dateLabel,
+          time: witnessActSpec.time,
+          sortMinutes: witnessActSpec.minutes,
           actor: witness.name,
-          location: '鄰街夜間咖啡小館',
+          location: witnessActSpec.location,
           summary: `證人相片證實 ${eventDateIso}（${eventWeekday}）當晚商戶供應常規菜單，並無${prevEventWeekday}限定餐`,
           sourceCode: 'M-01',
           kind: 'device',
@@ -2774,10 +2794,11 @@ function buildCaseAttempt(
       timelineEvents: [
         {
           id: 'TL-WIT-CORRIDOR',
-          time: cloneSwipeTime,
-          sortMinutes: alibiFakeMin + 2,
-          actor: killer.name,
-          location: `${pack.crimeZone}門外`,
+          dateLabel: witnessActSpec.dateLabel,
+          time: witnessActSpec.time,
+          sortMinutes: witnessActSpec.minutes,
+          actor: witness.name,
+          location: witnessActSpec.location,
           summary: `${witness.name}畫面顯示${killer.name}此時正於${pack.crimeZone}門外刷卡`,
           sourceCode: 'M-01',
           kind: 'device',
@@ -2984,16 +3005,20 @@ function buildCaseAttempt(
     },
     ['CX-2']: {
       expression: 'broken',
-      line:
-        trickSubtype === 'proxy_checkin'
-          ? `「……連${witness.name}手頭上段對話你都攞到？係，張卡係我拜託佢代拍，但佢根本唔知我當晚做過咩！」`
-          : trickSubtype === 'delayed_device'
-            ? `「……${witness.name}張相拍到我唔喺部機前面又點？就算係預先較好排程，都唔代表人係我殺！」`
-            : trickSubtype === 'death_time_shift'
-              ? `「……連${witness.name}記錄到室溫異常你都查埋出嚟？就算死亡時段被推遲，都仲要睇你有冇直接證據！」`
-              : trickSubtype === 'forged_access'
-                ? `「……${witness.name}張相證實當晚門口有異常又點？你可以話紀錄有假，但證明唔到係我動手！」`
-                : `「……連${witness.name}留低份「${evWitnessReveal.title}」你都攞到？就算我嗰陣唔喺${alibiZone}，咁又證明到係我出手咩？」`,
+      line: (
+        {
+          clock_tamper: `「……${witness.name}張相拍到我喺標準時間 ${realEventTime} 就已經離開${alibiZone}？就算我記錯或者講錯時間，都唔等於係我落手！」`,
+          proxy_checkin: `「……連${witness.name}手頭上段對話你都攞到？係，張卡係我拜託佢代拍，但佢根本唔知我當晚做過咩！」`,
+          delayed_device: `「……${witness.name}張相拍到 ${alibiFakeTime} 部終端前面無人又點？就算係預先較好排程，都唔代表人係我殺！」`,
+          forged_access: `「……${witness.name}張相證實 ${cloneSwipeTime} 我喺${pack.crimeZone}門外刷卡又點？我只係經過門口搵下人，證明唔到係我動手！」`,
+          loop_recording: `「……${witness.name}段訊息講到 ${alibiFakeTime} 冷氣停咗同有廣播報時又點？我行開一陣唔代表我係兇手！」`,
+          death_time_shift: `「……連${witness.name}記錄到 ${heatStartTime} 門口異常悶熱你都查埋出嚟？就算室溫升過、死亡時段早咗，亦證明唔到係我做！」`,
+          secret_route: `「……${witness.name}影到後勤消防門有鞋印又點？成層樓咁多人行過呢度，憑幾隻腳印就話我經條通道折返行兇？」`,
+          double_decoy: `「……${witness.name}搵返張清晰角度截圖認錯人又點？我冇靠嗰件外套去誤導任何人，你一樣冇直接證據指證我！」`,
+          staged_discovery: `「……就算${witness.name}收到短訊嗰一刻敲門無人應，亦可能係${victimName}當時啱啱出事或者唔方便應門，點可以因為咁就話係我設排程？」`,
+          recycled_receipt: `「……${witness.name}影到間小館當晚（${eventWeekday}）只賣常規菜單？係我記錯咗日前買限定餐張舊單當成當晚，但記錯日子唔代表我殺人！」`,
+        } as Record<TrickSubtype, string>
+      )[trickSubtype],
     },
   };
 
@@ -3017,8 +3042,8 @@ function buildCaseAttempt(
     const sameInternal = ownerBucket !== 'visitor' && counterpartBucket !== 'visitor';
 
     if (tpl.displayKind === 'chat' && tpl.chatLine) {
-      const chatTime = fmtChatDateTime(killMin - 16);
-      const replyTime = fmtChatDateTime(killMin - 12);
+      const chatTime = fmtChatDateTime(effectiveMin - 4);
+      const replyTime = fmtChatDateTime(effectiveMin);
       const chatSource = `${tpl.docTitle}${tpl.chatLine}${tpl.short}`;
       const isEscapeDebtChat = ownerBucket !== 'visitor' && /逃生門|追數|催逼/.test(chatSource);
       const isRefundChat = /退訂/.test(chatSource);
@@ -3110,14 +3135,16 @@ function buildCaseAttempt(
     }
     if (tpl.displayKind === 'transfer') {
       const eventDate = dateIsoForMin(effectiveMin);
+      const earlyDayDate = effectiveMin >= 1440 ? dateIsoForMin(0) : eventDate;
+      const priorTxMin = effectiveMin - 16;
       const txNote =
         tpl.metaFields?.find((m) => m.label.includes('備註'))?.value ?? '私單尾數 · 勿入公帳';
       const txChannel =
         tpl.metaFields?.find((m) => m.label.includes('類別'))?.value ?? '轉數快（私人戶口）';
       const rows: string[][] = [
-        [`${eventDate} 09:12`, '自動轉帳（水電雜費）', '-HK$ 680', '已結算', '常規繳費'],
+        [`${earlyDayDate} 09:12`, '自動轉帳（水電雜費）', '-HK$ 680', '已結算', '常規繳費'],
         [
-          `${eventDate} ${fmtTime(killMin - 24)}`,
+          `${dateIsoForMin(priorTxMin)} ${fmtTime(priorTxMin)}`,
           '便利店電子支付',
           '-HK$ 38',
           '已結算',
@@ -3143,7 +3170,9 @@ function buildCaseAttempt(
     }
 
     const eventDate = dateIsoForMin(effectiveMin);
+    const earlyShiftDate = effectiveMin >= 1440 ? dateIsoForMin(0) : eventDate;
     const shiftDateLabel = dateCnForMin(effectiveMin);
+    const shiftPeriodLabel = effectiveMin >= 1440 ? '跨夜值班 18:00–04:00' : '晚班 18:00–24:00';
     const isStockOrWine = /酒|吧櫃|盤點/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
     const isPrintOrLog = /列印|日誌|佇列/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
     const isMedicine = /藥/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
@@ -3170,9 +3199,9 @@ function buildCaseAttempt(
       logBookTitle = '前台訪客簽到簿';
       headers = ['簽到時間', '訪客姓名', '拜訪對象', '簽退時間', '櫃檯備註'];
       rows = [
-        [`${eventDate} 18:20`, '陳記速遞員', '前台收件', '18:26', '文件袋 1 件'],
+        [`${earlyShiftDate} 18:20`, '陳記速遞員', '前台收件', '18:26', '文件袋 1 件'],
         [`${eventDate} ${time}`, ownerName, victimName, '未簽退', '自報約見'],
-        [`${eventDate} ${fmtTime(killMin + 10)}`, '外賣專員', '值班室', fmtTime(killMin + 14), '熱飲外賣'],
+        [`${dateIsoForMin(killMin + 10)} ${fmtTime(killMin + 10)}`, '外賣專員', '值班室', fmtTime(killMin + 14), '熱飲外賣'],
       ];
       handNote = `櫃檯交接備註：「${ownerName} 當晚登記約見 ${victimName}，截至交更仍未簽退。」`;
     } else if (isStockOrWine) {
@@ -3206,8 +3235,8 @@ function buildCaseAttempt(
         tpl.metaFields?.find((m) => m.label.includes('標題'))?.value ?? primaryMetaVal;
       headers = ['日期時間', '操作者', '文件名稱', '頁數', '佇列狀態'];
       rows = [
-        [`${eventDate} 17:42`, '早班行政', '會議室預約週表', '2 頁', '已完成'],
-        [`${eventDate} 18:19`, '會計部', '月度報銷摘要', '5 頁', '已完成'],
+        [`${earlyShiftDate} 17:42`, '早班行政', '會議室預約週表', '2 頁', '已完成'],
+        [`${earlyShiftDate} 18:19`, '會計部', '月度報銷摘要', '5 頁', '已完成'],
         [
           `${eventDate} ${time}`,
           ownerBucket === 'visitor' ? `訪客終端（${ownerName} 陪同列印）` : ownerName,
@@ -3226,8 +3255,8 @@ function buildCaseAttempt(
       logBookTitle = '藥房領用登記簿';
       headers = ['日期時間', '藥品名稱', '應存', '實存', '處方／經手'];
       rows = [
-        [`${eventDate} 16:30`, '生理鹽水 100ml', '10 瓶', '9 瓶', '處方 #M-218'],
-        [`${eventDate} 17:50`, '消炎貼布', '8 盒', '8 盒', '早班盤點'],
+        [`${earlyShiftDate} 16:30`, '生理鹽水 100ml', '10 瓶', '9 瓶', '處方 #M-218'],
+        [`${earlyShiftDate} 17:50`, '消炎貼布', '8 盒', '8 盒', '早班盤點'],
         [
           `${eventDate} ${time}`,
           primaryMetaVal,
@@ -3246,7 +3275,7 @@ function buildCaseAttempt(
       logBookTitle = '現金與單據備存簿';
       headers = ['日期時間', '項目', '登帳狀態', '經手人／備註'];
       rows = [
-        [`${eventDate} 15:20`, '常規物料採購', '已入公帳', '早班行政'],
+        [`${earlyShiftDate} 15:20`, '常規物料採購', '已入公帳', '早班行政'],
         [`${eventDate} ${time}`, tpl.docTitle, '未入系統', `${ownerName}（${secondaryMetaVal}）`],
       ];
       handNote = sameInternal
@@ -3256,7 +3285,7 @@ function buildCaseAttempt(
       logBookTitle = '測試機操作日誌';
       headers = ['日期時間', '操作帳號', '動作', '結果'];
       rows = [
-        [`${eventDate} 16:15`, 'CI-BOT', '日常構建同步', '正常'],
+        [`${earlyShiftDate} 16:15`, 'CI-BOT', '日常構建同步', '正常'],
         [`${eventDate} ${time}`, ownerName, '刪除／重設設定檔', '手動還原中'],
       ];
       handNote = sameInternal
@@ -3268,7 +3297,7 @@ function buildCaseAttempt(
         .replace(/^(損壞|遺失|弄丟|弄破|私下)/, '')
         .replace(/(未報備|未登記|未申報)$/, '')
         .trim() || tpl.docTitle.replace(/(備忘|紀錄|清單|便條)$/, '');
-      headers = ['時間', '登記項目', '早班狀態', '晚班盤點', '經手／簽收'];
+      headers = ['時間', '登記項目', '早班狀態', '當班盤點', '經手／簽收'];
       rows = [
         ['18:00', '常規備品套組', '齊全', '齊全', '早班交接'],
         [time, itemLabel, '完好', primaryMetaVal, ownerName],
@@ -3282,7 +3311,7 @@ function buildCaseAttempt(
       metaFields: [
         { label: '簿冊類別', value: logBookTitle },
         { label: '登記日期', value: shiftDateLabel },
-        { label: '當班時段', value: '晚班 18:00–24:00' },
+        { label: '當班時段', value: shiftPeriodLabel },
       ],
       headers,
       rows,
@@ -3545,26 +3574,14 @@ function buildCaseAttempt(
   };
 
   // Distinct HK Cantonese dialogue pools with plausible resolvable gaps for innocent suspects
-  const earlyTimeLabel = fmtTime(killMin - 30);
-  const innocentAlibiPool = rng.shuffle([
-    `「我嗰段時間一直喺${otherZone}整理報表——中途係有行過門口去攞鎖匙，但只係兩分鐘左右，完全冇入過去。」`,
-    `「我喺${otherZone}覆緊供應商電話，可能記錯咗幾分鐘收線時間，但絕對冇行近過${pack.crimeZone}。」`,
-    `「我原本話 ${earlyTimeLabel} 左右走，其實中間返過嚟${otherZone}執番私人物件，怕同事誤會先冇即刻講，之後就直接返屋企喇。」`,
-    `「嗰陣我喺${otherZone}點齊物料準備收工，期間去過洗手間同茶水間，不過冇見過${victimName}。」`,
-    `「我坐喺${otherZone}隔籬偷懶覆緊私人訊息，唔想俾主管知先至報遲少少離開時間，但我真係冇入過去。」`,
-  ]);
-  const visitorAlibiPool = rng.shuffle([
-    `「我嗰段時間喺${otherZone}等緊覆電，期間淨係去過洗手間，完全冇行入過${pack.crimeZone}。」`,
-    `「我原本打算 ${earlyTimeLabel} 左右離開，但中途折返${otherZone}執番私人物件，怕惹人誤會先冇即刻提。」`,
-    `「嗰陣我喺${otherZone}處理緊自己私事，可能記錯咗幾分鐘離開時間，但我真係冇見過${victimName}。」`,
-    `「我喺${otherZone}打咗一輪私人電話，唔想俾人知當晚同邊個聯絡先講得含糊啲，但我絕對冇動手！」`,
-  ]);
+  const staffAlibiSlots = rng.shuffle([0, 1, 2, 3, 4]);
+  const visitorAlibiSlots = rng.shuffle([0, 1, 2, 3]);
   const innocentWitnessPool = rng.shuffle([
-    `「夜晚層樓好靜，我臨走前好似聽過遠處門鎖響咗一下，但睇唔清楚邊個。」`,
-    `「${alibiZone}嗰邊燈光一直著住，我以為仲有人加班，冇特別行過去望。」`,
-    `「我印象中當晚 ${earlyTimeLabel} 前後走廊好冷清，不過我低頭覆訊息冇點留意到身邊有冇人行過。」`,
-    `「我淨係見過${otherZone}有人出入，至於${pack.crimeZone}門口就一直關實，仲好似有人喺入面講嘢。」`,
-    `「唔太肯定喎，不過我返去攞袋嗰陣，覺得今晚空氣比平時靜咗好多，有啲唔尋常。」`,
+    `「當晚成層幾靜，我收拾完臨走前隱約聽過遠處有門鎖輕響，但睇唔清楚邊個。」`,
+    `「我行經走廊望過${alibiZone}方向，門內燈光一直著住，以為仲有人留低做嘢。」`,
+    `「我當時低頭趕住覆訊息準備走，經過走廊轉角並冇太留心身邊有冇其他人經過。」`,
+    `「我臨走前留意到${pack.crimeZone}嗰邊門扇一直關實，門外氣氛有啲唔尋常。」`,
+    `「我折返整理隨身物品準備離開嗰陣，覺得今晚成層特別安靜，好似大家都走得七七八八。」`,
   ]);
 
   // Remaining innocent suspects
@@ -3573,11 +3590,14 @@ function buildCaseAttempt(
     const rhTpl = shuffledRH[(idx + 1) % shuffledRH.length];
     const hasExtraRh = rhItems.length < cfg.redHerringCount;
     let extraRhId: string | undefined;
+    const innPlan = innocentPlans.find((p) => p.inn.id === inn.id);
+    const innLeaveMin = innPlan ? innPlan.claimedLeaveMin : killMin - 42;
+    const innPrepTime = fmtTime(innLeaveMin - 14);
+    const innLeaveTime = fmtTime(innLeaveMin);
 
     if (hasExtraRh) {
       extraRhId = `EV-RH-${rhItems.length + 1}`;
       const rhCounterpart = inn.id === killer.id ? decoySuspect : killer;
-      const innPlan = innocentPlans.find((p) => p.inn.id === inn.id);
       const rhMin = innPlan ? innPlan.rhTimeMin : killMin - 46;
       const rhTime = fmtTime(rhMin);
       const rhData = buildRedHerringData(inn, rhCounterpart, rhTpl, rhTime, rhMin);
@@ -3624,10 +3644,23 @@ function buildCaseAttempt(
     const innTestimonyId = `EV-T-INN-${idx + 1}`;
     const innRelId = `EV-T-INN-${idx + 1}-REL`;
     const innWitId = `EV-T-INN-${idx + 1}-WIT`;
+    const staffAlibiPool = [
+      `「我 ${innPrepTime} 左右一直喺${otherZone}整理報表——中途有行出門口攞鎖匙，約 ${innLeaveTime} 走，完全冇入過去${pack.crimeZone}。」`,
+      `「我 ${innPrepTime} 喺${otherZone}覆緊供應商電話，之後約 ${innLeaveTime} 收線離開，絕對冇行近過${pack.crimeZone}。」`,
+      `「我原本話 ${innPrepTime} 左右收工，其實中間折返${otherZone}執番私人物件，到 ${innLeaveTime} 先正式走。」`,
+      `「嗰陣我喺${otherZone}點齊物料準備收工，期間去過洗手間，約 ${innLeaveTime} 就走咗，冇見過${victimName}。」`,
+      `「我留喺${otherZone}隔籬覆緊私人訊息，唔想俾主管知先講得含糊少少，大約 ${innLeaveTime} 已經離場。」`,
+    ];
+    const visitorAlibiPool = [
+      `「我 ${innPrepTime} 喺${otherZone}等緊覆電，期間淨係去過洗手間，約 ${innLeaveTime} 離開，冇入過${pack.crimeZone}。」`,
+      `「我原本打算 ${innPrepTime} 左右走，但中途折返${otherZone}執番私人物件，到 ${innLeaveTime} 先正式離場。」`,
+      `「嗰陣我喺${otherZone}處理緊自己私事，約 ${innLeaveTime} 已經離開現場，真係冇見過${victimName}。」`,
+      `「我喺${otherZone}打咗一輪私人電話，約 ${innLeaveTime} 就直接走咗，唔想俾人知同邊個聯絡先冇提咁多。」`,
+    ];
     const innAlibiReply =
       getRoleBucket(inn) !== 'staff'
-        ? visitorAlibiPool[idx % visitorAlibiPool.length]
-        : innocentAlibiPool[idx % innocentAlibiPool.length];
+        ? visitorAlibiPool[visitorAlibiSlots[idx % visitorAlibiSlots.length]]
+        : staffAlibiPool[staffAlibiSlots[idx % staffAlibiSlots.length]];
     const selfDisputeLead = inn.motiveSpokenHint
       ? inn.motiveSpokenHint.replace(/[。！？]*」$/, '')
       : `「老實講我之前同${victimName}係有過啲意見不合，不過已經處理緊`;
@@ -3649,8 +3682,8 @@ function buildCaseAttempt(
         title: `${inn.name}口供（行蹤）`,
         subtitle: '警署筆錄 · 行蹤陳述',
         description: /返過嚟|折返/.test(innAlibiReply)
-          ? `${inn.name}於警署聲稱原於 ${earlyTimeLabel} 左右離場，期間曾折返${otherZone}取回私人物件，未曾進入${pack.crimeZone}。`
-          : `${inn.name}於警署聲稱案發期間身處${otherZone}一帶，未曾進入${pack.crimeZone}。`,
+          ? `${inn.name}於警署聲稱原於 ${innPrepTime} 左右收拾，期間曾折返${otherZone}取回私人物件並於 ${innLeaveTime} 離開，未曾進入${pack.crimeZone}。`
+          : `${inn.name}於警署聲稱案發前身處${otherZone}一帶並於 ${innLeaveTime} 離開，未曾進入${pack.crimeZone}。`,
         sourceTruthId: `T-INN-${idx}`,
         sourceKind: 'interrogation',
         data: {
@@ -3940,11 +3973,22 @@ function buildCaseAttempt(
     if (ev.id === 'EV-CHIP') {
       if (trickSubtype === 'recycled_receipt') {
         ev.description = ev.description.replace('於現場容器內尋獲', `於「${pickedTpl.label}」尋獲`);
+      } else if (trickSubtype === 'staged_discovery') {
+        ev.description = ev.description.replace(
+          /(自|由)([^取拆收提]{1,42})(提取)/,
+          `於「${pickedTpl.label}」檢獲、$1$2$3`
+        );
       } else {
         ev.description = ev.description.replace(
-          /(自|由)[^取拆]{1,42}(取出|拆出)/,
+          /(自|由)[^取拆收提]{1,42}(取出|拆出|收集)/,
           `$1「${pickedTpl.label}」$2`
         );
+      }
+      if (trickSubtype === 'double_decoy' && ev.data.metaFields) {
+        const srcField = ev.data.metaFields.find((m) => m.label === '採集來源');
+        if (srcField) {
+          srcField.value = `「${pickedTpl.label}」與${alibiZone}轉角`;
+        }
       }
     }
 
@@ -4015,6 +4059,18 @@ function buildCaseAttempt(
     ...remainingPrimary.slice(2),
     ...remainingSecondary.slice(2),
   ];
+  const sanitizeExclusionObservation = (label: string, rawObs: string): string => {
+    const cleaned = rawObs.replace(/隱藏物件/g, '');
+    if (
+      /備忘|便條|字條|紙條|單據|小票|收據|發票|名單|草稿|信封|文件|手機|電腦|筆電|終端|裝置|平板|相機|名片|日記|紀錄|記錄|合約|帳單|密碼紙|記帳|殘頁|筆記|便箋|膠片|便簽|日誌|報表|手寫|錄音筆|錄音帶|錄音檔|錄音機|文件籃|飲用水|紅酒|重物|物件|纖維|污漬/.test(
+        cleaned
+      )
+    ) {
+      return `${label}周邊整齊如常，未見遺留文件、電子裝置或與本案相關之可疑物件。`;
+    }
+    return rawObs;
+  };
+
   for (const tpl of fillQueue) {
     if (chosenMap.size >= cfg.hotspotCount) break;
     if (chosenMap.has(tpl.id)) continue;
@@ -4025,7 +4081,7 @@ function buildCaseAttempt(
       x: tpl.x,
       y: tpl.y,
       surfaceObservation: `${tpl.label}位於現場區域內。`,
-      observation: tpl.observation,
+      observation: sanitizeExclusionObservation(tpl.label, tpl.observation),
       isExclusionary: true,
       allowedCategories: tpl.allowedCategories,
     });
@@ -4435,10 +4491,24 @@ function buildCaseAttempt(
       const { body, signOff } = splitSignOff(bodyLines, fallbackSignOff);
       const logCaption =
         ev.data.metaFields?.find((m) => m.label === '簿冊類別')?.value ?? ev.title;
+      const resolvedPaperDate = (() => {
+        const regRaw =
+          ev.data.metaFields?.find((m) => /^(登記日期|帳單日期|草稿日期)$/.test(m.label))?.value ?? '';
+        const cnM = regRaw.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日$/);
+        if (cnM) {
+          return `${cnM[1]}-${cnM[2].padStart(2, '0')}-${cnM[3].padStart(2, '0')}`;
+        }
+        if (/^\d{4}-\d{2}-\d{2}$/.test(regRaw)) return regRaw;
+        for (const r of [...(ev.data.rows ?? [])].reverse()) {
+          const isoM = String(r[0] ?? '').match(/^(\d{4}-\d{2}-\d{2})/);
+          if (isoM) return isoM[1];
+        }
+        return eventDateIso;
+      })();
       ev.paperView = {
         docStyle: ev.title.includes('信') || ev.title.includes('便條') || ev.title.includes('私') ? 'complaint' : 'memo',
         stampLabel: hasLogTable ? '登記簿影本' : '現場紙本',
-        dateStamp: eventDateIso,
+        dateStamp: resolvedPaperDate,
         headerLines: (ev.data.metaFields ?? [{ label: '來源', value: ev.subtitle }])
           .filter((m) => !(hasLogTable && m.label === '簿冊類別'))
           .map((m) => ({
@@ -4783,7 +4853,7 @@ function buildCaseAttempt(
     alibiZone,
     killTime,
     deathWindow: reportedDeathWindow,
-    briefingSummary: `案發日期 ${dateCnForMin(killMin)}（${crimeWeekday}），${discoveryMin >= 1440 ? discoveryPeriodLabel : `當晚 ${discoveryTime}`} 於${venueName}${pack.crimeZone}發現${victimName}（${victimRole}）遇害，初報推估死亡時間窗為 ${reportedDeathWindow}（天候：${nightWeather}）。請先於事務所接聽警方來電，前往現場採證並送交化驗所檢驗，再赴警署盤問關係人、組合矛盾卡並完成四要素結案。`,
+    briefingSummary: `案發日期 ${dateCnForMin(killMin)}（${crimeWeekday}），${discoveryPeriodLabel} 於${venueName}${pack.crimeZone}發現${victimName}（${victimRole}）遇害，初報推估死亡時間窗為 ${reportedDeathWindow}（天候：${nightWeather}）。請先於事務所接聽警方來電，前往現場採證並送交化驗所檢驗，再赴警署盤問關係人、組合矛盾卡並完成四要素結案。`,
     policeCallIntro: `「喂，呢度係重案組許承澤。${venueName}出咗單命案，死者係${victimRole}${victimName}。現場已經封鎖好，你方便即刻過嚟幫手嗎？」`,
     policeCallTopics: [
       {
