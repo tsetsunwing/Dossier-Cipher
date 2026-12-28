@@ -1,3 +1,5 @@
+import type { CaseFactSheet, HotspotStyle, LedgerKind } from './factSheet';
+
 export type BackgroundId =
   | 'office'
   | 'hotel'
@@ -277,6 +279,8 @@ export interface EvidenceItem {
   mentionedSuspectIds?: string[]; // Suspects explicitly named in this evidence card
   supportsMotiveOf?: string[]; // Suspect IDs whose motive this evidence documents
   allowedRoleCategories?: RoleCategory[]; // Applicable suspect role categories for red-herring templates
+  ledgerKind?: LedgerKind; // Explicit paper ledger/note presentation kind
+  hotspotStyle?: HotspotStyle; // Explicit hotspot appearance classification
   isDecoyWeapon?: boolean; // Convincing secondary object with innocent suspect's fingerprint
   cardStyle?: EvidenceCardStyle; // Distinguishes chips from paper receipts / logs / fiber bags
   timelineEvents?: TimelineEventEntry[];
@@ -437,6 +441,7 @@ export interface CaseData {
   hotspots: Hotspot[];
   contradictionPairs: ContradictionPair[];
   solution: CaseSolution;
+  factSheet?: CaseFactSheet;
 }
 
 export interface ConfrontLogEntry {

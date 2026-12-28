@@ -5,6 +5,7 @@ import {
   PortraitSpec,
   RoleCategory,
 } from '../types/game';
+import type { LedgerKind } from '../types/factSheet';
 import { createExtraBackgroundPacks } from './extraBackgrounds';
 import officeDesk from '../assets/images/hero_dossier_desk_1797949646603.jpg';
 import rainyWindow from '../assets/images/rainy_window_backdrop_1797961898778.jpg';
@@ -116,6 +117,7 @@ export interface RedHerringTemplate {
   docDescription: string; // Written Traditional Chinese
   placementCategory: EvidencePlacementCategory;
   displayKind: 'email' | 'transfer' | 'memo' | 'chat';
+  ledgerKind?: LedgerKind;
   allowedRoleCategories: RoleCategory[];
   metaFields?: { label: string; value: string }[];
   contactName?: string; // Other person for genuine 2-person chat
@@ -167,6 +169,7 @@ export const NEUTRAL_RED_HERRINGS: RedHerringTemplate[] = [
     docDescription: '便條記載一宗尚未公開的個人物品交收及暫存安排。',
     placementCategory: 'paper_doc',
     displayKind: 'memo',
+    ledgerKind: 'personal_note',
     allowedRoleCategories: ALL_ROLE_CATEGORIES,
     metaFields: [
       { label: '備註', value: '私人物品暫存，勿轉告他人' },
@@ -451,6 +454,7 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
         docDescription: '於現場尋獲一份皺褶的內部架構調整名單影本，列印紀錄隨後遭人刪除。',
         placementCategory: 'paper_doc',
         displayKind: 'memo',
+        ledgerKind: 'print_queue',
         allowedRoleCategories: ['management', 'staff', 'service'],
         metaFields: [
           { label: '文件標題', value: '下季部門架構調整評估表' },
@@ -611,6 +615,7 @@ export const BACKGROUND_PACKS: Record<BackgroundId, BackgroundPack> = {
         docDescription: '盤點單顯示案發當晚少了一支高價紅酒，且無正常開瓶結帳紀錄。',
         placementCategory: 'paper_doc',
         displayKind: 'memo',
+        ledgerKind: 'wine_stock',
         allowedRoleCategories: ['management', 'staff', 'service'],
         metaFields: [
           { label: '缺損品項', value: '波爾多紅酒 750ml × 1' },

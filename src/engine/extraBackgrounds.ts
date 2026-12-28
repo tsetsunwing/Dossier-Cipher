@@ -125,7 +125,7 @@ export function createExtraBackgroundPacks(
     redHerrings: [
       { short: '私下接單做私人畫作修復', docTitle: '私人修復報價單草稿', docSubtitle: '手機備忘 · 未發送紀錄', docDescription: '紀錄顯示有人私下承接外來藏家畫作修復並未向館方申報。', placementCategory: 'digital_item', displayKind: 'email', allowedRoleCategories: ['management', 'staff'], metaFields: [{ label: '備註', value: '私人收費，勿經館帳' }], admitCantonese: '「我係偷偷接咗單外快幫人修畫，驚館方知先唔敢講出嚟啫！」' },
       { short: '查詢轉職至拍賣行', docTitle: '未發送辭職意向草稿', docSubtitle: '電腦草稿匣 · 系統備份', docDescription: '草稿提及準備跳槽至競爭拍賣行。', placementCategory: 'digital_item', displayKind: 'email', allowedRoleCategories: ['management', 'staff', 'service'], metaFields: [{ label: '預設收件人', value: '拍賣行聯絡人' }], admitCantonese: '「我係打算過檔去拍賣行，但唔會因為咁就殺人掛！」' },
-      { short: '損壞普通展品邊框未報備', docTitle: '修補膠水與清單備忘', docSubtitle: '手寫便條 · 雜項紀錄', docDescription: '便條記載某展品木框出現輕微刮痕，希望翌晨自行修補。', placementCategory: 'paper_doc', displayKind: 'memo', allowedRoleCategories: ['management', 'staff', 'service'], metaFields: [{ label: '狀態', value: '自行處理中，未上報' }], admitCantonese: '「哎……我係唔小心刮花咗個畫框驚俾人鬧先隱瞞，真係唔關命案事！」' },
+      { short: '損壞普通展品邊框未報備', docTitle: '修補膠水與清單備忘', docSubtitle: '手寫便條 · 雜項紀錄', docDescription: '便條記載某展品木框出現輕微刮痕，希望翌晨自行修補。', placementCategory: 'paper_doc', displayKind: 'memo', ledgerKind: 'equipment_stock', allowedRoleCategories: ['management', 'staff', 'service'], metaFields: [{ label: '狀態', value: '自行處理中，未上報' }], admitCantonese: '「哎……我係唔小心刮花咗個畫框驚俾人鬧先隱瞞，真係唔關命案事！」' },
     ],
   },
 
@@ -179,9 +179,9 @@ export function createExtraBackgroundPacks(
       { title: '洗衣店取件單', subtitle: '商業街', description: '西裝乾洗取件收據。', merchant: '雅潔乾洗', item: '西裝乾洗', location: '商業街' },
     ],
     redHerrings: [
-      { short: '私下將重要卷宗帶出複印', docTitle: '影印店現金收據與備忘', docSubtitle: '私人紀錄 · 紙本單據', docDescription: '單據記載深夜曾複印大批文件，未經會所登記。', placementCategory: 'paper_doc', displayKind: 'memo', allowedRoleCategories: ['management', 'staff', 'service', 'partner'], metaFields: [{ label: '備註', value: '私下備份，勿入系統' }], admitCantonese: '「我係偷偷拎份草稿出去影印備份，怕俾人知先唔敢講！」' },
+      { short: '私下將重要卷宗帶出複印', docTitle: '影印店現金收據與備忘', docSubtitle: '私人紀錄 · 紙本單據', docDescription: '單據記載深夜曾複印大批文件，未經會所登記。', placementCategory: 'paper_doc', displayKind: 'memo', ledgerKind: 'cash_ledger', allowedRoleCategories: ['management', 'staff', 'service', 'partner'], metaFields: [{ label: '備註', value: '私下備份，勿入系統' }], admitCantonese: '「我係偷偷拎份草稿出去影印備份，怕俾人知先唔敢講！」' },
       { short: '私下聯繫獵頭準備跳槽', docTitle: '獵頭電郵草稿', docSubtitle: '電腦草稿匣 · 電子備份', docDescription: '一封討論新事務所薪酬條件的未發送回覆。', placementCategory: 'digital_item', displayKind: 'email', allowedRoleCategories: ['staff', 'partner'], metaFields: [{ label: '主旨', value: '轉職條件確認' }], admitCantonese: '「我確係同獵頭傾緊過檔，但點會因為咁對佢動手！」' },
-      { short: '未經同意取走酒櫃名酒', docTitle: '酒窖盤點短缺紀錄', docSubtitle: '手寫紀錄 · 紙本便條', docDescription: '紀錄顯示少了一支高價威士忌，懷疑遭內部人員取用。', placementCategory: 'paper_doc', displayKind: 'memo', allowedRoleCategories: ['management', 'staff', 'service'], metaFields: [{ label: '狀態', value: '待翌晨覆核' }], admitCantonese: '「係我手多多拎咗支酒飲……貴還貴，我冇殺過人呀！」' },
+      { short: '未經同意取走酒櫃名酒', docTitle: '酒窖盤點短缺紀錄', docSubtitle: '手寫紀錄 · 紙本便條', docDescription: '紀錄顯示少了一支高價威士忌，懷疑遭內部人員取用。', placementCategory: 'paper_doc', displayKind: 'memo', ledgerKind: 'wine_stock', allowedRoleCategories: ['management', 'staff', 'service'], metaFields: [{ label: '狀態', value: '待翌晨覆核' }], admitCantonese: '「係我手多多拎咗支酒飲……貴還貴，我冇殺過人呀！」' },
     ],
   },
 
@@ -235,7 +235,7 @@ export function createExtraBackgroundPacks(
       { title: '影印紙送貨單', subtitle: '儲物室', description: 'A4 列印紙兩箱送貨紀錄。', merchant: '辦公供應社', item: '列印紙 x2', location: '儲物室' },
     ],
     redHerrings: [
-      { short: '私下替親友開立普通止痛藥', docTitle: '未登記領藥便條', docSubtitle: '手寫草稿 · 藥房紀錄', docDescription: '便條記載私下取用數排常規止痛藥，未入系統。', placementCategory: 'paper_doc', displayKind: 'memo', allowedRoleCategories: ['management', 'staff', 'partner'], metaFields: [{ label: '品項', value: '一般止痛藥' }], admitCantonese: '「我係唔想經手續先順手攞咗少少止痛藥俾屋企人，但絕對冇害佢！」' },
+      { short: '私下替親友開立普通止痛藥', docTitle: '未登記領藥便條', docSubtitle: '手寫草稿 · 藥房紀錄', docDescription: '便條記載私下取用數排常規止痛藥，未入系統。', placementCategory: 'paper_doc', displayKind: 'memo', ledgerKind: 'medicine_log', allowedRoleCategories: ['management', 'staff', 'partner'], metaFields: [{ label: '品項', value: '一般止痛藥' }], admitCantonese: '「我係唔想經手續先順手攞咗少少止痛藥俾屋企人，但絕對冇害佢！」' },
       { short: '上班期間覆診私人債務電話', docTitle: '未接來電與簡訊截圖', docSubtitle: '手機通話 · 私人聯絡', docDescription: '連續多通與財務公司相關的簡訊紀錄。', placementCategory: 'digital_item', displayKind: 'chat', allowedRoleCategories: ['management', 'staff', 'service', 'partner', 'personal'], contactName: '財務聯絡人', chatLine: '「陣間再覆你，唔好再打嚟診所電話！」', chatReply: '「聽日中午之前一定要覆。」', admitCantonese: '「係呀我爭緊少少卡數，怕俾其他人聽到先鬼祟講電話，唔關命案事！」' },
       { short: '計劃轉往私營醫院應診', docTitle: '未發送轉職回覆草稿', docSubtitle: '電腦草稿匣 · 電子備份', docDescription: '討論離職日期與薪金待遇的電郵草稿。', placementCategory: 'digital_item', displayKind: 'email', allowedRoleCategories: ['management', 'staff'], metaFields: [{ label: '主旨', value: '面試後續安排' }], admitCantonese: '「我確係搵緊新工，但唔至於為咗辭職去殺人掛。」' },
     ],
@@ -291,7 +291,7 @@ export function createExtraBackgroundPacks(
       { title: '停車繳費票', subtitle: '附近商場', description: '晚間三小時泊車小票。', merchant: '商業停車場', item: '泊車 3 小時', location: '附近商場' },
     ],
     redHerrings: [
-      { short: '私下預留名酒並未登帳', docTitle: '酒水缺口手寫備忘', docSubtitle: '備餐間 · 盤點單據', docDescription: '記載少了一支陳年紅酒，沒有正常開瓶結帳紀錄。', placementCategory: 'paper_doc', displayKind: 'memo', allowedRoleCategories: ['management', 'staff', 'service'], metaFields: [{ label: '狀態', value: '未見住客簽單' }], admitCantonese: '「我係偷偷留起支酒諗住收工拎返屋企……但絕對冇入房動過手！」' },
+      { short: '私下預留名酒並未登帳', docTitle: '酒水缺口手寫備忘', docSubtitle: '備餐間 · 盤點單據', docDescription: '記載少了一支陳年紅酒，沒有正常開瓶結帳紀錄。', placementCategory: 'paper_doc', displayKind: 'memo', ledgerKind: 'wine_stock', allowedRoleCategories: ['management', 'staff', 'service'], metaFields: [{ label: '狀態', value: '未見住客簽單' }], admitCantonese: '「我係偷偷留起支酒諗住收工拎返屋企……但絕對冇入房動過手！」' },
       { short: '與供應商私下聯絡談回扣', docTitle: '私人短訊截圖', docSubtitle: '手機通訊 · 私人對話', docDescription: '提及下月採購報價可以另行私下安排。', placementCategory: 'digital_item', displayKind: 'chat', allowedRoleCategories: ['management', 'staff', 'service', 'partner'], contactName: '食材供應商', chatLine: '「呢批報價唔好寫太高，尾數我另外同你計。」', chatReply: '「收到，聽日電話再傾。」', admitCantonese: '「我係賺咗少少回扣……但犯法還犯法，我冇可能殺人！」' },
       { short: '打算離職自立門戶', docTitle: '租鋪查詢電郵草稿', docSubtitle: '電腦草稿匣 · 電子備份', docDescription: '草稿提及正在物色鄰區舖位準備開新店。', placementCategory: 'digital_item', displayKind: 'email', allowedRoleCategories: ['management', 'staff', 'service', 'partner'], metaFields: [{ label: '主旨', value: '舖位租約詳情' }], admitCantonese: '「我係想自己開鋪，但根本唔需要搞出人命先走到！」' },
     ],
@@ -349,7 +349,7 @@ export function createExtraBackgroundPacks(
     redHerrings: [
       { short: '私下與競爭廠牌洽談解約', docTitle: '解約諮詢電郵草稿', docSubtitle: '電腦草稿匣 · 電子備份', docDescription: '草稿詢問律師如何提前終止獨家合約。', placementCategory: 'digital_item', displayKind: 'email', allowedRoleCategories: ['management', 'staff', 'partner'], metaFields: [{ label: '主旨', value: '合約違約金查詢' }], admitCantonese: '「係呀我係想離開呢度轉去第二間，但絕對冇殺過監製！」' },
       { short: '偷偷外流一段 Demo 給朋友', docTitle: '即時通訊傳檔紀錄', docSubtitle: '手機對話 · 私人備份', docDescription: '短訊顯示曾將未混音樣本發給外部朋友試聽。', placementCategory: 'digital_item', displayKind: 'chat', allowedRoleCategories: ['management', 'staff', 'partner'], contactName: '舊拍檔', chatLine: '「段 demo 你聽完即刻 del 咗佢，千祈唔好傳開！」', chatReply: '「放心，收到了。」', admitCantonese: '「我係唔應該私底下俾人聽 demo，但呢啲頂多賠錢啫，點會殺人！」' },
-      { short: '遺失借出的器材配件', docTitle: '器材盤點缺件備忘', docSubtitle: '手寫便條 · 雜項紀錄', docDescription: '紀錄顯示一隻高價耳機不見蹤影。', placementCategory: 'paper_doc', displayKind: 'memo', allowedRoleCategories: ['management', 'staff', 'service', 'partner'], metaFields: [{ label: '備註', value: '待補購歸還' }], admitCantonese: '「隻耳機係我唔小心整唔見，驚俾人鬧先冇出聲！」' },
+      { short: '遺失借出的器材配件', docTitle: '器材盤點缺件備忘', docSubtitle: '手寫便條 · 雜項紀錄', docDescription: '紀錄顯示一隻高價耳機不見蹤影。', placementCategory: 'paper_doc', displayKind: 'memo', ledgerKind: 'equipment_stock', allowedRoleCategories: ['management', 'staff', 'service', 'partner'], metaFields: [{ label: '備註', value: '待補購歸還' }], admitCantonese: '「隻耳機係我唔小心整唔見，驚俾人鬧先冇出聲！」' },
     ],
   },
 
@@ -405,7 +405,7 @@ export function createExtraBackgroundPacks(
     redHerrings: [
       { short: '私下將船泊去離島約會', docTitle: '私人航程備忘', docSubtitle: '手機備忘 · 電子紀錄', docDescription: '記載私下借用遊艇接待私人朋友的安排。', placementCategory: 'digital_item', displayKind: 'email', allowedRoleCategories: ['management', 'staff', 'service'], metaFields: [{ label: '備註', value: '勿記錄入正式日誌' }], admitCantonese: '「我係偷偷開過架船去兜風，怕俾船主鬧先唔敢認！」' },
       { short: '欠債急放名貴手錶', docTitle: '二手交易私訊', docSubtitle: '買賣平台 · 私訊對話', docDescription: '急於以低價出手一隻私人手錶周轉。', placementCategory: 'digital_item', displayKind: 'chat', allowedRoleCategories: ['management', 'staff', 'service', 'partner', 'personal', 'visitor'], contactName: '錶行買家', chatLine: '「急用錢，聽日碼頭門口交收得唔得？」', chatReply: '「可以，帶齊單據。」', admitCantonese: '「係呀我爭人錢要急賣隻錶，但關命案咩事！」' },
-      { short: '私自飲用船艙名酒', docTitle: '酒品短缺清單', docSubtitle: '手寫便條 · 雜項紀錄', docDescription: '紀錄顯示吧櫃少了一瓶高價干邑。', placementCategory: 'paper_doc', displayKind: 'memo', allowedRoleCategories: ['management', 'staff', 'service'], metaFields: [{ label: '狀態', value: '未登記開瓶' }], admitCantonese: '「我係偷飲咗少少酒啫，冇膽量殺人呀！」' },
+      { short: '私自飲用船艙名酒', docTitle: '酒品短缺清單', docSubtitle: '手寫便條 · 雜項紀錄', docDescription: '紀錄顯示吧櫃少了一瓶高價干邑。', placementCategory: 'paper_doc', displayKind: 'memo', ledgerKind: 'wine_stock', allowedRoleCategories: ['management', 'staff', 'service'], metaFields: [{ label: '狀態', value: '未登記開瓶' }], admitCantonese: '「我係偷飲咗少少酒啫，冇膽量殺人呀！」' },
     ],
   },
 
@@ -459,9 +459,9 @@ export function createExtraBackgroundPacks(
       { title: '五金螺絲小票', subtitle: '維修工坊', description: '購買微型螺絲批套裝的收據。', merchant: '精工五金', item: '螺絲批組', location: '維修工坊' },
     ],
     redHerrings: [
-      { short: '私下接單幫熟客洗錶', docTitle: '私單收費便條', docSubtitle: '手寫紀錄 · 未入公帳', docDescription: '記載替熟客保養名錶並直接收取現金。', placementCategory: 'paper_doc', displayKind: 'memo', allowedRoleCategories: ['management', 'staff'], metaFields: [{ label: '備註', value: '私人現金收費' }], admitCantonese: '「我係偷接咗單私房保養賺少少外快，但唔會殺人呀！」' },
+      { short: '私下接單幫熟客洗錶', docTitle: '私單收費便條', docSubtitle: '手寫紀錄 · 未入公帳', docDescription: '記載替熟客保養名錶並直接收取現金。', placementCategory: 'paper_doc', displayKind: 'memo', ledgerKind: 'cash_ledger', allowedRoleCategories: ['management', 'staff'], metaFields: [{ label: '備註', value: '私人現金收費' }], admitCantonese: '「我係偷接咗單私房保養賺少少外快，但唔會殺人呀！」' },
       { short: '打算跳槽到對手拍賣行', docTitle: '離職諮詢電郵草稿', docSubtitle: '電腦草稿匣 · 電子備份', docDescription: '與拍賣行討論轉職年薪的未發送回覆。', placementCategory: 'digital_item', displayKind: 'email', allowedRoleCategories: ['management', 'staff'], metaFields: [{ label: '主旨', value: '鑑定顧問聘約' }], admitCantonese: '「係呀我想過檔，但點會因為咁搞出人命！」' },
-      { short: '遺失普通錶盒證明卡', docTitle: '遺失配件備忘', docSubtitle: '前廳紀錄 · 紙本便條', docDescription: '記載交收期間遺失一張空白保固卡。', placementCategory: 'paper_doc', displayKind: 'memo', allowedRoleCategories: ['management', 'staff', 'service'], metaFields: [{ label: '狀態', value: '補辦中' }], admitCantonese: '「張空白卡係我唔見咗驚俾上面追究，唔關命案事！」' },
+      { short: '遺失普通錶盒證明卡', docTitle: '遺失配件備忘', docSubtitle: '前廳紀錄 · 紙本便條', docDescription: '記載交收期間遺失一張空白保固卡。', placementCategory: 'paper_doc', displayKind: 'memo', ledgerKind: 'equipment_stock', allowedRoleCategories: ['management', 'staff', 'service'], metaFields: [{ label: '狀態', value: '補辦中' }], admitCantonese: '「張空白卡係我唔見咗驚俾上面追究，唔關命案事！」' },
     ],
   },
 
@@ -516,7 +516,7 @@ export function createExtraBackgroundPacks(
     ],
     redHerrings: [
       { short: '私下與競爭劇團試鏡', docTitle: '試鏡通知電郵草稿', docSubtitle: '電腦草稿匣 · 電子備份', docDescription: '準備瞞著導演參加外部試鏡的電郵回覆。', placementCategory: 'digital_item', displayKind: 'email', allowedRoleCategories: ['staff', 'partner'], metaFields: [{ label: '主旨', value: '下週秘密試鏡確認' }], admitCantonese: '「我係偷偷報咗第二間劇團試鏡，但點會因此殺人！」' },
-      { short: '弄丟舞台小道具', docTitle: '道具缺件備忘', docSubtitle: '手寫便條 · 雜項紀錄', docDescription: '紀錄顯示少了一枚一般舞台仿製道具。', placementCategory: 'paper_doc', displayKind: 'memo', allowedRoleCategories: ['management', 'staff', 'service', 'partner'], metaFields: [{ label: '狀態', value: '自行補購中' }], admitCantonese: '「件道具係我唔見咗，驚俾導演鬧先冇聲張！」' },
+      { short: '弄丟舞台小道具', docTitle: '道具缺件備忘', docSubtitle: '手寫便條 · 雜項紀錄', docDescription: '紀錄顯示少了一枚一般舞台仿製道具。', placementCategory: 'paper_doc', displayKind: 'memo', ledgerKind: 'equipment_stock', allowedRoleCategories: ['management', 'staff', 'service', 'partner'], metaFields: [{ label: '狀態', value: '自行補購中' }], admitCantonese: '「件道具係我唔見咗，驚俾導演鬧先冇聲張！」' },
       { short: '私下聯絡黃牛售出公關票', docTitle: '私人轉讓簡訊', docSubtitle: '手機通訊 · 私人對話', docDescription: '短訊提及私下轉讓兩張內部贈票收取現金。', placementCategory: 'digital_item', displayKind: 'chat', allowedRoleCategories: ['management', 'staff', 'service', 'partner'], contactName: '票務聯絡人', chatLine: '「兩張前排票陣間交收，千祈唔好畀劇團知。」', chatReply: '「收到，唔會講。」', admitCantonese: '「我係貪小便宜賣咗兩張贈票……但絕對冇害過導演！」' },
     ],
   },
@@ -573,7 +573,7 @@ export function createExtraBackgroundPacks(
     redHerrings: [
       { short: '私下與競爭對手面試', docTitle: '面試確認電郵草稿', docSubtitle: '電腦草稿匣 · 電子備份', docDescription: '回覆另一間科創公司面試邀請的草稿。', placementCategory: 'digital_item', displayKind: 'email', allowedRoleCategories: ['management', 'staff'], metaFields: [{ label: '主旨', value: '下週技術面試時間' }], admitCantonese: '「我係偷偷搵緊第二份工，但點會搞出人命！」' },
       { short: '上班期間偷炒加密貨幣虧損', docTitle: '交易提醒簡訊', docSubtitle: '手機對話 · 私人備份', docDescription: '提醒保證金不足的私人交易通知。', placementCategory: 'digital_item', displayKind: 'chat', allowedRoleCategories: ['management', 'staff', 'service', 'partner'], contactName: '交易朋友', chatLine: '「我唔敢睇戶口，今晚跌到肉赤，唔好再講喇。」', chatReply: '「頂住，聽日再睇。」', admitCantonese: '「輸咗少少錢係肉赤，但我絕對冇殺佢！」' },
-      { short: '誤刪測試機設定紀錄', docTitle: '還原進度便條', docSubtitle: '手寫紀錄 · 雜項備忘', docDescription: '記載不小心刪除一份無關緊要的測試設定。', placementCategory: 'paper_doc', displayKind: 'memo', allowedRoleCategories: ['management', 'staff'], metaFields: [{ label: '狀態', value: '手動重設中' }], admitCantonese: '「我係整錯少少測試檔怕俾人鬧先靜雞雞整返！」' },
+      { short: '誤刪測試機設定紀錄', docTitle: '還原進度便條', docSubtitle: '手寫紀錄 · 雜項備忘', docDescription: '記載不小心刪除一份無關緊要的測試設定。', placementCategory: 'paper_doc', displayKind: 'memo', ledgerKind: 'system_reset', allowedRoleCategories: ['management', 'staff'], metaFields: [{ label: '狀態', value: '手動重設中' }], admitCantonese: '「我係整錯少少測試檔怕俾人鬧先靜雞雞整返！」' },
     ],
   },
 
@@ -628,7 +628,7 @@ export function createExtraBackgroundPacks(
     ],
     redHerrings: [
       { short: '私下接拍商業快閃單', docTitle: '私單報價草稿', docSubtitle: '手機備忘 · 電子紀錄', docDescription: '記載私下使用影樓接拍私人客戶未報備。', placementCategory: 'digital_item', displayKind: 'email', allowedRoleCategories: ['staff', 'partner'], metaFields: [{ label: '備註', value: '收工後私人使用' }], admitCantonese: '「我係偷用個場幫朋友影咗輯相，怕俾主理人鬧先隱瞞！」' },
-      { short: '遺失一盒普通相紙', docTitle: '耗材缺貨備忘', docSubtitle: '手寫紀錄 · 雜項便條', docDescription: '記載庫存少了一盒常規相紙。', placementCategory: 'paper_doc', displayKind: 'memo', allowedRoleCategories: ['staff', 'service'], metaFields: [{ label: '狀態', value: '補貨中' }], admitCantonese: '「盒相紙係我唔小心受潮報廢咗，唔關命案事！」' },
+      { short: '遺失一盒普通相紙', docTitle: '耗材缺貨備忘', docSubtitle: '手寫紀錄 · 雜項便條', docDescription: '記載庫存少了一盒常規相紙。', placementCategory: 'paper_doc', displayKind: 'memo', ledgerKind: 'equipment_stock', allowedRoleCategories: ['staff', 'service'], metaFields: [{ label: '狀態', value: '補貨中' }], admitCantonese: '「盒相紙係我唔小心受潮報廢咗，唔關命案事！」' },
       { short: '與客戶私下爭執退訂', docTitle: '私訊對話截圖', docSubtitle: '通訊軟體 · 私人對話', docDescription: '對話提及客戶要求退還小額訂金。', placementCategory: 'digital_item', displayKind: 'chat', allowedRoleCategories: ['management', 'staff', 'partner'], contactName: '預約客人', chatLine: '「陣間再傾退訂，唔好再喺群組問。」', chatReply: '「好，收工聯絡你。」', admitCantonese: '「係有單客想退訂鬧兩句，但完全冇殺意！」' },
     ],
   },
@@ -685,7 +685,7 @@ export function createExtraBackgroundPacks(
     redHerrings: [
       { short: '私下轉售會員體驗券', docTitle: '私下轉讓簡訊', docSubtitle: '手機對話 · 私人備份', docDescription: '提及將內部免費體驗券低價賣給朋友。', placementCategory: 'digital_item', displayKind: 'chat', allowedRoleCategories: ['management', 'staff', 'service'], contactName: '買券朋友', chatLine: '「體驗券我留咗畀你，陣間收工交收，唔好同店長講。」', chatReply: '「收到，唔會講出去。」', admitCantonese: '「我係偷偷賣咗兩張體驗券……但絕對冇殺人！」' },
       { short: '計劃轉往對面新開會所', docTitle: '面試回覆電郵草稿', docSubtitle: '電腦草稿匣 · 電子備份', docDescription: '與同行商議轉職與客源安排的草稿。', placementCategory: 'digital_item', displayKind: 'email', allowedRoleCategories: ['management', 'staff', 'service'], metaFields: [{ label: '主旨', value: '下月入職確認' }], admitCantonese: '「係呀我想過檔，但根本唔需要害死佢！」' },
-      { short: '弄破一套高價浴袍', docTitle: '損耗補購便條', docSubtitle: '手寫紀錄 · 雜項備忘', docDescription: '記載一套進口浴袍洗壞未報備。', placementCategory: 'paper_doc', displayKind: 'memo', allowedRoleCategories: ['staff', 'service'], metaFields: [{ label: '狀態', value: '待補購' }], admitCantonese: '「件浴袍係我洗爛咗驚俾人鬧先靜雞雞收起！」' },
+      { short: '弄破一套高價浴袍', docTitle: '損耗補購便條', docSubtitle: '手寫紀錄 · 雜項備忘', docDescription: '記載一套進口浴袍洗壞未報備。', placementCategory: 'paper_doc', displayKind: 'memo', ledgerKind: 'equipment_stock', allowedRoleCategories: ['staff', 'service'], metaFields: [{ label: '狀態', value: '待補購' }], admitCantonese: '「件浴袍係我洗爛咗驚俾人鬧先靜雞雞收起！」' },
     ],
   },
   };

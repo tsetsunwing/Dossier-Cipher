@@ -1,4 +1,5 @@
 import { CaseData } from '../types/game';
+import { KILLER_REBUTTAL_3A_BY_TRICK } from '../types/factSheet';
 import { TUTORIAL_WITNESS_RED_HERRING_HINT_SUFFIX } from './dialogueTemplates';
 import { ASSETS, LIAISON_OFFICER } from './backgrounds';
 
@@ -1077,6 +1078,83 @@ export function buildTutorialCase(): CaseData {
         derivedCardId: 'CX-2',
       },
     ],
+    factSheet: {
+      version: 1,
+      scene: {
+        backgroundId: 'office',
+        backgroundName: '寫字樓（教學案）',
+        areaLabel: '成層樓',
+        orgLabel: '公司',
+        crimeZone: '董事辦公室',
+        secondaryZoneName: '外區辦公與茶水間',
+        alibiZone: '機房',
+        recordUnitName: '走廊門禁機',
+      },
+      characters: {
+        [killerId]: {
+          id: killerId,
+          name: '林志豪',
+          role: '高級會計',
+          relation: '直屬下屬',
+          roleCategory: 'staff',
+          isKiller: true,
+          isWitness: false,
+          spokenAlibiLocation: '機房',
+        },
+        [witnessId]: {
+          id: witnessId,
+          name: '陳詠詩',
+          role: '行政助理',
+          relation: '部門同事',
+          roleCategory: 'staff',
+          isKiller: false,
+          isWitness: true,
+          spokenAlibiLocation: '大堂',
+        },
+      },
+      trick: {
+        subtype: 'clock_tamper',
+        label: '不在場證明偽造 · 改時鐘',
+        killTime: '22:10',
+        deathWindow: '22:05–22:15',
+        reportedDeathWindow: '22:05–22:15',
+        alibiFakeTime: '22:08',
+        mechanismTruthId: 'T-1',
+        mechanismLocation: '機房',
+        killerAlibiTimelineLocation: '機房',
+        killerRebuttal3A: KILLER_REBUTTAL_3A_BY_TRICK.clock_tamper,
+        timelineSupersededByContradictionIds: ['CP-1', 'CP-2'],
+      },
+      evidence: {
+        'EV-WEAPON': {
+          id: 'EV-WEAPON',
+          code: 'E-03',
+          role: 'core',
+          hotspotStyle: 'weapon_blunt',
+          sampleLocationDescs: ['底緣接縫凹處', '側面平滑處', '尾端折緣與凹槽'],
+          isWeapon: true,
+          isDecoyWeapon: false,
+        },
+        'EV-CHIP': {
+          id: 'EV-CHIP',
+          code: 'E-01',
+          role: 'core',
+          hotspotStyle: 'device_chip',
+        },
+        'EV-MOTIVE-DOC': {
+          id: 'EV-MOTIVE-DOC',
+          code: 'E-02',
+          role: 'auxiliary',
+          hotspotStyle: 'paper_torn_memo',
+        },
+        'EV-RH': {
+          id: 'EV-RH',
+          code: 'E-04',
+          role: 'red_herring',
+          hotspotStyle: 'paper_print_queue',
+        },
+      },
+    },
     solution: {
       killerId,
       motiveCategory: '金錢',

@@ -1129,7 +1129,7 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
     }
   }
   for (const ev of caseData.evidence) {
-    if (ev.role !== 'red_herring') continue;
+    if (ev.role !== 'red_herring' || ev.isDecoyWeapon) continue;
     const ownerId = ev.mentionedSuspectIds?.[0];
     if (!ownerId) continue;
     const owner = caseData.suspects.find((s) => s.id === ownerId);
@@ -1145,6 +1145,201 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
         `私事證物「${ev.title}」(${ev.id}) 分配予 ${owner.name}（${owner.role}，${owner.roleCategory}），但模板僅適用於 [${ev.allowedRoleCategories.join(', ')}]`,
         ev.id
       );
+    }
+  }
+
+  // 24. FACTSHEET_TIMELINE_SYNC (error) — timeline killer alibi & mechanism rows must stay locked to CaseFactSheet
+  if (caseData.factSheet) {
+    const fs = caseData.factSheet;
+    const killerAlibiTl = caseData.evidence
+      .flatMap((e) => e.timelineEvents ?? [])
+      .find((t) => t.id === 'TL-KILLER-ALIBI' || t.id === 'TL-TR-K-ALIBI');
+    if (killerAlibiTl) {
+      if (killerAlibiTl.location !== fs.trick.killerAlibiTimelineLocation) {
+        push(
+          'FACTSHEET_TIMELINE_SYNC',
+          'error',
+          `時間軸 ${killerAlibiTl.id} 地點「${killerAlibiTl.location}」與事實表「${fs.trick.killerAlibiTimelineLocation}」不一致`,
+          killerAlibiTl.id
+        );
+      }
+      if (killerAlibiTl.supersededByEvidenceId) {
+        push(
+          'FACTSHEET_TIMELINE_SYNC',
+          'error',
+          `口供時間軸 ${killerAlibiTl.id} 不應只因化驗 ${killerAlibiTl.supersededByEvidenceId} 就標為已修正，須透過矛盾卡推翻`,
+          killerAlibiTl.id
+        );
+      }
+      const actualCx = [...(killerAlibiTl.supersededByContradictionIds ?? [])].sort().join(',');
+      const expectedCx = [...fs.trick.timelineSupersededByContradictionIds].sort().join(',');
+      if (actualCx !== expectedCx) {
+        push(
+          'FACTSHEET_TIMELINE_SYNC',
+          'error',
+          `口供時間軸 ${killerAlibiTl.id} supersededByContradictionIds [${actualCx}] 與事實表 [${expectedCx}] 不符`,
+          killerAlibiTl.id
+        );
+      }
+    }
+    const mechRow = truthById.get(fs.trick.mechanismTruthId);
+    if (mechRow && mechRow.location !== fs.trick.mechanismLocation) {
+      push(
+        'FACTSHEET_TIMELINE_SYNC',
+        'error',
+        `手法真相列 ${mechRow.id} 地點「${mechRow.location}」與事實表「${fs.trick.mechanismLocation}」不一致`,
+        mechRow.id
+      );
+    }
+  }
+
+  // 25. FACTSHEET_LEDGER_KIND_EXPLICIT (error) — paper red-herring memos must carry explicit ledgerKind matching their presentation
+  if (caseData.factSheet) {
+    const fsEvidence = caseData.factSheet.evidence;
+    for (const ev of caseData.evidence) {
+      if (!ev.id.startsWith('EV-RH-') || ev.placementCategory !== 'paper_doc') continue;
+      const fsKind = fsEvidence[ev.id]?.ledgerKind;
+      if (!ev.ledgerKind || ev.ledgerKind !== fsKind) {
+        push(
+          'FACTSHEET_LEDGER_KIND_EXPLICIT',
+          'error',
+          `紙本私事證物 ${ev.id}「${ev.title}」缺少或不同步於事實表之 ledgerKind（ev=${ev.ledgerKind ?? '空'} / fs=${fsKind ?? '空'}）`,
+          ev.id
+        );
+        continue;
+      }
+      const logCaption =
+        ev.paperView?.logTable?.caption ??
+        ev.data.metaFields?.find((m) => m.label === '簿冊類別')?.value ??
+        '';
+      if (ev.ledgerKind === 'personal_note' && (ev.data.rows?.length || ev.paperView?.logTable)) {
+        push(
+          'FACTSHEET_LEDGER_KIND_EXPLICIT',
+          'error',
+          `個人便條 ${ev.id}「${ev.title}」標記為 personal_note，不應顯示為登記簿表格`,
+          ev.id
+        );
+      }
+      if (ev.ledgerKind === 'wine_stock' && logCaption !== '酒水庫存盤點登記簿') {
+        push(
+          'FACTSHEET_LEDGER_KIND_EXPLICIT',
+          'error',
+          `酒水盤點證物 ${ev.id} 標題欄位「${logCaption}」應為「酒水庫存盤點登記簿」`,
+          ev.id
+        );
+      }
+      if (ev.ledgerKind === 'equipment_stock' && logCaption === '酒水庫存盤點登記簿') {
+        push(
+          'FACTSHEET_LEDGER_KIND_EXPLICIT',
+          'error',
+          `一般器材／物品備忘 ${ev.id}「${ev.title}」誤用「酒水庫存盤點登記簿」`,
+          ev.id
+        );
+      }
+    }
+  }
+
+  // 26. FACTSHEET_SCENE_LEAK_GUARD (error) — non-floor scenes must not leak hardcoded floor wording
+  if (caseData.factSheet && caseData.factSheet.scene.areaLabel !== '成層樓') {
+    const floorLeakRe = /成層樓|樓層打卡機|本樓層|樓層/;
+    const checkFloorLeak = (ctx: string, text: string | undefined, entityId: string) => {
+      if (!text) return;
+      const m = text.match(floorLeakRe);
+      if (m) {
+        push(
+          'FACTSHEET_SCENE_LEAK_GUARD',
+          'error',
+          `非樓層場景（${caseData.factSheet!.scene.backgroundId}）${ctx} 殘留寫死詞彙「${m[0]}」：「${text.slice(0, 48)}」`,
+          entityId
+        );
+      }
+    };
+    const chip = evidenceMap.get('EV-CHIP');
+    if (chip) {
+      checkFloorLeak('EV-CHIP 標題', chip.title, 'EV-CHIP');
+      checkFloorLeak('EV-CHIP 副標', chip.subtitle, 'EV-CHIP');
+      checkFloorLeak('EV-CHIP 描述', chip.description, 'EV-CHIP');
+      for (const mf of chip.data.metaFields ?? []) {
+        checkFloorLeak(`EV-CHIP meta(${mf.label})`, mf.value, 'EV-CHIP');
+      }
+    }
+    const motiveDocEv = evidenceMap.get('EV-MOTIVE-DOC');
+    if (motiveDocEv?.paperView) {
+      for (const note of motiveDocEv.paperView.forensicNotes ?? []) {
+        checkFloorLeak('EV-MOTIVE-DOC 鑑識註記', note, 'EV-MOTIVE-DOC');
+      }
+    }
+    for (const topic of caseData.policeCallTopics) {
+      checkFloorLeak(`警方來電 ${topic.id}`, topic.answerLine, topic.id);
+    }
+    const dummySession = {
+      askedTopicsBySuspect: {},
+      analyzedEvidenceIds: [],
+      collectedEvidenceIds: [],
+      updatedSuspectIds: [],
+    } as unknown as ActiveSession;
+    for (const s of caseData.suspects) {
+      checkFloorLeak(`${s.name} updatedAlibiLine`, s.updatedAlibiLine, s.id);
+      checkFloorLeak(`${s.name} onKeyEvidence`, s.confrontReactions.onKeyEvidence?.line, s.id);
+      for (const tp of buildCategorizedTopics(caseData, s, dummySession)) {
+        checkFloorLeak(`${s.name} 問話 ${tp.id}`, tp.replyLine, tp.id);
+      }
+    }
+  }
+
+  // 27. FACTSHEET_WEAPON_NEUTRAL_PRELAB (error) — weapon pre-lab text must be strictly neutral and sample labels synced
+  const expectedPreLabLine = '物件表面留有深色痕跡與潛伏指紋，須送交化驗所確認成分與接觸者樣本是否吻合。';
+  for (const ev of caseData.evidence) {
+    const isWeaponEv =
+      ev.placementCategory === 'weapon' || ev.id === 'EV-WEAPON' || ev.id.startsWith('EV-DECOY-WEAPON');
+    if (!isWeaponEv) continue;
+    const body = ev.data.reportBody ?? [];
+    if (body.length !== 1 || body[0] !== expectedPreLabLine) {
+      push(
+        'FACTSHEET_WEAPON_NEUTRAL_PRELAB',
+        'error',
+        `兇器類證物 ${ev.id} 化驗前 reportBody 未維持統一中性單句格式`,
+        ev.id
+      );
+    }
+    if (ev.hotspotStyle === 'weapon_sharp' && /重量/.test(ev.description)) {
+      push(
+        'FACTSHEET_WEAPON_NEUTRAL_PRELAB',
+        'error',
+        `銳器類證物 ${ev.id} 化驗前描述不應包含「重量」字樣`,
+        ev.id
+      );
+    }
+    const samples = ev.samples ?? [];
+    const labels = ev.sampleLabels ?? [];
+    for (let i = 0; i < samples.length; i++) {
+      const smp = samples[i];
+      if (/施力/.test(smp.locationDesc)) {
+        push(
+          'FACTSHEET_WEAPON_NEUTRAL_PRELAB',
+          'error',
+          `樣本 ${smp.id} (${ev.id}) locationDesc 含劇透詞「施力」：「${smp.locationDesc}」`,
+          smp.id
+        );
+      }
+      if (labels[i] && !labels[i].includes(smp.locationDesc)) {
+        push(
+          'FACTSHEET_WEAPON_NEUTRAL_PRELAB',
+          'error',
+          `樣本 ${smp.id} (${ev.id}) sampleLabels「${labels[i]}」與 samples.locationDesc「${smp.locationDesc}」不一致`,
+          smp.id
+        );
+      }
+    }
+    for (const lbl of labels) {
+      if (/施力/.test(lbl)) {
+        push(
+          'FACTSHEET_WEAPON_NEUTRAL_PRELAB',
+          'error',
+          `兇器 ${ev.id} sampleLabels 含劇透詞「施力」：「${lbl}」`,
+          ev.id
+        );
+      }
     }
   }
 

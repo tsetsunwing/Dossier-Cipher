@@ -49,6 +49,13 @@ export function buildCategorizedTopics(
   const comparisons = session.labComparisons ?? [];
   const trust = session.suspectTrust?.[suspect.id] ?? 55;
   const personality: SuspectPersonality = suspect.personality ?? 'composed';
+  const sceneFacts = caseData.factSheet?.scene;
+  const charFact = caseData.factSheet?.characters[suspect.id];
+  const areaLabel = sceneFacts?.areaLabel ?? caseData.sceneAreaLabel ?? '呢一帶';
+  const orgLabel = sceneFacts?.orgLabel ?? caseData.sceneOrgLabel ?? '呢度';
+  const crimeZone = sceneFacts?.crimeZone ?? caseData.crimeZone;
+  const alibiZone = sceneFacts?.alibiZone ?? caseData.alibiZone;
+  const roleCategory = charFact?.roleCategory ?? suspect.roleCategory;
 
   const alibiTopic = baseById.get('alibi');
   const relationTopic = baseById.get('relation');
@@ -151,10 +158,12 @@ export function buildCategorizedTopics(
     caseData.trickSubtype === 'death_time_shift' &&
     innLastMin >= actualKillMin - 5 &&
     innLastMin <= actualKillMin + 5;
-  const isWitnessSuspect = !suspect.isKiller && Boolean(suspect.revealEvidenceIdOnConfront);
+  const isWitnessSuspect = charFact
+    ? charFact.isWitness
+    : !suspect.isKiller && Boolean(suspect.revealEvidenceIdOnConfront);
   const innocentWindowNote =
     !suspect.isKiller && (statedFallsInReportedWindow || statedFallsInActualWindow)
-      ? `不過講真，${innLastTime} 係撞正咗${statedFallsInActualWindow && !statedFallsInReportedWindow ? '化驗改返嘅' : ''}死亡時段，但我嗰陣人喺${truthEvtForSuspect?.location ?? '自己崗位'}，根本冇入過${caseData.crimeZone}，只係講我離開附近嘅時間，唔好當我喺案發房入面。`
+      ? `不過講真，${innLastTime} 係撞正咗${statedFallsInActualWindow && !statedFallsInReportedWindow ? '化驗改返嘅' : ''}死亡時段，但我嗰陣人喺${truthEvtForSuspect?.location ?? '自己崗位'}，根本冇入過${crimeZone}，只係講我離開附近嘅時間，唔好當我喺案發房入面。`
       : '';
 
   const list: ExpandedTopic[] = [];
@@ -260,8 +269,8 @@ export function buildCategorizedTopics(
       : getPersonalityReply(personality, {
           composed: `「我同大家一樣今朝先收到消息，貿然亂估對任何人都唔公平，都係睇番證據實際啲。」`,
           defensive: `「唔關我事就唔關我事，我唔會隨便幫你估邊個係兇手。」`,
-          anxious: `「聽落真係好得人驚……應該唔會係街外人入嚟掛？${caseData.sceneOrgLabel ?? '呢度'}平時管理咁嚴。」`,
-          gossipy: `「我覺得多數關${caseData.sceneOrgLabel ?? '公司'}啲利益同帳目事啦，近排好似幾個人同佢都有拗撬。」`,
+          anxious: `「聽落真係好得人驚……應該唔會係街外人入嚟掛？${orgLabel}平時管理咁嚴。」`,
+          gossipy: `「我覺得多數關${orgLabel}啲利益同帳目事啦，近排好似幾個人同佢都有拗撬。」`,
         }),
     locked: false,
   });
@@ -322,19 +331,19 @@ export function buildCategorizedTopics(
   > = {
     clock_tamper: {
       label: '【時空】門禁校時落差對質',
-      question: `你話自己一直喺「${caseData.alibiZone}」，但化驗提取嘅終端校時表顯示時間明顯偏移，你點解釋？`,
+      question: `你話自己一直喺「${alibiZone}」，但化驗提取嘅終端校時表顯示時間明顯偏移，你點解釋？`,
       excuse: `「……電子時鐘間中都會偏快偏慢，單憑校時數字就話我講大話，會唔會太草率？」`,
       lockedHint: '需先於政府化驗所完成終端校時晶片初檢',
     },
     proxy_checkin: {
       label: '【物理】監控身形與刷卡特徵對質',
-      question: `化驗量度出當時喺「${caseData.alibiZone}」刷卡嘅人身高同慣用手都同你唔吻合，你點解釋？`,
+      question: `化驗量度出當時喺「${alibiZone}」刷卡嘅人身高同慣用手都同你唔吻合，你點解釋？`,
       excuse: `「……監控影得遠有時會量錯高度同睇錯左右手啦，唔好咁快定論。」`,
       lockedHint: '需先於政府化驗所完成監控儲存卡初檢',
     },
     forged_access: {
       label: '【物理】門禁卡 UID 序號不符對質',
-      question: `你聲稱本人於「${caseData.alibiZone}」刷卡，但化驗顯示實測 UID 序號同你正本卡尾碼對唔上，你點解釋？`,
+      question: `你聲稱本人於「${alibiZone}」刷卡，但化驗顯示實測 UID 序號同你正本卡尾碼對唔上，你點解釋？`,
       excuse: `「……讀卡系統有時會跳碼或者重疊紀錄，單憑一組字元唔證明得乜嘢。」`,
       lockedHint: '需先於政府化驗所完成門禁 UID 審計晶片初檢',
     },
@@ -359,13 +368,13 @@ export function buildCategorizedTopics(
     secret_route: {
       label: '【時空】防火通道啟閉與折返耗時對質',
       question: `你話行大路來回要十五分鐘不可能折返，但無讀卡防火門顯示案發時段曾被推開，而且捷徑來回唔使兩分鐘，你點解釋？`,
-      excuse: `「……保潔員成日都會開下道門透氣，條路${caseData.sceneAreaLabel ?? '成層樓'}都知，唔係得我一個。」`,
+      excuse: `「……保潔員成日都會開下道門透氣，條路${areaLabel}都知，唔係得我一個。」`,
       lockedHint: '需先於政府化驗所完成防火門磁力日誌初檢',
     },
     double_decoy: {
       label: '【物理】走廊纖維成分與身形測量對質',
       question: `化驗顯示現場目擊位置刮落嘅外套纖維同慣用手施力側，與你本人檔案特徵唔符，你點解釋？`,
-      excuse: `「……同款深色外套${caseData.sceneAreaLabel ?? '成層樓'}都有好多人著，一兩條纖維證明到啲咩？」`,
+      excuse: `「……同款深色外套${areaLabel}都有好多人著，一兩條纖維證明到啲咩？」`,
       lockedHint: '需先於政府化驗所完成置物櫃與纖維樣本初檢',
     },
     staged_discovery: {
@@ -384,7 +393,7 @@ export function buildCategorizedTopics(
   const tgtMeta = targetedMetaByTrick[caseData.trickSubtype];
   const chipEv = caseData.evidence.find((e) => e.id === 'EV-CHIP');
   const proxyMeasure = chipEv?.labResult?.extraRows?.find((row) =>
-    (row.colA ?? '').includes(caseData.alibiZone)
+    (row.colA ?? '').includes(alibiZone)
   );
   const measuredHeight = Number(String(proxyMeasure?.colC ?? '').replace(/[^\d]/g, ''));
   const measuredHand: 'left' | 'right' | null = proxyMeasure?.colD?.includes('左')
@@ -399,7 +408,7 @@ export function buildCategorizedTopics(
     suspect.heightCm === measuredHeight &&
     suspect.handedness === measuredHand;
   const targetedQuestion = readingMatchesSuspect
-    ? `化驗量度出當時喺「${caseData.alibiZone}」刷卡嘅人身高同慣用手都同你吻合（${measuredHeight} cm、${measuredHand === 'left' ? '左手' : '右手'}）。門禁卡主卻係另一個人，你點解釋？`
+    ? `化驗量度出當時喺「${alibiZone}」刷卡嘅人身高同慣用手都同你吻合（${measuredHeight} cm、${measuredHand === 'left' ? '左手' : '右手'}）。門禁卡主卻係另一個人，你點解釋？`
     : tgtMeta.question;
   const targetedInnocentReply = readingMatchesSuspect
     ? suspect.revealEvidenceIdOnConfront
@@ -427,9 +436,9 @@ export function buildCategorizedTopics(
   });
 
   const isExternalCategory =
-    suspect.roleCategory === 'personal' ||
-    suspect.roleCategory === 'visitor' ||
-    suspect.roleCategory === 'partner';
+    roleCategory === 'personal' ||
+    roleCategory === 'visitor' ||
+    roleCategory === 'partner';
 
   list.push({
     id: 'tgt_physical_fp',
@@ -467,7 +476,7 @@ export function buildCategorizedTopics(
             : `「……承認之前大家確實意見唔合，但係職場衝突好普遍，咁就認定我有殺意會唔會太牽強？」`,
           defensive: isExternalCategory
             ? `「拗過幾句又有咩咁出奇！邊兩個人之間未試過鬧意見？你就係想捉我做代罪羔羊！」`
-            : suspect.roleCategory === 'management'
+            : roleCategory === 'management'
               ? `「拗過幾句又有咩咁出奇！管理方向唔同爭執好平常，你就係想捉我做代罪羔羊！」`
               : `「拗過幾句又有咩咁出奇！邊個返工冇同上面嘈過？你就係想捉我做代罪羔羊！」`,
           anxious: `「……我係怕你知咗之後即時當我係兇手先唔敢講出嚟……但係嬲歸嬲，我真係冇諗過要佢死！」`,
@@ -538,16 +547,20 @@ export function buildInterrogationTimelineEntries(
     const targetTime = fmtHhMm(targetMin);
     const codeNum = String(idx + 1).padStart(2, '0');
 
+    const charFact = caseData.factSheet?.characters[suspect.id];
+    const isWit = charFact
+      ? charFact.isWitness
+      : !suspect.isKiller && Boolean(suspect.revealEvidenceIdOnConfront);
     out.push({
       id: `TL-ST-LEAVE-${suspect.id}`,
       dateLabel: fmtSlashDate(targetMin),
       time: targetTime,
       sortMinutes: targetMin,
       actor: suspect.name,
-      location: suspect.isKiller ? `${caseData.crimeZone}附近` : truthEvt?.location ?? '離開／崗位',
+      location: suspect.isKiller ? `${caseData.factSheet?.scene.crimeZone ?? caseData.crimeZone}附近` : truthEvt?.location ?? '離開／崗位',
       summary: suspect.isKiller
         ? `時空座標追問：聲稱約 ${targetTime} 最後見到${caseData.victimName}，隨即於 ${fmtHhMm(targetMin + 4)} 離開`
-        : !suspect.isKiller && Boolean(suspect.revealEvidenceIdOnConfront)
+        : isWit
           ? `時空座標追問：陳述約 ${targetTime} 左右離開原本崗位`
           : `時空座標追問：陳述約 ${targetTime} 已離開並返回崗位，之後未再靠近現場`,
       sourceCode: `T-${codeNum} · 時空座標`,

@@ -22,6 +22,14 @@ import {
   WeaponDisposition,
 } from '../types/game';
 import {
+  CaseFactSheet,
+  CharacterFact,
+  EvidenceFact,
+  HotspotStyle,
+  KILLER_REBUTTAL_3A_BY_TRICK,
+  LedgerKind,
+} from '../types/factSheet';
+import {
   BACKGROUND_PACKS,
   FEMALE_GIVEN_NAMES,
   FEMALE_HAIR_STYLES,
@@ -1488,6 +1496,13 @@ function buildCaseAttempt(
     staged_discovery: `「${victimName}喺 ${alibiFakeTime} 仲有發短訊出嚟報平安喎，嗰陣我已經行開咗，點會係我？」`,
     recycled_receipt: `「${alibiFakeTime} 我喺出面鄰街間咖啡小館買緊熱飲同「${prevEventWeekday}限定餐」，單據應該仲喺袋入面呀。」`,
   };
+  const killerAlibiTimelineLocation =
+    trickSubtype === 'staged_discovery'
+      ? '未交代位置'
+      : trickSubtype === 'recycled_receipt'
+        ? '鄰街夜間咖啡小館'
+        : alibiZone;
+  const killerTimelineSupersededByContradictionIds = ['CP-1', 'CP-2'];
   const evKillerAlibiTestimony: EvidenceItem = {
     id: 'EV-T-KILLER',
     code: `T-${killerOrderNum}a`,
@@ -1505,17 +1520,12 @@ function buildCaseAttempt(
         time: alibiFakeTime,
         sortMinutes: alibiFakeMin,
         actor: killer.name,
-        location:
-          trickSubtype === 'staged_discovery'
-            ? '未交代位置'
-            : trickSubtype === 'recycled_receipt'
-              ? '鄰街夜間咖啡小館'
-              : alibiZone,
+        location: killerAlibiTimelineLocation,
         summary: `口供宣稱：${killerAlibiDescMap[trickSubtype].replace(`${killer.name}於警署筆錄中`, '')}`,
         sourceCode: `T-${killerOrderNum}a`,
         kind: 'testimony',
         layer: 'surface',
-        supersededByContradictionIds: ['CP-1', 'CP-2'],
+        supersededByContradictionIds: killerTimelineSupersededByContradictionIds,
       },
     ],
     data: {
@@ -3265,6 +3275,19 @@ function buildCaseAttempt(
   const rhItems: EvidenceItem[] = [];
   const witnessRH = pickRedHerringFor(witness);
 
+  const resolveRedHerringLedgerKind = (
+    owner: SuspectProfile,
+    tpl: (typeof pack.redHerrings)[number]
+  ): LedgerKind | undefined => {
+    if (tpl.displayKind !== 'memo') return undefined;
+    const baseKind: LedgerKind = tpl.ledgerKind ?? 'equipment_stock';
+    if (baseKind === 'personal_note') return 'personal_note';
+    if (getRoleBucket(owner) === 'visitor' && baseKind === 'equipment_stock') {
+      return 'visitor_log';
+    }
+    return baseKind;
+  };
+
   const buildRedHerringData = (
     owner: SuspectProfile,
     counterpart: SuspectProfile,
@@ -3412,19 +3435,13 @@ function buildCaseAttempt(
     const shiftDateLabel = dateCnForMin(effectiveMin);
     const shiftPeriodFor = (lastMin: number) =>
       lastMin >= 1440 ? '跨夜值班 18:00–04:00' : '晚班 18:00–24:00';
-    const isStockOrWine = /酒|吧櫃|干邑|威士忌|紅酒/.test(
-      `${tpl.docTitle}${tpl.docSubtitle}${tpl.docDescription}`
-    );
-    const isPrintOrLog = /列印|日誌|佇列/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
-    const isMedicine = /藥/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
-    const isCashOrReceipt = /收據|私單|收費/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
-    const isSystemReset = /還原|測試機|設定/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
-    const isPersonalNote = /私人寄物/.test(`${tpl.docTitle}`);
+    const resolvedLedgerKind: LedgerKind =
+      resolveRedHerringLedgerKind(owner, tpl) ?? 'equipment_stock';
     const primaryMetaLabel = tpl.metaFields?.[0]?.label ?? '';
     const primaryMetaVal = tpl.metaFields?.[0]?.value ?? tpl.short;
     const secondaryMetaVal = tpl.metaFields?.[1]?.value ?? '待覆核';
 
-    if (isPersonalNote) {
+    if (resolvedLedgerKind === 'personal_note') {
       return {
         metaFields: [
           { label: '書寫人', value: ownerName },
@@ -3444,13 +3461,7 @@ function buildCaseAttempt(
     let rows: string[][];
     let handNote = '';
 
-    const isVisitorGenericLog =
-      ownerBucket === 'visitor' &&
-      !isStockOrWine &&
-      !isPrintOrLog &&
-      !isMedicine &&
-      !isCashOrReceipt &&
-      !isSystemReset;
+    const isVisitorGenericLog = resolvedLedgerKind === 'visitor_log';
 
     if (isVisitorGenericLog) {
       logBookTitle = '前台訪客簽到簿';
@@ -3461,7 +3472,7 @@ function buildCaseAttempt(
         [`${dateIsoForMin(killMin + 10)} ${fmtTime(killMin + 10)}`, '外賣專員', '值班室', fmtTime(killMin + 14), '熱飲外賣'],
       ];
       handNote = `櫃檯交接備註：「${ownerName} 當晚登記約見 ${victimName}，截至交更仍未簽退。」`;
-    } else if (isStockOrWine) {
+    } else if (resolvedLedgerKind === 'wine_stock') {
       logBookTitle = '酒水庫存盤點登記簿';
       const specificFromMeta = /品項/.test(primaryMetaLabel) ? primaryMetaVal : '';
       const bottleFromDesc =
@@ -3486,7 +3497,7 @@ function buildCaseAttempt(
           : sameInternal
             ? `交更備註：${time} 鑰匙領用＝${ownerName}；手寫欄（${counterpart.name}）：「數量不符，翌晨覆核。」`
             : `交更備註：當班備用鑰匙簽領＝${ownerName}。`;
-    } else if (isPrintOrLog) {
+    } else if (resolvedLedgerKind === 'print_queue') {
       logBookTitle = '影印機佇列日誌';
       const docName =
         tpl.metaFields?.find((m) => m.label.includes('標題'))?.value ?? primaryMetaVal;
@@ -3508,7 +3519,7 @@ function buildCaseAttempt(
           : sameInternal
             ? `交接留言（${counterpart.name}）：「已通知核對文件權限。」`
             : '現場註記：影印機旁回收盤遺留皺褶副本，右上角見鉛筆記號。';
-    } else if (isMedicine) {
+    } else if (resolvedLedgerKind === 'medicine_log') {
       logBookTitle = '藥房領用登記簿';
       headers = ['日期時間', '藥品名稱', '應存', '實存', '處方／經手'];
       rows = [
@@ -3528,7 +3539,7 @@ function buildCaseAttempt(
           : sameInternal
             ? `交更欄：藥櫃鎖匙＝${ownerName}；${counterpart.name} 註「待核對數量」。`
             : `交更欄：當班藥櫃鑰匙簽領＝${ownerName}。`;
-    } else if (isCashOrReceipt) {
+    } else if (resolvedLedgerKind === 'cash_ledger') {
       logBookTitle = '現金與單據備存簿';
       const rawCashHint = `${tpl.docTitle}${tpl.short}`;
       const cashItemLabel =
@@ -3548,7 +3559,7 @@ function buildCaseAttempt(
       handNote = sameInternal
         ? `紙角鉛筆註（${counterpart.name}）：「此單未見部門審批。」`
         : '紙角手寫註：「私人現金處理，暫勿入公帳。」';
-    } else if (isSystemReset) {
+    } else if (resolvedLedgerKind === 'system_reset') {
       logBookTitle = '測試機操作日誌';
       headers = ['日期時間', '操作帳號', '動作', '結果'];
       rows = [
@@ -3596,7 +3607,7 @@ function buildCaseAttempt(
     if (tpl.displayKind === 'chat') return `自通訊裝置匯出之對話紀錄，詳情見下方原文。`;
     if (tpl.displayKind === 'email') return `自裝置草稿匣檢獲之未發送郵件草稿，詳情見下方信件。`;
     if (tpl.displayKind === 'transfer') return `自電子裝置匯出之交易明細紀錄，詳情見下方表冊。`;
-    if (/私人寄物/.test(tpl.docTitle)) {
+    if (tpl.ledgerKind === 'personal_note') {
       return `於${pack.secondaryZone}檢獲之手寫便條，內容詳見下方原文。`;
     }
     return `於${pack.secondaryZone}檢獲之${tpl.docSubtitle}，詳情見下方原始表冊與交接註記。`;
@@ -3606,6 +3617,7 @@ function buildCaseAttempt(
   const witnessRhMin = witnessPlan ? witnessPlan.rhTimeMin : killMin - 46;
   const witnessRhTime = fmtTime(witnessRhMin);
   const witnessCounterpart = decoySuspect.id !== witness.id ? decoySuspect : killer;
+  const witnessRhLedgerKind = resolveRedHerringLedgerKind(witness, witnessRH);
   const witnessRhData = buildRedHerringData(
     witness,
     witnessCounterpart,
@@ -3613,15 +3625,14 @@ function buildCaseAttempt(
     witnessRhTime,
     witnessRhMin
   );
-  const witnessLogBookName = witnessRhData.metaFields?.find((m) => m.label === '簿冊類別')?.value;
   const witnessRhTitle =
-    witnessLogBookName === '前台訪客簽到簿' ? '前台訪客簽到簿' : witnessRH.docTitle;
+    witnessRhLedgerKind === 'visitor_log' ? '前台訪客簽到簿' : witnessRH.docTitle;
   const witnessRhSubtitle =
-    witnessLogBookName === '前台訪客簽到簿'
+    witnessRhLedgerKind === 'visitor_log'
       ? '大堂前台 · 紙本登記簿影本'
       : witnessRH.docSubtitle;
   const witnessRhDesc =
-    witnessLogBookName === '前台訪客簽到簿'
+    witnessRhLedgerKind === 'visitor_log'
       ? '大堂前台留存的當晚訪客簽到登記簿，記載訪客與快遞的進出簽退紀錄。'
       : describeRedHerringArtifact(witnessRH);
   const evWitnessRH: EvidenceItem = {
@@ -3637,6 +3648,7 @@ function buildCaseAttempt(
     sceneZone: 'secondary',
     placementCategory: witnessRH.placementCategory,
     allowedRoleCategories: [...witnessRH.allowedRoleCategories],
+    ...(witnessRhLedgerKind ? { ledgerKind: witnessRhLedgerKind } : {}),
     mentionedSuspectIds: [witness.id, witnessCounterpart.id],
     isPhysical: true,
     needsLabForClue: false,
@@ -3918,17 +3930,17 @@ function buildCaseAttempt(
       const rhCounterpart = inn.id === killer.id ? decoySuspect : killer;
       const rhMin = innPlan ? innPlan.rhTimeMin : killMin - 46;
       const rhTime = fmtTime(rhMin);
+      const rhLedgerKind = resolveRedHerringLedgerKind(inn, rhTpl);
       const rhData = buildRedHerringData(inn, rhCounterpart, rhTpl, rhTime, rhMin);
-      const rhLogBookName = rhData.metaFields?.find((m) => m.label === '簿冊類別')?.value;
       const rhEv: EvidenceItem = {
         id: extraRhId,
         code: `P-0${rhItems.length + 3}`,
         type: rhTpl.displayKind === 'chat' ? 'device' : 'physical',
         role: 'red_herring',
-        title: rhLogBookName === '前台訪客簽到簿' ? '前台訪客簽到簿' : rhTpl.docTitle,
-        subtitle: rhLogBookName === '前台訪客簽到簿' ? '大堂前台 · 紙本登記簿影本' : rhTpl.docSubtitle,
+        title: rhLedgerKind === 'visitor_log' ? '前台訪客簽到簿' : rhTpl.docTitle,
+        subtitle: rhLedgerKind === 'visitor_log' ? '大堂前台 · 紙本登記簿影本' : rhTpl.docSubtitle,
         description:
-          rhLogBookName === '前台訪客簽到簿'
+          rhLedgerKind === 'visitor_log'
             ? '大堂前台留存的當晚訪客簽到登記簿，記載訪客與快遞的進出簽退紀錄。'
             : describeRedHerringArtifact(rhTpl),
         sourceTruthId: `T-INN-${idx}`,
@@ -3936,6 +3948,7 @@ function buildCaseAttempt(
         sceneZone: 'secondary',
         placementCategory: rhTpl.placementCategory,
         allowedRoleCategories: [...rhTpl.allowedRoleCategories],
+        ...(rhLedgerKind ? { ledgerKind: rhLedgerKind } : {}),
         mentionedSuspectIds: [inn.id, rhCounterpart.id],
         isPhysical: true,
         needsLabForClue: false,
@@ -4328,41 +4341,51 @@ function buildCaseAttempt(
       const rawWeaponName = ev.title.replace(/^沾有深色痕跡的/, '');
       const wKind = classifyWeaponKind(rawWeaponName);
       if (wKind === 'sharp') {
+        ev.hotspotStyle = 'weapon_sharp';
         hs.observation = `${pickedTpl.observation} 旁置有一件金屬細長器具。`;
         hs.observeDetail = `器具具細長邊緣，建議收存送交化驗所檢查表面與指紋。`;
       } else if (wKind === 'ligature') {
+        ev.hotspotStyle = 'weapon_ligature';
         hs.observation = `${pickedTpl.observation} 旁見一條深色柔軟織帶物件。`;
         hs.observeDetail = `物件質地柔軟細長，建議收存送交化驗所檢查表面與指紋。`;
       } else {
+        ev.hotspotStyle = 'weapon_blunt';
         hs.observation = `${pickedTpl.observation} 旁放有一件具份量的陳設物件。`;
         hs.observeDetail = `物件材質厚重，建議收存送交化驗所檢查表面與指紋。`;
       }
     } else if (ev.id === 'EV-CHIP' && ev.cardStyle === 'receipt') {
+      ev.hotspotStyle = 'receipt';
       hs.observation = `${pickedTpl.observation} 內裡露出一張摺疊的熱感消費收據。`;
       hs.observeDetail = `收據表面印有商戶交易日期、時間與品項，背面留有手寫註記，批次序號與清算日須送交化驗所核驗。`;
       hs.hiddenUntilChecked = true;
     } else if (ev.id === 'EV-CHIP' && ev.cardStyle === 'device_log') {
+      ev.hotspotStyle = 'device_log';
       hs.observation = `${pickedTpl.observation} 旁置有處於休眠狀態的同步終端裝置。`;
       hs.observeDetail = `喚醒後可見通訊與草稿紀錄頁面，底層推送狀態與最後觸控紀錄須交由化驗所讀取。`;
     } else if (ev.id === 'EV-CHIP' && ev.cardStyle === 'temp_log') {
+      ev.hotspotStyle = 'temp_log';
       hs.observation = `${pickedTpl.observation} 附近設有環境溫控紀錄模組。`;
       hs.observeDetail = `表面僅顯示當前室溫，連續溫度曲線日誌須收存移交化驗所匯出核對。`;
       hs.hiddenUntilChecked = true;
     } else if (ev.id === 'EV-CHIP' && ev.cardStyle === 'door_mag') {
+      ev.hotspotStyle = 'door_mag';
       hs.observation = pickedTpl.observation;
       hs.observeDetail = `感應模組僅記錄開關秒數，不具身份辨識或讀卡功能；歷史啟閉紀錄須收存讀取。`;
       hs.hiddenUntilChecked = true;
     } else if (ev.id === 'EV-CHIP' && ev.cardStyle === 'fiber_bag') {
+      ev.hotspotStyle = 'fiber_bag';
       hs.observation = `${pickedTpl.observation} 邊緣勾住少量暗灰混紡衣料纖維。`;
       hs.observeDetail = `纖維沾附高度與磨損方向異常，建議以樣本袋封存並送交化驗所檢測。`;
       hs.hiddenUntilChecked = true;
     } else if (cat === 'device_chip') {
+      ev.hotspotStyle = 'device_chip';
       hs.observation = `${pickedTpl.observation} 側邊設有門禁／紀錄終端檢修槽。`;
       hs.observeDetail = `檢修蓋螺絲邊緣見新鮮刮痕，內部為可讀寫儲存模組，底層原始日誌須收存送驗。`;
       hs.hiddenUntilChecked = true;
     } else if (cat === 'digital_item') {
       const isEmailLike = /電郵|草稿/.test(ev.title);
       const alreadyHasDevice = /手機|電腦|筆電|終端|裝置|平板/.test(pickedTpl.observation);
+      ev.hotspotStyle = ev.data.chat ? 'digital_chat' : isEmailLike ? 'digital_email' : 'digital_other';
       const deviceDesc = ev.data.chat
         ? '一部處於休眠狀態的手機，喚醒後可見通訊對話畫面。'
         : isEmailLike
@@ -4377,40 +4400,47 @@ function buildCaseAttempt(
           ? `畫面停留在草稿匣頁面，可查閱收件人與未發送內文。`
           : `喚醒後可見螢幕停留於私人通訊或紀錄頁面，核對日期後確認非系統預設生成。`;
     } else if (cat === 'receipt') {
+      ev.hotspotStyle = 'receipt';
       hs.observation = `${pickedTpl.observation} 夾雜一張折疊的消費單據。`;
       hs.observeDetail = `抽檢可見單據列印日期與金額，可收存作為時空核對參考。`;
       hs.hiddenUntilChecked = true;
     } else {
-      const logCaption =
-        ev.paperView?.logTable?.caption ??
-        ev.data.metaFields?.find((m) => m.label === '簿冊類別')?.value ??
-        '';
+      const lk = ev.ledgerKind;
       const docStyle = ev.paperView?.docStyle;
-      if (logCaption === '影印機佇列日誌') {
+      if (lk === 'print_queue') {
+        ev.hotspotStyle = 'paper_print_queue';
         hs.observation = `${pickedTpl.observation} 旁置有一疊列印佇列紀錄頁。`;
         hs.observeDetail = `紙面印有電腦佇列時間、頁數與操作紀錄，可收存核對。`;
-      } else if (logCaption === '測試機操作日誌') {
+      } else if (lk === 'system_reset') {
+        ev.hotspotStyle = 'paper_system_log';
         hs.observation = `${pickedTpl.observation} 旁放有一份列印的系統操作日誌。`;
         hs.observeDetail = `表內載有帳號操作時間與結果，旁附簡短交接備註。`;
-      } else if (logCaption === '現金與單據備存簿') {
+      } else if (lk === 'cash_ledger') {
+        ev.hotspotStyle = 'paper_cash_ledger';
         hs.observation = `${pickedTpl.observation} 旁夾有一張折疊的現金單據與備存表頁。`;
         hs.observeDetail = `紙頁記載現金項目、登帳狀態及經手人手寫註記。`;
-      } else if (logCaption === '前台訪客簽到簿') {
+      } else if (lk === 'visitor_log') {
+        ev.hotspotStyle = 'paper_visitor_log';
         hs.observation = `${pickedTpl.observation} 檯面擺放著一本裝訂訪客簽到簿冊。`;
         hs.observeDetail = `簿頁依序記載訪客簽到、拜訪對象與櫃檯備註。`;
-      } else if (logCaption) {
+      } else if (lk && lk !== 'personal_note') {
+        ev.hotspotStyle = 'paper_stock_ledger';
         hs.observation = `${pickedTpl.observation} 旁置有一本裝訂登記簿冊。`;
         hs.observeDetail = `簿頁內載有多筆依序登記的盤點紀錄，邊緣留有手寫備註。`;
       } else if (ev.id === 'EV-MOTIVE-DOC') {
+        ev.hotspotStyle = 'paper_torn_memo';
         hs.observation = `${pickedTpl.observation} 旁散落數片被撕開的紙頁。`;
         hs.observeDetail = `紙頁邊緣呈不規則撕裂狀，拼湊後可辨認出內部備忘文字。`;
       } else if (ev.id === 'EV-DECOY-MOTIVE') {
+        ev.hotspotStyle = 'paper_complaint_copy';
         hs.observation = `${pickedTpl.observation} 旁夾有一疊影印函件副本。`;
         hs.observeDetail = `紙面呈影印墨粉質感，邊角微捲，內文為尚未寄出之函件內容。`;
-      } else if (docStyle === 'complaint') {
+      } else if (docStyle === 'complaint' || lk === 'personal_note') {
+        ev.hotspotStyle = 'paper_note';
         hs.observation = `${pickedTpl.observation} 旁留有一張寫有字跡的備忘紙頁。`;
         hs.observeDetail = `紙面留有手寫或列印備忘內容，可收存作為查核線索。`;
       } else {
+        ev.hotspotStyle = 'paper_note';
         hs.observation = `${pickedTpl.observation} 旁留有一份書面便條紙頁。`;
         hs.observeDetail = `紙頁載有可查核之紀錄內容。`;
       }
@@ -5213,6 +5243,71 @@ function buildCaseAttempt(
     recycled_receipt: `${killer.name}挪用 ${prevEventDateIso}（${prevEventWeekday}）印有「${prevEventWeekday}限定餐」與舊批次碼（#D-1）之舊收據，充當案發當晚（${eventDateIso}，${eventWeekday}）${alibiFakeTime} 館外消費的不在場證明。`,
   };
   const trickExplanation = trickExplanationMap[trickSubtype];
+  const mechanismTruthRow = truth.find((t) => t.id === 'T-MECHANISM');
+  const factSheetCharacters: Record<string, CharacterFact> = {};
+  for (const s of suspects) {
+    const surfaceInn = truth.find(
+      (t) => !t.isFake && t.actorId === s.id && t.id !== 'T-MECHANISM' && t.id !== 'T-WITNESS-ACT'
+    );
+    factSheetCharacters[s.id] = {
+      id: s.id,
+      name: s.name,
+      role: s.role,
+      relation: s.relation,
+      roleCategory: s.roleCategory ?? 'staff',
+      isKiller: s.isKiller,
+      isWitness: s.id === witness.id,
+      handedness: s.handedness,
+      heightCm: s.heightCm,
+      spokenAlibiLocation: s.isKiller ? killerAlibiTimelineLocation : surfaceInn?.location ?? otherZone,
+    };
+  }
+  const factSheetEvidence: Record<string, EvidenceFact> = {};
+  for (const ev of evidence) {
+    const isWeaponEv = ev.placementCategory === 'weapon' || ev.id === 'EV-WEAPON' || ev.id.startsWith('EV-DECOY-WEAPON');
+    factSheetEvidence[ev.id] = {
+      id: ev.id,
+      code: ev.code,
+      role: ev.role,
+      ...(ev.ledgerKind ? { ledgerKind: ev.ledgerKind } : {}),
+      ...(ev.hotspotStyle ? { hotspotStyle: ev.hotspotStyle } : {}),
+      ...(ev.samples ? { sampleLocationDescs: ev.samples.map((smp) => smp.locationDesc) } : {}),
+      ...(ev.allowedRoleCategories ? { allowedRoleCategories: [...ev.allowedRoleCategories] } : {}),
+      ...(isWeaponEv ? { isWeapon: true, isDecoyWeapon: Boolean(ev.isDecoyWeapon) } : {}),
+    };
+  }
+  const factSheet: CaseFactSheet = {
+    version: 1,
+    scene: {
+      backgroundId: background,
+      backgroundName: pack.name,
+      areaLabel: pack.areaLabel,
+      orgLabel: pack.orgLabel,
+      crimeZone: pack.crimeZone,
+      secondaryZoneName: pack.secondaryZone,
+      alibiZone,
+      recordUnitName: recordUnit,
+    },
+    characters: factSheetCharacters,
+    trick: {
+      subtype: trickSubtype,
+      label: TRICK_LABELS[trickSubtype],
+      killTime,
+      deathWindow,
+      reportedDeathWindow,
+      alibiFakeTime,
+      mechanismTruthId: mechanismTruthRow?.id ?? 'T-MECHANISM',
+      mechanismLocation: mechanismTruthRow?.location ?? alibiZone,
+      killerAlibiTimelineLocation,
+      killerRebuttal3A: KILLER_REBUTTAL_3A_BY_TRICK[trickSubtype],
+      timelineSupersededByContradictionIds: killerTimelineSupersededByContradictionIds,
+      witnessAlibiLine: witnessDialogue.alibi,
+      witnessHintLine: witnessDialogue.witnessHint,
+      witnessChipReply: witnessDialogue.chipReply,
+      witnessUpdatedLine: witnessDialogue.updatedLine,
+    },
+    evidence: factSheetEvidence,
+  };
 
   return {
     seed: seed.toUpperCase(),
@@ -5268,6 +5363,7 @@ function buildCaseAttempt(
     evidence,
     hotspots,
     contradictionPairs,
+    factSheet,
     solution: {
       killerId: killer.id,
       motiveCategory: killer.motiveCategory,
