@@ -1,6 +1,7 @@
 import { ActiveSession, CaseData } from '../types/game';
 import { buildCategorizedTopics } from '../utils/interrogationBuilder';
 import { BACKGROUND_PACKS } from './backgrounds';
+import { hasMotiveTopic } from './motiveLetters';
 
 export type LintSeverity = 'error' | 'warn';
 
@@ -200,6 +201,17 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
           `EV-CHIP 檢視卡採集地點「${chipEv.chipView.capturedPlace}」與實際熱點「${hs.label}」不符`,
           'EV-CHIP'
         );
+      }
+      if (chipEv.cardStyle === 'door_mag') {
+        const doorText = `${hs.label} ${hs.observation}`.replace(/(?:未設|無|不具)[^，。；]*/g, '');
+        if (!chipEv.title.includes(hs.label) || /讀卡|門禁|電子|密碼|感應門|感應器面板|晶片/.test(doorText)) {
+          push(
+            'LOC_CHIP_MATCHES_HOTSPOT',
+            'error',
+            `無讀卡之消防門紀錄放置於不相符的熱點「${hs.label}」：「${hs.observation}」`,
+            'EV-CHIP'
+          );
+        }
       }
       for (const otherHs of caseData.hotspots) {
         if (otherHs.id === hs.id) continue;
@@ -602,6 +614,22 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
       `嫌疑人署名之投訴函 EV-DECOY-MOTIVE 含不協調之第三人稱或當晚詞語`,
       'EV-DECOY-MOTIVE'
     );
+  }
+
+  if (!caseData.isTutorial) {
+    for (const doc of [motiveDoc, decoyMotiveDoc]) {
+      const owner = doc?.supportsMotiveOf?.[0] ? suspectMap.get(doc.supportsMotiveOf[0]) : undefined;
+      if (!doc || !owner) continue;
+      const body = (doc.data.reportBody ?? []).join(' ');
+      if (!hasMotiveTopic(owner.motiveDetail) || body.includes(owner.motiveDetail)) {
+        push(
+          'TEXT_NO_VICTIM_SELF_REF',
+          'error',
+          `${doc.id} 未以書信口吻轉述動機：「${owner.motiveDetail}」`,
+          doc.id
+        );
+      }
+    }
   }
 
   // 15. TEXT_MOTIVE_CATEGORY_MATCH (warn — intentionally non-blocking)
