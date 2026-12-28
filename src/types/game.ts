@@ -286,6 +286,7 @@ export interface ContradictionPair {
   evidenceAId: string;
   evidenceBId: string;
   correctReason: ConflictReason;
+  acceptedReasons?: ConflictReason[];
   targetSuspectId: string;
   sourceFakeTruthId: string;
   requiresLabOnA?: boolean;

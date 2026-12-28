@@ -39,6 +39,18 @@ function parseCnDateToIso(raw: string): string | null {
   return isoM ? isoM[1] : null;
 }
 
+function addDaysToIso(isoDate: string, deltaDays: number): string {
+  const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return isoDate;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + deltaDays);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function isoToShortSlash(isoDate: string): string {
+  const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[2]}/${m[3]}` : isoDate;
+}
+
 function isExternalVisitor(relation: string): boolean {
   return /前伴侶|合作|朋友|客戶|供應商|投資|家屬|親友|鄰居|記者|顧問|律師/.test(relation);
 }
@@ -730,6 +742,175 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
       `EV-WEAPON 未化驗前 reportBody 含劇透或定性推論字樣`,
       'EV-WEAPON'
     );
+  }
+
+  // 18. TIME_TIMELINE_DATE_MATCHES_START (error) — every timeline node's dateLabel & sortMinutes match its displayed start time
+  const killStartMin = parseOvernightMin(caseData.killTime ?? '');
+  const baseCaseDate = caseData.caseDate ?? '';
+  const day0Iso =
+    baseCaseDate && killStartMin !== null && killStartMin >= 1440
+      ? addDaysToIso(baseCaseDate, -1)
+      : baseCaseDate;
+  const expectedSlashForOvernight = (min: number) =>
+    day0Iso ? isoToShortSlash(min >= 1440 ? addDaysToIso(day0Iso, 1) : day0Iso) : '';
+
+  for (const ev of caseData.evidence) {
+    for (const evt of ev.timelineEvents ?? []) {
+      if (!evt.dateLabel || !/^\d{2}\/\d{2}$/.test(evt.dateLabel)) {
+        push(
+          'TIME_TIMELINE_DATE_MATCHES_START',
+          'error',
+          `時間軸節點 ${evt.id} (${ev.id}) 缺少標準 MM/DD 日期標籤：${evt.dateLabel ?? '空'}`,
+          evt.id
+        );
+        continue;
+      }
+      if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(evt.time)) {
+        push(
+          'TIME_TIMELINE_DATE_MATCHES_START',
+          'error',
+          `時間軸節點 ${evt.id} (${ev.id}) time 欄位夾帶完整日期「${evt.time}」，應拆至 dateLabel`,
+          evt.id
+        );
+        continue;
+      }
+      const tmMatch = evt.time.match(/^(\d{2}:\d{2})(?:–(\d{2}:\d{2}))?$/);
+      if (tmMatch) {
+        const startMin = parseOvernightMin(tmMatch[1]);
+        if (startMin !== null) {
+          const summaryDateMatch = evt.summary.match(/(\d{4}-\d{2}-\d{2})/);
+          const isExplicitHistoricalDate =
+            summaryDateMatch && isoToShortSlash(summaryDateMatch[1]) === evt.dateLabel;
+          if (!isExplicitHistoricalDate) {
+            const expectedSlash = expectedSlashForOvernight(startMin);
+            if (expectedSlash && evt.dateLabel !== expectedSlash) {
+              push(
+                'TIME_TIMELINE_DATE_MATCHES_START',
+                'error',
+                `時間軸節點 ${evt.id} (${ev.id}) 顯示開始時間 ${tmMatch[1]} 應屬 ${expectedSlash}，但 dateLabel 標示為 ${evt.dateLabel}`,
+                evt.id
+              );
+            }
+            if (Math.abs(evt.sortMinutes - startMin) > 2) {
+              push(
+                'TIME_TIMELINE_DATE_MATCHES_START',
+                'error',
+                `時間軸節點 ${evt.id} (${ev.id}) sortMinutes (${evt.sortMinutes}) 與開始時間 ${tmMatch[1]} (${startMin}) 不一致`,
+                evt.id
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 19. LOC_TIMELINE_MATCHES_EVIDENCE (error) — timeline node actor/location must match evidence scope & rows
+  if (!caseData.isTutorial) {
+    const bgPack = BACKGROUND_PACKS[caseData.background];
+    const knownZones = Array.from(
+      new Set(
+        [
+          caseData.crimeZone,
+          caseData.alibiZone,
+          caseData.secondaryZoneName,
+          ...(bgPack?.alibiZones ?? []),
+        ].filter(Boolean)
+      )
+    );
+    const matchZone = (txt: string) =>
+      knownZones.find((z) => txt === z || txt.startsWith(z)) ??
+      knownZones.find((z) => txt.includes(z));
+
+    for (const ev of caseData.evidence) {
+      const chipScopeMeta =
+        ev.data.metaFields?.find((m) => /^(設備範圍|設備位置)$/.test(m.label))?.value ?? '';
+      const rowsText = (ev.data.rows ?? []).map((r) => r.join(' ')).join(' ');
+      const zonesInRows = knownZones.filter((z) => rowsText.includes(z));
+
+      for (const evt of ev.timelineEvents ?? []) {
+        const locZone = matchZone(evt.location);
+        const actorZone = matchZone(evt.actor);
+        if (locZone && actorZone && locZone !== actorZone) {
+          push(
+            'LOC_TIMELINE_MATCHES_EVIDENCE',
+            'error',
+            `時間軸節點 ${evt.id} (${ev.id}) 主體「${evt.actor}」與地點「${evt.location}」跨區衝突`,
+            evt.id
+          );
+        }
+        if (
+          ev.id === 'EV-CHIP' &&
+          evt.layer !== 'revised' &&
+          !evt.requiresLab &&
+          locZone &&
+          zonesInRows.length > 0 &&
+          !zonesInRows.includes(locZone) &&
+          (!chipScopeMeta || !chipScopeMeta.includes(locZone))
+        ) {
+          push(
+            'LOC_TIMELINE_MATCHES_EVIDENCE',
+            'error',
+            `EV-CHIP 表面時間軸節點 ${evt.id} 地點「${evt.location}」與證物表／設備範圍（${zonesInRows.join('、')}）不符`,
+            evt.id
+          );
+        }
+      }
+    }
+  }
+
+  // 20. TEXT_WITNESS_NO_PRECONFRONT_SPOILER (error) — pre-confrontation -WIT cannot leak M-01 reveal or contradict updatedAlibiLine
+  if (!caseData.isTutorial && witness) {
+    const witCard = evidenceMap.get('EV-T-INN-0-WIT');
+    const witQuote = witCard?.data.quote ?? '';
+    if (/開咗暖風|電子溫度計|限定餐|對話紀錄|相片交俾你|鞋印|門栓/.test(witQuote)) {
+      push(
+        'TEXT_WITNESS_NO_PRECONFRONT_SPOILER',
+        'error',
+        `證人未對質口供 EV-T-INN-0-WIT 提前劇透 M-01 核心內容：「${witQuote.slice(0, 40)}」`,
+        'EV-T-INN-0-WIT'
+      );
+    }
+    if (/之前怕多事冇主動講|頭先唔敢講|之前冇講/.test(witness.updatedAlibiLine)) {
+      const shared = findSharedCjkToken(witQuote, witness.updatedAlibiLine);
+      if (shared && shared.length >= 4) {
+        push(
+          'TEXT_WITNESS_NO_PRECONFRONT_SPOILER',
+          'error',
+          `證人對質後台詞聲稱「之前沒講」，卻重複未對質口供已說過之「${shared}」`,
+          witness.id
+        );
+      }
+    }
+  }
+
+  // 21. CONTRADICTION_REASON_LOGICAL (error) — temporal shifts must accept spacetime, acceptedReasons must include correctReason
+  const validReasons = new Set(['spacetime', 'physical', 'cognition']);
+  for (const cp of caseData.contradictionPairs) {
+    const accepted =
+      cp.acceptedReasons && cp.acceptedReasons.length > 0
+        ? cp.acceptedReasons
+        : [cp.correctReason];
+    if (!accepted.includes(cp.correctReason) || accepted.some((r) => !validReasons.has(r))) {
+      push(
+        'CONTRADICTION_REASON_LOGICAL',
+        'error',
+        `矛盾組合 ${cp.id} 之 acceptedReasons 設定無效或遺漏主類型 ${cp.correctReason}`,
+        cp.id
+      );
+    }
+    const text = `${cp.title} ${cp.clashLine} ${cp.detailLine}`;
+    if (
+      /死亡窗口.*前移|窗口前移|時間偏移|早於宣稱|跨區.*不可能|步行耗時|僅需.*分鐘/.test(text) &&
+      !accepted.includes('spacetime')
+    ) {
+      push(
+        'CONTRADICTION_REASON_LOGICAL',
+        'error',
+        `矛盾組合 ${cp.id} 內容明確涉及時序／窗口偏移，但未容許選取 spacetime（時空矛盾）`,
+        cp.id
+      );
+    }
   }
 
   const errorCount = issues.filter((i) => i.severity === 'error').length;

@@ -1126,7 +1126,11 @@ export function App() {
       };
     }
 
-    if (pair.correctReason !== reason) {
+    const acceptedReasons =
+      pair.acceptedReasons && pair.acceptedReasons.length > 0
+        ? pair.acceptedReasons
+        : [pair.correctReason];
+    if (!acceptedReasons.includes(reason)) {
       return {
         ok: false,
         error: '方向正確，這兩份證據確實存在衝突，但所選「矛盾類型」與衝突性質不符，請重新判斷是時空、物理還是認知矛盾。',

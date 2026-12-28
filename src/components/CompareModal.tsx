@@ -6,7 +6,7 @@ import { EvidenceCard } from './EvidenceCard';
 
 const CONFLICT_REASONS: { id: ConflictReason; label: string; desc: string }[] = [
   { id: 'spacetime', label: '時空矛盾', desc: '時間偏移、跨區耗時不可能，或兩地紀錄互斥' },
-  { id: 'physical', label: '物理矛盾', desc: '實測人數、序號、指紋或跡痕與表面紀錄不符' },
+  { id: 'physical', label: '物理矛盾', desc: '物件痕跡、環境條件、序號或生理特徵與表面紀錄不符' },
   { id: 'cognition', label: '認知矛盾', desc: '當事人說辭隱瞞或扭曲已知事實／他人操作' },
 ];
 

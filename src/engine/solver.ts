@@ -317,6 +317,16 @@ export function solveCase(caseData: CaseData): SolverReport {
     if (!validReasons.has(cp.correctReason)) {
       errors.push(`Contradiction ${cp.id} has invalid reason ${cp.correctReason}`);
     }
+    if (cp.acceptedReasons) {
+      if (!cp.acceptedReasons.includes(cp.correctReason)) {
+        errors.push(`Contradiction ${cp.id} acceptedReasons missing primary correctReason ${cp.correctReason}`);
+      }
+      for (const r of cp.acceptedReasons) {
+        if (!validReasons.has(r)) {
+          errors.push(`Contradiction ${cp.id} has invalid acceptedReason ${r}`);
+        }
+      }
+    }
   }
 
   // 10. Audit invariants: zero deathWindowSceneRecord, unique continuous sample IDs, zero unquoted 係由 in system texts

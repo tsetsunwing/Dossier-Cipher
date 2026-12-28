@@ -371,7 +371,7 @@ export function buildTutorialCase(): CaseData {
             id: 'TL-TR-DEATH',
             dateLabel: todayShort,
             time: '22:05–22:15',
-            sortMinutes: 22 * 60 + 10,
+            sortMinutes: 22 * 60 + 5,
             actor: '死者 鄭宏達',
             location: '董事辦公室',
             summary: '法醫推估死亡時間窗（後枕部鈍器重創）',

@@ -15,6 +15,7 @@ import {
   RelationshipEdge,
   SuspectPersonality,
   SuspectProfile,
+  TimelineEventEntry,
   TrickSubtype,
   TruthEvent,
   WeaponDisposition,
@@ -31,6 +32,7 @@ import {
   SURNAMES,
 } from './backgrounds';
 import { complaintLine, victimMemoLine } from './motiveLetters';
+import { lintCaseNarrative } from './narrativeLinter';
 import { SeededRng } from './prng';
 import { solveCase } from './solver';
 import {
@@ -255,6 +257,50 @@ function fmtFormalDateTime(totalMinutes: number, baseOffset = 0): string {
 
 function fmtFormalWindow(startMinutes: number, endMinutes: number, baseOffset = 0): string {
   return `${dateCnForMin(startMinutes, baseOffset)} ${fmtTime(startMinutes)}–${fmtTime(endMinutes)}`;
+}
+
+function makePointTimeline(spec: {
+  id: string;
+  minutes: number;
+  dateOffsetDays?: number;
+  actor: string;
+  location: string;
+  summary: string;
+  sourceCode: string;
+  kind: TimelineEventEntry['kind'];
+  requiresLab?: boolean;
+  layer?: TimelineEventEntry['layer'];
+  supersededByEvidenceId?: string;
+}): TimelineEventEntry {
+  const { minutes, dateOffsetDays = 0, ...rest } = spec;
+  return {
+    ...rest,
+    dateLabel: shortSlashDateForMin(minutes, dateOffsetDays),
+    time: fmtTime(minutes),
+    sortMinutes: minutes,
+  };
+}
+
+function makeWindowTimeline(spec: {
+  id: string;
+  startMin: number;
+  endMin: number;
+  actor: string;
+  location: string;
+  summary: string;
+  sourceCode: string;
+  kind: TimelineEventEntry['kind'];
+  requiresLab?: boolean;
+  layer?: TimelineEventEntry['layer'];
+  supersededByEvidenceId?: string;
+}): TimelineEventEntry {
+  const { startMin, endMin, ...rest } = spec;
+  return {
+    ...rest,
+    dateLabel: shortSlashDateForMin(startMin),
+    time: `${fmtTime(startMin)}–${fmtTime(endMin)}`,
+    sortMinutes: startMin,
+  };
 }
 
 function makePortrait(
@@ -782,11 +828,10 @@ function buildCaseAttempt(
     sourceTruthId: 'T-KILL',
     sourceKind: 'scene_intro',
     timelineEvents: [
-      {
+      makeWindowTimeline({
         id: 'TL-DEATH',
-        dateLabel: shortSlashDateForMin(isTempShift ? killMin + 25 : killMin),
-        time: reportedDeathWindow,
-        sortMinutes: isTempShift ? killMin + 25 : killMin,
+        startMin: reportedDeathStartMin,
+        endMin: reportedDeathEndMin,
         actor: `死者 ${victimName}`,
         location: pack.crimeZone,
         summary: isTempShift
@@ -800,7 +845,7 @@ function buildCaseAttempt(
         kind: 'forensic',
         layer: isTempShift ? 'surface' : undefined,
         supersededByEvidenceId: isTempShift ? 'EV-CHIP' : undefined,
-      },
+      }),
     ],
     data: {
       reportCode: `MED-${rng.int(200, 899)}`,
@@ -1954,11 +1999,10 @@ function buildCaseAttempt(
           sourceCode: 'P-02',
           kind: 'record',
         },
-        {
+        makeWindowTimeline({
           id: 'TL-CHIP-RAW',
-          dateLabel: shortSlashDateForMin(alibiFakeMin),
-          time: `${loopStart}–${alibiFakeTime}`,
-          sortMinutes: alibiFakeMin,
+          startMin: alibiFakeMin - 12,
+          endMin: alibiFakeMin,
           actor: `${alibiZone}監控畫面`,
           location: alibiZone,
           summary: `表面連續片段顯示${alibiZone}內維持活動影像`,
@@ -1966,7 +2010,7 @@ function buildCaseAttempt(
           kind: 'record',
           layer: 'surface',
           supersededByEvidenceId: 'EV-CHIP',
-        },
+        }),
         {
           id: 'TL-CHIP-S3',
           dateLabel: shortSlashDateForMin(discoveryMin),
@@ -2056,6 +2100,7 @@ function buildCaseAttempt(
         evidenceAId: evKillerAlibiTestimony.id,
         evidenceBId: evChip.id,
         correctReason: 'physical',
+        acceptedReasons: ['physical', 'spacetime'],
         targetSuspectId: killer.id,
         sourceFakeTruthId: 'T-FAKE-ALIBI',
         requiresLabOnB: true,
@@ -2095,33 +2140,28 @@ function buildCaseAttempt(
       isPhysical: true,
       needsLabForClue: true,
       timelineEvents: [
-        {
+        makePointTimeline({
           id: 'TL-CHIP-S1',
-          dateLabel: shortSlashDateForMin(killMin - 10),
-          time: fmtTime(killMin - 10),
-          sortMinutes: killMin - 10,
-          actor: `${otherZone}溫控`,
-          location: otherZone,
+          minutes: killMin - 10,
+          actor: `${pack.crimeZone}溫控`,
+          location: pack.crimeZone,
           summary: `溫控模組記錄${pack.crimeZone}基準室溫維持 22.0°C`,
           sourceCode: 'P-02',
           kind: 'record',
-        },
-        {
+        }),
+        makePointTimeline({
           id: 'TL-CHIP-S2',
-          dateLabel: shortSlashDateForMin(discoveryMin),
-          time: discoveryTime,
-          sortMinutes: discoveryMin,
+          minutes: discoveryMin,
           actor: `${pack.crimeZone}溫控`,
           location: pack.crimeZone,
           summary: '發現現場時表面顯示回復 22.5°C',
           sourceCode: 'P-02',
           kind: 'record',
-        },
-        {
+        }),
+        makeWindowTimeline({
           id: 'TL-CHIP-LAB',
-          dateLabel: shortSlashDateForMin(killMin),
-          time: deathWindow,
-          sortMinutes: killMin,
+          startMin: killMin - 5,
+          endMin: killMin + 5,
           actor: '環境溫控修正',
           location: pack.crimeZone,
           summary: `室溫於 ${heatStart} 後上升 +${tempRiseC}°C（由 22.0°C 升至 ${(22 + Number(tempRiseC)).toFixed(1)}°C）；依實測曲線重算死亡窗口為 ${deathWindow}`,
@@ -2129,7 +2169,7 @@ function buildCaseAttempt(
           kind: 'forensic',
           requiresLab: true,
           layer: 'revised',
-        },
+        }),
       ],
       labResult: {
         summary: `已提取${pack.crimeZone}當晚室溫曲線。初報採用基準室溫 22.0°C，推估死亡窗口為 ${reportedDeathWindow}；實測於 ${heatStart} 由 22.0°C 升至 ${(22 + Number(tempRiseC)).toFixed(1)}°C（+${tempRiseC}°C），冷卻因而放緩，窗口前移至 ${deathWindow}。`,
@@ -2195,12 +2235,13 @@ function buildCaseAttempt(
         evidenceAId: evKillerAlibiTestimony.id,
         evidenceBId: evChip.id,
         correctReason: 'physical',
+        acceptedReasons: ['physical', 'spacetime'],
         targetSuspectId: killer.id,
         sourceFakeTruthId: 'T-FAKE-ALIBI',
         requiresLabOnB: true,
         title: `矛盾發現：環境升溫 +${tempRiseC}°C 改變死亡窗口`,
         clashLine: `${killer.name}以初報死亡窗口（${reportedDeathWindow}）作為不在場證明依據，但溫控日誌證實室溫於 ${heatStart} 異常升高，修正後窗口前移至 ${deathWindow}。`,
-        detailLine: '初報採標準室溫 22.0°C 推估，與實測環境條件不符。',
+        detailLine: '初報採標準室溫 22.0°C 推估，與實測環境條件不符，導致死亡時間窗口前移。',
         derivedCardId: 'CX-1',
       },
       {
@@ -2208,6 +2249,7 @@ function buildCaseAttempt(
         evidenceAId: evKillerAlibiTestimony.id,
         evidenceBId: evWitnessReveal.id,
         correctReason: 'spacetime',
+        acceptedReasons: ['spacetime', 'physical'],
         targetSuspectId: killer.id,
         sourceFakeTruthId: 'T-FAKE-ALIBI',
         title: `矛盾發現：異常升溫發生時間早於宣稱在場時刻`,
@@ -2234,18 +2276,17 @@ function buildCaseAttempt(
       isPhysical: true,
       needsLabForClue: true,
       timelineEvents: [
-        {
+        makePointTimeline({
           id: 'TL-CHIP-LAB',
-          time: killTime,
-          sortMinutes: killMin,
+          minutes: killMin,
           actor: '消防防火門磁力紀錄',
-          location: '服務通道捷徑',
+          location: '後勤服務通道消防門',
           summary: `無讀卡通道於 ${fmtTime(killMin - 1)} 被推開 ${openSec} 秒；實測通道往返${alibiZone}與${pack.crimeZone}僅需 1 分 40 秒`,
           sourceCode: 'P-02',
           kind: 'forensic',
           requiresLab: true,
           layer: 'revised',
-        },
+        }),
       ],
       labResult: {
         summary: '已提取防火門磁力啟閉秒數及兩區距離實測表（註：防火門並無身份識別晶片），請自行與宣稱之移動耗時核對。',
@@ -2325,6 +2366,7 @@ function buildCaseAttempt(
         evidenceAId: evKillerAlibiTestimony.id,
         evidenceBId: evWitnessReveal.id,
         correctReason: 'physical',
+        acceptedReasons: ['physical', 'spacetime'],
         targetSuspectId: killer.id,
         sourceFakeTruthId: 'T-FAKE-ALIBI',
         title: `矛盾發現：後樓梯新鮮鞋印推翻耗時不在場主張`,
@@ -2349,10 +2391,9 @@ function buildCaseAttempt(
       isPhysical: true,
       needsLabForClue: true,
       timelineEvents: [
-        {
+        makePointTimeline({
           id: 'TL-CHIP-LAB',
-          time: alibiFakeTime,
-          sortMinutes: alibiFakeMin,
+          minutes: alibiFakeMin,
           actor: '纖維與身形鑑識',
           location: alibiZone,
           summary: `對照顯示走廊刮落纖維屬 ${witness.heightCm} cm ± 2／${witness.handedness === 'left' ? '左側' : '右側'}袖口磨損之混紡外套`,
@@ -2360,7 +2401,7 @@ function buildCaseAttempt(
           kind: 'forensic',
           requiresLab: true,
           layer: 'revised',
-        },
+        }),
       ],
       labResult: {
         summary: '已提取外套袖口纖維成分、門側觸碰高度及施力慣用手分析，請自行與各嫌疑人基本檔案（身高／慣用手）核對。',
@@ -2462,10 +2503,9 @@ function buildCaseAttempt(
       isPhysical: true,
       needsLabForClue: true,
       timelineEvents: [
-        {
+        makePointTimeline({
           id: 'TL-CHIP-RAW',
-          time: `${dateIsoForMin(alibiFakeMin)} ${alibiFakeTime}`,
-          sortMinutes: alibiFakeMin,
+          minutes: alibiFakeMin,
           actor: `死者 ${victimName} 裝置`,
           location: '通訊紀錄',
           summary: `表面顯示死者帳號於 ${dateIsoForMin(alibiFakeMin)} ${alibiFakeTime} 送出短訊`,
@@ -2473,11 +2513,10 @@ function buildCaseAttempt(
           kind: 'record',
           layer: 'surface',
           supersededByEvidenceId: 'EV-CHIP',
-        },
-        {
+        }),
+        makePointTimeline({
           id: 'TL-CHIP-LAB',
-          time: `${dateIsoForMin(killMin)} ${killTime}`,
-          sortMinutes: killMin,
+          minutes: killMin,
           actor: '裝置底層觸控日誌',
           location: pack.crimeZone,
           summary: `最後一次實體觸控解鎖為 ${dateIsoForMin(killMin - 3)} ${fmtTime(killMin - 3)}；${dateIsoForMin(killMin + 2)} ${fmtTime(killMin + 2)} 建立雲端排程草稿，${dateIsoForMin(alibiFakeMin)} ${alibiFakeTime} 由排程自動送出`,
@@ -2485,7 +2524,7 @@ function buildCaseAttempt(
           kind: 'forensic',
           requiresLab: true,
           layer: 'revised',
-        },
+        }),
       ],
       labResult: {
         summary: '已還原死者裝置的實體觸控與雲端自動送出對照紀錄，請自行比對表面短訊日期與時間。',
@@ -2550,6 +2589,7 @@ function buildCaseAttempt(
         evidenceAId: evKillerAlibiTestimony.id,
         evidenceBId: evChip.id,
         correctReason: 'cognition',
+        acceptedReasons: ['cognition', 'spacetime'],
         targetSuspectId: killer.id,
         sourceFakeTruthId: 'T-FAKE-ALIBI',
         requiresLabOnB: true,
@@ -2681,6 +2721,7 @@ function buildCaseAttempt(
         evidenceAId: evKillerAlibiTestimony.id,
         evidenceBId: evChip.id,
         correctReason: 'physical',
+        acceptedReasons: ['physical', 'spacetime'],
         targetSuspectId: killer.id,
         sourceFakeTruthId: 'T-FAKE-ALIBI',
         requiresLabOnB: true,
@@ -2719,10 +2760,9 @@ function buildCaseAttempt(
       isPhysical: true,
       needsLabForClue: true,
       timelineEvents: [
-        {
+        makePointTimeline({
           id: 'TL-CHIP-RAW1',
-          time: alibiFakeTime,
-          sortMinutes: alibiFakeMin,
+          minutes: alibiFakeMin,
           actor: killer.name,
           location: alibiZone,
           summary: `系統記錄${killer.name}之${pack.cardLabel}於${alibiZone}刷卡`,
@@ -2730,11 +2770,10 @@ function buildCaseAttempt(
           kind: 'record',
           layer: 'surface',
           supersededByEvidenceId: 'EV-CHIP',
-        },
-        {
+        }),
+        makePointTimeline({
           id: 'TL-CHIP-RAW2',
-          time: cloneSwipeTime,
-          sortMinutes: alibiFakeMin + 2,
+          minutes: alibiFakeMin + 2,
           actor: killer.name,
           location: pack.crimeZone,
           summary: `門禁系統記錄同一登記卡主於${pack.crimeZone}刷卡`,
@@ -2742,11 +2781,10 @@ function buildCaseAttempt(
           kind: 'record',
           layer: 'surface',
           supersededByEvidenceId: 'EV-CHIP',
-        },
-        {
+        }),
+        makePointTimeline({
           id: 'TL-CHIP-LAB',
-          time: alibiFakeTime,
-          sortMinutes: alibiFakeMin,
+          minutes: alibiFakeMin,
           actor: 'UID 審計讀取',
           location: alibiZone,
           summary: `實測讀取序號 ${killerFakeSerial}，與發卡正本 ${serialMap[killer.id]} 末碼及金鑰欄位不符（另兩區步行至少需 7 分鐘）`,
@@ -2754,7 +2792,7 @@ function buildCaseAttempt(
           kind: 'forensic',
           requiresLab: true,
           layer: 'revised',
-        },
+        }),
       ],
       labResult: {
         summary: '已讀取各筆感應卡號與發卡名冊，請逐字核對「實測 UID」與「發卡正本 UID」（兩區實際步行需時 7–9 分鐘）。',
@@ -3430,16 +3468,16 @@ function buildCaseAttempt(
       : '';
   const witnessReplyRelation = `${baseWitnessRel}；${witnessPeerMention}${motiveHearsayLine(killer)}」`;
   const witnessAnomalyHintMap: Record<TrickSubtype, string> = {
-    clock_tamper: `「我離開前望過一眼，覺得${alibiZone}個${recordUnit}顯示嘅時間好似快過我手機少少，但冇特別在意。」`,
+    clock_tamper: `「我離開前經過${alibiZone}望過一眼，個${recordUnit}顯示好似同手機時間有啲出入，但嗰陣趕住處理私事冇理。」`,
     proxy_checkin: '「……唔好意思，嗰晚啲事我唔想惹麻煩，唔好再問咁多得唔得？」',
-    delayed_device: `「嗰陣行經${alibiZone}覺得裡面全黑，淨係得部終端機無端端自己閃燈。」`,
-    forged_access: `「我離開之前好似見過${alibiZone}個門禁燈連閃咗兩下，但冇行近睇。」`,
-    loop_recording: '「嗰晚我好似聽見廣播報時聲有少少怪，而且空調聲中間停咗一陣，總覺得唔太尋常。」',
-    death_time_shift: `「經過${pack.crimeZone}門外嗰陣覺得特別悶熱，似係開咗暖風或者冷氣熄咗，同平時好唔同。」`,
-    secret_route: '「我好似聽到後樓梯道防火門有人急速推開過一下，仲好快冇晒聲。」',
+    delayed_device: `「嗰陣行經${alibiZone}出面見門內黑鼆鼆，只係隱約閃過一下螢幕光，我趕住走冇留神。」`,
+    forged_access: `「我離開之前好似見過${alibiZone}個門禁燈閃過一下，但嗰陣忙住私事冇行近睇。」`,
+    loop_recording: '「嗰晚臨走前走廊機電聲同平時節奏好似有少少唔同，中間仲突然靜咗一陣，我唔太肯定幾點。」',
+    death_time_shift: '「嗰晚行經樓層走廊總覺得空氣有啲翳焗唔流通，風口亦似停咗陣，但當時趕時間冇細查。」',
+    secret_route: '「我行經後廊嗰陣隱約聽到安全門急促響過一下，但轉過去睇已經靜晒。」',
     double_decoy: '「逆光嗰陣見過個著同款深色外套嘅背影，但身形同走路姿勢好似有少少怪，我唔敢肯定係邊個。」',
-    staged_discovery: `「我係收到${victimName}嘅短訊，但行過去敲門完全冇人應，入面仲靜到好詭異。」`,
-    recycled_receipt: `「當晚（${eventWeekday}）我去買嘢飲，間小館明明只賣常規菜單，唔記得有咩${prevEventWeekday}限定餐呀。」`,
+    staged_discovery: `「我當晚手機收過${victimName}一條簡短訊息，但行近房門總覺得入面靜到好唔尋常。」`,
+    recycled_receipt: `「當晚我去過鄰街買嘢飲，總覺得門口餐牌同平時${eventWeekday}見到嗰套有少少唔同，但要睇返相先敢講實。」`,
   };
   const witnessReplyWitness = witnessAnomalyHintMap[trickSubtype];
   const witnessInnIdx = Math.max(0, innocents.findIndex((s) => s.id === witness.id));
@@ -3534,14 +3572,14 @@ function buildCaseAttempt(
   const witnessUpdatedMap: Record<TrickSubtype, string> = {
     clock_tamper: `「既然你查到我當晚偷走去處理私事，我都無謂再隱瞞……我當時影低咗一張連背景時鐘嘅相，你睇下係咪有關。」`,
     proxy_checkin: `「算啦，唔瞞你喇……我怕借卡幫人打卡俾公司追究，所以頭先唔敢認。${alibiFakeTime} 張卡確實係我幫${killer.name}代拍，對話紀錄喺度。」`,
-    delayed_device: `「既然你查到我當晚經過走廊，我交出當時拍到${alibiZone}無人燈全黑嘅原圖，你自己睇下。」`,
+    delayed_device: `「既然你查到我當晚經過走廊，我交出當時拍到${alibiZone}無人開燈嘅相片原圖，你自己睇下。」`,
     forged_access: `「既然你查到我當晚偷走去處理私事，我都無謂再隱瞞……我怕俾人知先唔敢主動交出走廊張相，其實當時剛巧拍到${pack.crimeZone}門外嘅畫面。」`,
-    loop_recording: `「唔瞞你喇，我嗰陣行過走廊有即時發訊息講起冷氣突然停咗同廣播報時，時間紀錄喺度。」`,
-    death_time_shift: `「好啦，我之前怕多事冇主動講——我經過覺得間房異常悶熱，順手拍咗走廊電子溫度計，相片交俾你。」`,
-    secret_route: `「唔再收埋喇，嗰晚我聽到後樓梯防火門急促響過，影咗張鞋印同門栓未歸位嘅相，你自己對下。」`,
+    loop_recording: `「既然你查到嗰陣嘅異常，我都坦白講——我當時行過走廊其實有即時發訊息記低停冷氣同廣播報時，時間紀錄喺度。」`,
+    death_time_shift: `「見你已經查到溫控紀錄，我都唔隱瞞——嗰晚經過${pack.crimeZone}門外確實覺得熱浪撲面，我怕出事順手影低咗走廊電子溫度計，相片交俾你。」`,
+    secret_route: `「唔再收埋喇，嗰晚我聽到後樓梯防火門急促響過之後行近望過，影咗張鞋印同門栓未歸位嘅相，你自己對下。」`,
     double_decoy: `「其實我手機仲有連拍清晰角度，重新放大睇返個背影身形同${witness.handedness === 'left' ? '左手' : '右手'}拎袋，唔似原本以為嗰個人，原圖交俾你。」`,
-    staged_discovery: `「我收到嗰條短訊同一分鐘敲門其實完全冇人應，我當時留咗段對話紀錄，你參考下。」`,
-    recycled_receipt: `「唔好意思頭先怕惹事冇講盡——我當晚喺商戶門口影咗街景同餐牌相，當晚只賣${eventWeekday}常規菜單，根本冇${prevEventWeekday}限定餐。」`,
+    staged_discovery: `「唔再隱瞞喇，其實我收到短訊同一分鐘就敲過門，入面完全冇人應，當時嘅對話紀錄喺度，你參考下。」`,
+    recycled_receipt: `「唔好意思頭先唔敢講實——我當晚喺商戶門口順手影咗街景同牌價相，畫面寫明當晚只賣${eventWeekday}常規菜單，根本冇${prevEventWeekday}限定餐。」`,
   };
   const witnessKeyMap: Record<TrickSubtype, string> = {
     clock_tamper: `「你出示嘅校時晶片顯示讀卡機時鐘同主伺服器唔一致。呢份紀錄我睇過，表面刷卡時間唔可以照單全收。」`,
@@ -3857,16 +3895,15 @@ function buildCaseAttempt(
       isPhysical: true,
       needsLabForClue: false,
       timelineEvents: [
-        {
+        makePointTimeline({
           id: `TL-NOISE-${i + 1}`,
-          time: noiseTime,
-          sortMinutes: noiseMin,
+          minutes: noiseMin,
           actor: owner.name,
           location: n.location,
           summary: `消費紀錄：${n.merchant}（${n.item}）`,
           sourceCode: `N-0${i + 1}`,
           kind: 'record',
-        },
+        }),
       ],
       labResult: {
         summary: '熱感紙／一般憑證未見塗改痕跡，交易時間與明細已完整保留。',
@@ -4953,7 +4990,8 @@ export function generateVerifiedCaseV3(
       nameTheme,
     };
     const report = solveCase(candidate);
-    if (report.pass) {
+    const lintReport = lintCaseNarrative(candidate);
+    if (report.pass && lintReport.pass) {
       return candidate;
     }
     const coreChecksOk =
@@ -4965,9 +5003,10 @@ export function generateVerifiedCaseV3(
       report.checks.apBudgetOk &&
       report.checks.fourSlotRejectsGuess &&
       report.checks.semanticHotspotMatch;
-    if (coreChecksOk && report.errors.length < bestFallbackErrors) {
+    const combinedErrors = report.errors.length + lintReport.errorCount;
+    if (coreChecksOk && combinedErrors < bestFallbackErrors) {
       bestFallback = candidate;
-      bestFallbackErrors = report.errors.length;
+      bestFallbackErrors = combinedErrors;
     }
   }
   return (
