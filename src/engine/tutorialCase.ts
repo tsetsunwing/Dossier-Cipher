@@ -551,7 +551,7 @@ export function buildTutorialCase(): CaseData {
         title: '機房門禁讀卡終端晶片',
         subtitle: '走廊門禁機 · 可讀寫裝置',
         description:
-          '從走廊機房讀卡機拆出之儲存晶片。下表為表面刷卡進出清單；內嵌的「終端校時紀錄」須送交政府化驗所讀取。',
+          '從走廊門禁機拆出之儲存晶片。下表為表面刷卡進出清單；內嵌的「終端校時紀錄」須送交政府化驗所讀取。',
         sourceTruthId: 'T-1',
         sourceKind: 'hotspot',
         sceneZone: 'primary',

@@ -714,6 +714,19 @@ function buildCaseAttempt(
     }
   });
 
+  // Ground ALL innocent surface device/access baseline logs strictly at or before claimedLeaveMin
+  const refPlan0 = innocentPlans.find((p) => p.inn.id === innocents[0].id) ?? innocentPlans[0];
+  const inn0ChipLeaveMin = Math.min(alibiFakeMin - 18, refPlan0.claimedLeaveMin);
+  const inn0ChipEnterMin = Math.min(alibiFakeMin - 28, inn0ChipLeaveMin - 10);
+  const inn0SingleSwipeMin = Math.min(alibiFakeMin - 18, refPlan0.claimedLeaveMin - 16);
+  const proxyRefInnocent =
+    innocents.filter((s) => s.id !== witness.id).slice(-1)[0] ??
+    innocents[innocents.length - 1];
+  const refProxyPlan =
+    innocentPlans.find((p) => p.inn.id === proxyRefInnocent.id) ??
+    innocentPlans[innocentPlans.length - 1];
+  const proxyRefSwipeMin = Math.min(alibiFakeMin - 15, refProxyPlan.claimedLeaveMin - 4);
+
   // Step 2: Evidence items (ZERO delegate list — scene physical items + lab analysis + interrogation testimonies)
   const evidence: EvidenceItem[] = [];
 
@@ -904,20 +917,20 @@ function buildCaseAttempt(
         killerBucket === 'visitor'
           ? [
               `${killer.name}台鑒：`,
-              `經本人覆核近日場內往來與投訴紀錄，涉及閣下之爭議事項如下：${killer.motiveDetail}。另外，${witness.name}亦反映雙方早前於現場協調時多次推卸責任，令跟進程序一再停滯。`,
+              `就近日場內往來與投訴紀錄中涉及閣下之爭議事項（「${killer.motiveDetail}」），本人已完成覆核並正式列檔。另外，${witness.name}亦反映雙方早前於現場協調時多次推卸責任，令跟進程序一再停滯。`,
               `上述事宜已列入正式跟進議程，請於 ${reviewDueCn} 前彙整書面回覆並交回本人，逾期將按規定轉交法律及管理部門處理。`,
               `—— ${victimName}`,
             ]
           : killerBucket === 'partner'
             ? [
                 `${killer.name}台鑒：`,
-                `經本人覆閱近日合作及帳務紀錄，發現與貴方相關之異常事項：${killer.motiveDetail}。此外，${witness.name}呈交之對接清單亦指貴方進度與單據多有延誤推託。`,
+                `就近日合作及帳務紀錄中涉及貴方之爭議事項（「${killer.motiveDetail}」），經本人覆閱後現正式發函要求釐清。此外，${witness.name}呈交之對接清單亦指貴方進度與單據多有延誤推託。`,
                 `上述事宜已列入內部正式審查議程，請務必於 ${reviewDueCn} 前向本人提交完整書面說明及佐證文件。逾期未覆，將按規定交由相關委員會處理。`,
                 `—— ${victimName}`,
               ]
             : [
                 `${killer.name}台鑒：`,
-                `經本人覆閱近日紀錄，發現與閣下職責相關之異常事項：${killer.motiveDetail}。另據 ${witness.name} 反映，近期多項部門交接安排亦因貴處拖延而引發爭議。`,
+                `就近日紀錄中涉及閣下職責之爭議事項（「${killer.motiveDetail}」），經本人覆閱後已納入正式覆核議程。另據 ${witness.name} 反映，近期多項部門交接安排亦因貴處拖延而引發爭議。`,
                 `上述事宜已列入內部正式審查議程，請務必於 ${reviewDueCn} 前向本人提交完整書面說明及佐證文件。逾期未覆，將按規定交由相關委員會處理。`,
                 `—— ${victimName}`,
               ],
@@ -963,7 +976,7 @@ function buildCaseAttempt(
       ],
       reportBody: [
         `${victimName}台鑒：`,
-        `本人就近日之安排深表不滿。事實上，${decoySuspect.motiveDetail}，至今仍未獲正面答覆或合理交代。此外，本人與${decoyCounterpart.name}多番在協作對接上各執一詞、互相推卸責任，令矛盾持續加劇。`,
+        `本人就近日涉及「${decoySuspect.motiveDetail}」之覆核與處分安排深表不滿，至今仍未獲合理釐清或正面答覆。此外，本人與${decoyCounterpart.name}多番在協作對接上各執一詞、互相推卸責任，令矛盾持續加劇。`,
         `請於收到本函後儘速召開會議跟進。如情況再無改善，本人將保留一切申訴及追究權利。`,
         `${decoySuspect.name}\n敬上`,
       ],
@@ -1351,9 +1364,9 @@ function buildCaseAttempt(
       timelineEvents: [
         {
           id: 'TL-CHIP-S1',
-          dateLabel: shortSlashDateForMin(alibiFakeMin - 28),
-          time: fmtTime(alibiFakeMin - 28),
-          sortMinutes: alibiFakeMin - 28,
+          dateLabel: shortSlashDateForMin(inn0ChipEnterMin),
+          time: fmtTime(inn0ChipEnterMin),
+          sortMinutes: inn0ChipEnterMin,
           actor: innocents[0].name,
           location: otherZone,
           summary: `門禁終端顯示${innocents[0].name}進入${otherZone}`,
@@ -1362,9 +1375,9 @@ function buildCaseAttempt(
         },
         {
           id: 'TL-CHIP-S2',
-          dateLabel: shortSlashDateForMin(alibiFakeMin - 18),
-          time: fmtTime(alibiFakeMin - 18),
-          sortMinutes: alibiFakeMin - 18,
+          dateLabel: shortSlashDateForMin(inn0ChipLeaveMin),
+          time: fmtTime(inn0ChipLeaveMin),
+          sortMinutes: inn0ChipLeaveMin,
           actor: innocents[0].name,
           location: otherZone,
           summary: `門禁終端顯示${innocents[0].name}離開${otherZone}`,
@@ -1457,16 +1470,16 @@ function buildCaseAttempt(
         headers: ['終端位置', '當時機器時間', '真實標準時間'],
         extraRows: [
           {
-            sortMin: alibiFakeMin - 28,
+            sortMin: inn0ChipEnterMin,
             colA: `${otherZone}${recordUnit}（進入）`,
-            colB: fmtIsoDateTime(alibiFakeMin - 28),
-            colC: fmtIsoDateTime(alibiFakeMin - 28),
+            colB: fmtIsoDateTime(inn0ChipEnterMin),
+            colC: fmtIsoDateTime(inn0ChipEnterMin),
           },
           {
-            sortMin: alibiFakeMin - 18,
+            sortMin: inn0ChipLeaveMin,
             colA: `${otherZone}${recordUnit}（離開）`,
-            colB: fmtIsoDateTime(alibiFakeMin - 18),
-            colC: fmtIsoDateTime(alibiFakeMin - 18),
+            colB: fmtIsoDateTime(inn0ChipLeaveMin),
+            colC: fmtIsoDateTime(inn0ChipLeaveMin),
           },
           {
             sortMin: alibiFakeMin - clockShift - 4,
@@ -1498,8 +1511,8 @@ function buildCaseAttempt(
         ],
         headers: ['刷卡時間', '登記卡主', '區域', '動作'],
         rows: [
-          [fmtIsoDateTime(alibiFakeMin - 28), innocents[0].name, otherZone, '進入'],
-          [fmtIsoDateTime(alibiFakeMin - 18), innocents[0].name, otherZone, '離開'],
+          [fmtIsoDateTime(inn0ChipEnterMin), innocents[0].name, otherZone, '進入'],
+          [fmtIsoDateTime(inn0ChipLeaveMin), innocents[0].name, otherZone, '離開'],
           [fmtIsoDateTime(alibiFakeMin - 4), killer.name, alibiZone, '進入'],
           [fmtIsoDateTime(alibiFakeMin), killer.name, alibiZone, '離開'],
           [fmtIsoDateTime(discoveryMin), '當值巡樓員（總卡）', pack.crimeZone, '進入'],
@@ -1568,8 +1581,7 @@ function buildCaseAttempt(
       }
     );
   } else if (trickSubtype === 'proxy_checkin') {
-    const refInnocent = innocents[innocents.length - 1];
-    const earliestSwipeTime = fmtTime(alibiFakeMin - 15);
+    const earliestSwipeTime = fmtTime(proxyRefSwipeMin);
     evChip = {
       id: 'EV-CHIP',
       code: 'P-02',
@@ -1587,12 +1599,12 @@ function buildCaseAttempt(
       timelineEvents: [
         {
           id: 'TL-CHIP-S1',
-          dateLabel: shortSlashDateForMin(alibiFakeMin - 15),
+          dateLabel: shortSlashDateForMin(proxyRefSwipeMin),
           time: earliestSwipeTime,
-          sortMinutes: alibiFakeMin - 15,
-          actor: refInnocent.name,
+          sortMinutes: proxyRefSwipeMin,
+          actor: proxyRefInnocent.name,
           location: otherZone,
-          summary: `門禁系統顯示${refInnocent.name}於${otherZone}刷卡進入`,
+          summary: `門禁系統顯示${proxyRefInnocent.name}於${otherZone}刷卡進入`,
           sourceCode: 'P-02',
           kind: 'record',
         },
@@ -1643,10 +1655,10 @@ function buildCaseAttempt(
         headers: ['時間與區域', '實測人數', '估算身高', '刷卡慣用手'],
         extraRows: [
           {
-            colA: `${fmtIsoDateTime(alibiFakeMin - 15)} ${otherZone}`,
+            colA: `${fmtIsoDateTime(proxyRefSwipeMin)} ${otherZone}`,
             colB: '1 人',
-            colC: `${refInnocent.heightCm ?? 170} cm`,
-            colD: refInnocent.handedness === 'left' ? '左手' : '右手',
+            colC: `${proxyRefInnocent.heightCm ?? 170} cm`,
+            colD: proxyRefInnocent.handedness === 'left' ? '左手' : '右手',
           },
           {
             colA: `${fmtIsoDateTime(alibiFakeMin)} ${alibiZone}`,
@@ -1671,7 +1683,7 @@ function buildCaseAttempt(
         ],
         headers: ['時間', '區域', '登記卡主', '動作'],
         rows: [
-          [fmtIsoDateTime(alibiFakeMin - 15), otherZone, refInnocent.name, '刷卡進入'],
+          [fmtIsoDateTime(proxyRefSwipeMin), otherZone, proxyRefInnocent.name, '刷卡進入'],
           [fmtIsoDateTime(alibiFakeMin), alibiZone, killer.name, '刷卡進入'],
           [fmtIsoDateTime(discoveryMin), pack.crimeZone, '當值巡樓員（總卡）', '開啟巡查'],
         ],
@@ -1775,9 +1787,9 @@ function buildCaseAttempt(
       timelineEvents: [
         {
           id: 'TL-CHIP-S1',
-          dateLabel: shortSlashDateForMin(alibiFakeMin - 18),
-          time: fmtTime(alibiFakeMin - 18),
-          sortMinutes: alibiFakeMin - 18,
+          dateLabel: shortSlashDateForMin(inn0SingleSwipeMin),
+          time: fmtTime(inn0SingleSwipeMin),
+          sortMinutes: inn0SingleSwipeMin,
           actor: innocents[0].name,
           location: alibiZone,
           summary: `終端顯示${innocents[0].name}提交常規紀錄`,
@@ -1830,7 +1842,7 @@ function buildCaseAttempt(
         metricLabel: '排程任務建立與觸發對照',
         headers: ['帳戶', '建立時間', '表面觸發', '執行模式'],
         extraRows: rng.shuffle([
-          { colA: innocents[0].name, colB: fmtIsoDateTime(alibiFakeMin - 18), colC: fmtIsoDateTime(alibiFakeMin - 18), colD: '即時手動' },
+          { colA: innocents[0].name, colB: fmtIsoDateTime(inn0SingleSwipeMin), colC: fmtIsoDateTime(inn0SingleSwipeMin), colD: '即時手動' },
           { colA: killer.name, colB: fmtIsoDateTime(alibiFakeMin - clockShift), colC: fmtIsoDateTime(alibiFakeMin), colD: '定時排程' },
           { colA: '系統自動備份', colB: fmtIsoDateTime(killMin - 90), colC: fmtIsoDateTime(killMin + 30), colD: '定時排程' },
         ]),
@@ -1843,7 +1855,7 @@ function buildCaseAttempt(
         ],
         headers: ['表面時間', '帳戶持有人', '作業內容'],
         rows: [
-          [fmtIsoDateTime(alibiFakeMin - 18), innocents[0].name, '提交常規紀錄'],
+          [fmtIsoDateTime(inn0SingleSwipeMin), innocents[0].name, '提交常規紀錄'],
           [fmtIsoDateTime(alibiFakeMin), killer.name, '發送狀態回報'],
           [fmtIsoDateTime(discoveryMin), '當值巡樓員', '通報異常'],
         ],
@@ -2211,7 +2223,7 @@ function buildCaseAttempt(
       role: 'core',
       title: '後勤服務通道消防門磁力紀錄',
       subtitle: '後勤服務通道消防門 · 無身份辨識機能',
-      description: `自連接${alibiZone}後方與${pack.crimeZone}側廊的後勤服務通道消防門取出之磁力日誌（記錄推開時間與秒數，無刷卡讀寫功能）。此門並非走廊盡頭逃生門。`,
+      description: `自後勤服務通道消防門取出之磁力日誌（僅記錄推開時間與秒數，無刷卡讀寫功能），通往連接${alibiZone}後方與${pack.crimeZone}側廊之捷徑通道。`,
       sourceTruthId: 'T-MECHANISM',
       sourceKind: 'hotspot',
       sceneZone: 'primary',
@@ -2749,7 +2761,7 @@ function buildCaseAttempt(
         metricLabel: '門禁卡片 UID 對照紀錄',
         headers: ['持卡人', '時間與地點', '實測 UID', '發卡正本 UID'],
         extraRows: rng.shuffle([
-          { colA: innocents[0].name, colB: `${fmtTime(alibiFakeMin - 18)} ${otherZone}`, colC: serialMap[innocents[0].id], colD: serialMap[innocents[0].id] },
+          { colA: innocents[0].name, colB: `${fmtTime(inn0SingleSwipeMin)} ${otherZone}`, colC: serialMap[innocents[0].id], colD: serialMap[innocents[0].id] },
           { colA: killer.name, colB: `${alibiFakeTime} ${alibiZone}`, colC: killerFakeSerial, colD: serialMap[killer.id] },
           { colA: killer.name, colB: `${cloneSwipeTime} ${pack.crimeZone}`, colC: serialMap[killer.id], colD: serialMap[killer.id] },
         ]),
@@ -2762,7 +2774,7 @@ function buildCaseAttempt(
         ],
         headers: ['時間', '登記卡主', '區域'],
         rows: [
-          [fmtTime(alibiFakeMin - 18), innocents[0].name, otherZone],
+          [fmtTime(inn0SingleSwipeMin), innocents[0].name, otherZone],
           [alibiFakeTime, killer.name, alibiZone],
           [cloneSwipeTime, killer.name, pack.crimeZone],
         ],
@@ -3817,7 +3829,11 @@ function buildCaseAttempt(
   for (let i = 0; i < cfg.noiseCount; i++) {
     const n = noisePool[i % noisePool.length];
     const owner = innocents[i % innocents.length];
-    const noiseMin = killMin - 35 + i * 10;
+    const ownerPlan = innocentPlans.find((p) => p.inn.id === owner.id);
+    const noiseMin = Math.min(
+      killMin - 35 + i * 10,
+      (ownerPlan ? ownerPlan.claimedLeaveMin : killMin - 42) - 4 + i * 2
+    );
     const noiseTime = fmtTime(noiseMin);
     evidence.push({
       id: `EV-NOISE-${i + 1}`,
@@ -3922,7 +3938,8 @@ function buildCaseAttempt(
         pack.hotspots.filter(
           (tpl) =>
             !usedHotspotIds.has(tpl.id) &&
-            /門|梯|廊|出口|通道/.test(tpl.label)
+            tpl.allowedCategories.includes('device_chip') &&
+            /門|梯|廊|出口|通道|鎖/.test(tpl.label)
         )
       );
       if (doorCandidates[0]) pickedTpl = doorCandidates[0];
@@ -4060,10 +4077,13 @@ function buildCaseAttempt(
     ...remainingSecondary.slice(2),
   ];
   const sanitizeExclusionObservation = (label: string, rawObs: string): string => {
-    const cleaned = rawObs.replace(/隱藏物件/g, '');
+    const withoutLabel = rawObs.startsWith(label) ? rawObs.slice(label.length) : rawObs;
+    const affirmativeObs = withoutLabel
+      .replace(/(?:未見|並無|並未|無)[^，。；]*/g, '')
+      .replace(/隱藏物件/g, '');
     if (
-      /備忘|便條|字條|紙條|單據|小票|收據|發票|名單|草稿|信封|文件|手機|電腦|筆電|終端|裝置|平板|相機|名片|日記|紀錄|記錄|合約|帳單|密碼紙|記帳|殘頁|筆記|便箋|膠片|便簽|日誌|報表|手寫|錄音筆|錄音帶|錄音檔|錄音機|文件籃|飲用水|紅酒|重物|物件|纖維|污漬/.test(
-        cleaned
+      /備忘|便條|字條|紙條|紙張|紙頁|紙片|紙團|紙屑|碎紙|廢紙|單據|小票|收據|發票|運單|清單|名單|草稿|信封|文件|列印|手機|電腦|筆電|終端|裝置|平板|相機|名片|日記|紀錄|記錄|合約|帳單|密碼紙|記帳|殘頁|筆記|便箋|膠片|便簽|日誌|報表|手寫|錄音筆|錄音帶|錄音檔|錄音機|文件籃|飲用水|紅酒|重物|物件|纖維|污漬|可再細查|細查|露出|夾著|滑落|散落|遺留/.test(
+        affirmativeObs
       )
     ) {
       return `${label}周邊整齊如常，未見遺留文件、電子裝置或與本案相關之可疑物件。`;
@@ -4158,19 +4178,19 @@ function buildCaseAttempt(
     trickSubtype === 'clock_tamper'
       ? [
           {
-            sortMin: alibiFakeMin - 28,
-            localTime: fmtTime(alibiFakeMin - 28),
+            sortMin: inn0ChipEnterMin,
+            localTime: fmtTime(inn0ChipEnterMin),
             location: otherZone,
             action: `${innocents[0].name} · 進入`,
-            serverTime: fmtTime(alibiFakeMin - 28),
+            serverTime: fmtTime(inn0ChipEnterMin),
             offsetLabel: '+0',
           },
           {
-            sortMin: alibiFakeMin - 18,
-            localTime: fmtTime(alibiFakeMin - 18),
+            sortMin: inn0ChipLeaveMin,
+            localTime: fmtTime(inn0ChipLeaveMin),
             location: otherZone,
             action: `${innocents[0].name} · 離開`,
-            serverTime: fmtTime(alibiFakeMin - 18),
+            serverTime: fmtTime(inn0ChipLeaveMin),
             offsetLabel: '+0',
           },
           {

@@ -1,5 +1,6 @@
 import { ActiveSession, CaseData } from '../types/game';
 import { buildCategorizedTopics } from '../utils/interrogationBuilder';
+import { BACKGROUND_PACKS } from './backgrounds';
 
 export type LintSeverity = 'error' | 'warn';
 
@@ -81,16 +82,24 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
   const suspectMap = new Map(caseData.suspects.map((s) => [s.id, s]));
   const truthById = new Map(caseData.truth.map((t) => [t.id, t]));
 
-  // 1. LOC_NO_DUPLICATE_VENUE (error) — generalized overlap check between venue and ALL scene zones
+  // 1. LOC_NO_DUPLICATE_VENUE (error) — generalized overlap & room-suffix collision check
   const evIntro = evidenceMap.get('EV-INTRO');
   if (evIntro) {
-    const venueMatch = evIntro.description.match(/陳屍於(.+?)(?=，|\s|$)/);
-    const fullLoc = venueMatch?.[1] ?? '';
+    const venueMatch = evIntro.description.match(/陳屍於(.+?)(?=，|$)/);
+    const fullLoc = (venueMatch?.[1] ?? '').trim();
     const venueName =
       fullLoc.endsWith(caseData.crimeZone) && fullLoc.length > caseData.crimeZone.length
-        ? fullLoc.slice(0, fullLoc.length - caseData.crimeZone.length)
+        ? fullLoc.slice(0, fullLoc.length - caseData.crimeZone.length).trim()
         : '';
     if (venueName) {
+      if (/[室廳房間]$/.test(venueName) && /[室廳房間艙]$/.test(caseData.crimeZone)) {
+        push(
+          'LOC_NO_DUPLICATE_VENUE',
+          'error',
+          `場館「${venueName}」以房室名詞結尾，與「${caseData.crimeZone}」連寫會造成地點層級重疊`,
+          'EV-INTRO'
+        );
+      }
       for (const zone of [caseData.crimeZone, caseData.alibiZone, caseData.secondaryZoneName]) {
         if (!zone) continue;
         const shared = findSharedCjkToken(venueName, zone);
@@ -104,7 +113,8 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
         }
       }
     }
-    const dupMatch = evIntro.description.match(/([\u4e00-\u9fff]{2,4})\1/)?.[0];
+    const collapsedLoc = (fullLoc || evIntro.description).replace(/\s+/g, '');
+    const dupMatch = collapsedLoc.match(/([\u4e00-\u9fff]{2,4})\1/)?.[0];
     if (dupMatch && dupMatch !== '一一' && dupMatch !== '常常') {
       push('LOC_NO_DUPLICATE_VENUE', 'error', `F-01 含重複詞「${dupMatch}」`, 'EV-INTRO');
     }
@@ -113,12 +123,15 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
   // 2. LOC_INNOCENT_IN_SCENE (error, generated cases only)
   const surfaceInnocentRows = caseData.truth.filter((t) => /^T-INN-\d+$/.test(t.id));
   if (!caseData.isTutorial) {
+    const bgPack = BACKGROUND_PACKS[caseData.background];
     const allowedTruthLocs = new Set<string>([
       caseData.secondaryZoneName,
       caseData.crimeZone,
       caseData.alibiZone,
+      ...(bgPack?.alibiZones ?? []),
       '消防通道門邊',
       '鄰街夜間咖啡小館',
+      '即時通訊',
     ]);
     for (const row of caseData.truth) {
       if (/^(T-KILL|T-FAKE-ALIBI|T-MECHANISM)$/.test(row.id)) {
@@ -140,71 +153,65 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
     const allowedInnocentLocs = new Set<string>([
       caseData.secondaryZoneName,
       caseData.crimeZone,
+      ...(bgPack?.alibiZones ?? []),
     ]);
-    for (const ev of caseData.evidence) {
-      if (/^EV-T-INN-\d+$/.test(ev.id) && ev.data.quote) {
-        const tEvt = truthById.get(ev.sourceTruthId);
-        if (tEvt && ev.data.quote.includes(tEvt.location)) {
-          allowedInnocentLocs.add(tEvt.location);
-        }
-      }
-    }
     for (const row of surfaceInnocentRows) {
       if (!row.location || !allowedInnocentLocs.has(row.location)) {
         push(
           'LOC_INNOCENT_IN_SCENE',
           'error',
-          `無辜者表面行蹤地點「${row.location}」未見於現場／口供區域`,
+          `無辜者表面行蹤地點「${row.location}」不屬於本案場所設定`,
           row.id
         );
       }
     }
   }
 
-  // 3. LOC_CHIP_MATCHES_HOTSPOT (error) — covers ALL 10 tricks (取出|拆出|收集|提取 + receipt + 採集來源)
+  // 3. LOC_CHIP_MATCHES_HOTSPOT (error) — verb-independent structural verification
   const chipEv = evidenceMap.get('EV-CHIP');
   if (chipEv?.hotspotId) {
     const hs = caseData.hotspots.find((h) => h.id === chipEv.hotspotId);
     if (hs) {
-      if (chipEv.cardStyle === 'receipt') {
-        if (!chipEv.description.includes(hs.label)) {
-          push(
-            'LOC_CHIP_MATCHES_HOTSPOT',
-            'error',
-            `收據型 EV-CHIP 說明未標明實際熱點「${hs.label}」`,
-            'EV-CHIP'
-          );
-        }
-      } else if (chipEv.cardStyle === 'device_log') {
-        if (!chipEv.description.includes(hs.label)) {
-          push(
-            'LOC_CHIP_MATCHES_HOTSPOT',
-            'error',
-            `裝置紀錄型 EV-CHIP 說明未標明實際熱點「${hs.label}」`,
-            'EV-CHIP'
-          );
-        }
-      } else {
-        const claimedMatch = chipEv.description.match(
-          /(?:自|由)「?([^」取拆收提。，；]{2,42})」?(?:取出|拆出|收集|提取)/
+      if (!chipEv.description.includes(hs.label)) {
+        push(
+          'LOC_CHIP_MATCHES_HOTSPOT',
+          'error',
+          `EV-CHIP (${chipEv.cardStyle ?? 'default'}) 說明未明確標示實際採集熱點「${hs.label}」`,
+          'EV-CHIP'
         );
-        if (claimedMatch) {
-          const claimed = claimedMatch[1].trim();
-          if (claimed !== hs.label && !claimed.includes(hs.label) && !hs.label.includes(claimed)) {
-            push(
-              'LOC_CHIP_MATCHES_HOTSPOT',
-              'error',
-              `EV-CHIP 說明寫自「${claimed}」取得，但實際熱點為「${hs.label}」`,
-              'EV-CHIP'
-            );
-          }
-        }
-        const sourceMeta = chipEv.data.metaFields?.find((m) => m.label === '採集來源')?.value;
-        if (sourceMeta && !sourceMeta.includes(hs.label)) {
+      }
+      const sourceMeta = chipEv.data.metaFields?.find((m) => m.label === '採集來源')?.value;
+      if (sourceMeta && !sourceMeta.includes(hs.label)) {
+        push(
+          'LOC_CHIP_MATCHES_HOTSPOT',
+          'error',
+          `EV-CHIP 採集來源欄位「${sourceMeta}」與實際熱點「${hs.label}」不符`,
+          'EV-CHIP'
+        );
+      }
+      if (
+        chipEv.chipView?.capturedPlace &&
+        caseData.trickSubtype !== 'clock_tamper' &&
+        !chipEv.chipView.capturedPlace.includes(hs.label)
+      ) {
+        push(
+          'LOC_CHIP_MATCHES_HOTSPOT',
+          'error',
+          `EV-CHIP 檢視卡採集地點「${chipEv.chipView.capturedPlace}」與實際熱點「${hs.label}」不符`,
+          'EV-CHIP'
+        );
+      }
+      for (const otherHs of caseData.hotspots) {
+        if (otherHs.id === hs.id) continue;
+        if (hs.label.includes(otherHs.label) || otherHs.label.includes(hs.label)) continue;
+        if (
+          chipEv.description.includes(otherHs.label) ||
+          (sourceMeta && sourceMeta.includes(otherHs.label))
+        ) {
           push(
             'LOC_CHIP_MATCHES_HOTSPOT',
             'error',
-            `EV-CHIP 採集來源欄位「${sourceMeta}」與實際熱點「${hs.label}」不符`,
+            `EV-CHIP 描述／來源誤指其他熱點「${otherHs.label}」，與實際熱點「${hs.label}」矛盾`,
             'EV-CHIP'
           );
         }
@@ -221,13 +228,13 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
       .replace(/(?:未見|並無|並未|無)[^，。；]*/g, '')
       .replace(/隱藏物件/g, '');
     const clueMatch = affirmativeObs.match(
-      /備忘|便條|字條|紙條|單據|小票|收據|發票|名單|草稿|信封|文件|手機|電腦|筆電|終端|裝置|平板|相機|名片|日記|紀錄|記錄|合約|帳單|密碼紙|記帳|殘頁|筆記|便箋|膠片|便簽|日誌|報表|手寫|錄音筆|錄音帶|錄音檔|錄音機|文件籃|重物|物件|纖維|污漬/
+      /備忘|便條|字條|紙條|紙張|紙頁|紙片|紙團|紙屑|碎紙|廢紙|單據|小票|收據|發票|運單|清單|名單|草稿|信封|文件|列印|手機|電腦|筆電|終端|裝置|平板|相機|名片|日記|紀錄|記錄|合約|帳單|密碼紙|記帳|殘頁|筆記|便箋|膠片|便簽|日誌|報表|手寫|錄音筆|錄音帶|錄音檔|錄音機|文件籃|重物|物件|纖維|污漬|可再細查|細查|露出|夾著|滑落|散落|遺留/
     );
     if (clueMatch) {
       push(
         'HS_EXCLUSION_NO_CLUE_PROMISE',
         'error',
-        `排除熱點「${hs.label}」含可能誤導玩家之物件詞彙「${clueMatch[0]}」：「${obs}」`,
+        `排除熱點「${hs.label}」含可能誤導玩家之物件或線索承諾詞彙「${clueMatch[0]}」：「${obs}」`,
         hs.id
       );
     }
@@ -361,6 +368,82 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
     }
   }
 
+  // 9b. TIME_CHIP_INNOCENT_AFTER_LEAVE (error) — no innocent appears in EV-CHIP or noise logs after surface departure
+  if (!caseData.isTutorial) {
+    const surfaceLeaveByInnName = new Map<string, { min: number; time: string }>();
+    for (const row of surfaceInnocentRows) {
+      const actor = suspectMap.get(row.actorId);
+      if (actor && !actor.isKiller) {
+        surfaceLeaveByInnName.set(actor.name, { min: row.minutes, time: row.time });
+      }
+    }
+    const checkChipTextTime = (ctx: string, text: string, timeRaw?: string) => {
+      for (const [innName, leave] of surfaceLeaveByInnName.entries()) {
+        if (!text.includes(innName)) continue;
+        const tmMatch = (timeRaw ?? text).match(/(\d{1,2}:\d{2})/);
+        const parsed = tmMatch ? parseOvernightMin(tmMatch[1]) : null;
+        if (parsed !== null && parsed > leave.min) {
+          push(
+            'TIME_CHIP_INNOCENT_AFTER_LEAVE',
+            'error',
+            `${ctx} 出現無辜者 ${innName} 於 ${tmMatch![1]} 之紀錄，晚於其離開時間 ${leave.time}`,
+            'EV-CHIP'
+          );
+        }
+      }
+    };
+    if (chipEv) {
+      for (const tl of chipEv.timelineEvents ?? []) {
+        if (!tl.requiresLab && tl.actor) {
+          checkChipTextTime(`EV-CHIP 時間軸(${tl.id})`, `${tl.actor} ${tl.summary}`, tl.time);
+        }
+      }
+      for (const row of chipEv.data.rows ?? []) {
+        const joined = row.join(' ');
+        checkChipTextTime('EV-CHIP data.rows', joined);
+      }
+      for (const er of chipEv.labResult?.extraRows ?? []) {
+        const joined = [er.colA, er.colB, er.colC, er.colD].filter(Boolean).join(' ');
+        checkChipTextTime('EV-CHIP labResult.extraRows', joined);
+      }
+      for (const sr of chipEv.chipView?.surfaceRows ?? []) {
+        checkChipTextTime(
+          'EV-CHIP chipView.surfaceRows',
+          `${sr.subject} ${sr.note ?? ''}`,
+          sr.time
+        );
+      }
+      for (const fe of chipEv.chipView?.forensicEventRows ?? []) {
+        checkChipTextTime(
+          'EV-CHIP chipView.forensicEventRows',
+          fe.action,
+          fe.serverTime || fe.localTime
+        );
+      }
+      for (const fr of chipEv.chipView?.forensicRows ?? []) {
+        checkChipTextTime(
+          'EV-CHIP chipView.forensicRows',
+          `${fr.label} ${fr.value}`
+        );
+      }
+    }
+    for (const ev of caseData.evidence) {
+      if (!/^EV-NOISE-\d+$/.test(ev.id)) continue;
+      const holder = ev.data.metaFields?.find((m) => m.label === '持有人')?.value ?? '';
+      const leave = surfaceLeaveByInnName.get(holder);
+      const timeStr = ev.data.rows?.[0]?.[0];
+      const parsed = timeStr ? parseOvernightMin(timeStr) : null;
+      if (leave && parsed !== null && parsed > leave.min) {
+        push(
+          'TIME_CHIP_INNOCENT_AFTER_LEAVE',
+          'error',
+          `雜項收據 ${ev.id} 持有人 ${holder} 紀錄時間 (${timeStr}) 晚於其離開時間 (${leave.time})`,
+          ev.id
+        );
+      }
+    }
+  }
+
   // 10. TIME_WITNESS_TWO_STEP & LOC_WITNESS_MATCHES_REVEAL (error) & LOC_PROXY_NO_EARLY_LEAK (error)
   const witness = caseData.suspects.find((s) => s.revealEvidenceIdOnConfront);
   if (!caseData.isTutorial && witness) {
@@ -489,24 +572,35 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
     }
   }
 
-  // 14. TEXT_NO_VICTIM_SELF_REF (error) — catch both 受害者 AND incoherent victim-authored 對方
+  // 14. TEXT_NO_VICTIM_SELF_REF (error) — catch third-person narrator voice & crime-night leaks in motive docs
+  const badMotiveVoiceRe =
+    /受害者|對方|積怨甚深|懷恨在心|心存不滿|擔心.*揭穿|擔心.*曝光|反目成仇|昨晚|當晚|已遭正式提出質問/;
   for (const s of caseData.suspects) {
-    if (/受害者|對方/.test(s.motiveDetail)) {
+    if (!caseData.isTutorial && badMotiveVoiceRe.test(s.motiveDetail)) {
       push(
         'TEXT_NO_VICTIM_SELF_REF',
         'error',
-        `嫌疑人 ${s.name} 動機內文不應出現第三人稱自指詞（「受害者／對方」）：「${s.motiveDetail}」`,
+        `嫌疑人 ${s.name} 動機內文含第三人稱旁白或時序錯置詞語：「${s.motiveDetail}」`,
         s.id
       );
     }
   }
   const motiveDoc = evidenceMap.get('EV-MOTIVE-DOC');
-  if (motiveDoc && /受害者|對方/.test((motiveDoc.data.reportBody ?? []).join(' '))) {
+  if (motiveDoc && badMotiveVoiceRe.test((motiveDoc.data.reportBody ?? []).join(' '))) {
     push(
       'TEXT_NO_VICTIM_SELF_REF',
       'error',
-      `死者署名之動機備忘 EV-MOTIVE-DOC 不應出現第三人稱「受害者／對方」`,
+      `死者署名之動機備忘 EV-MOTIVE-DOC 含不協調之第三人稱或當晚詞語`,
       'EV-MOTIVE-DOC'
+    );
+  }
+  const decoyMotiveDoc = evidenceMap.get('EV-DECOY-MOTIVE');
+  if (decoyMotiveDoc && badMotiveVoiceRe.test((decoyMotiveDoc.data.reportBody ?? []).join(' '))) {
+    push(
+      'TEXT_NO_VICTIM_SELF_REF',
+      'error',
+      `嫌疑人署名之投訴函 EV-DECOY-MOTIVE 含不協調之第三人稱或當晚詞語`,
+      'EV-DECOY-MOTIVE'
     );
   }
 
