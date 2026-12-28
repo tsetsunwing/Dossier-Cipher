@@ -676,7 +676,11 @@ function buildCaseAttempt(
             ? alibiFakeTime
             : trickSubtype === 'forged_access'
               ? cloneSwipeTime
-              : killTime,
+              : trickSubtype === 'death_time_shift'
+                ? fmtTime(killMin + 4)
+                : trickSubtype === 'staged_discovery'
+                  ? fmtTime(killMin + 2)
+                  : killTime,
       minutes:
         trickSubtype === 'clock_tamper' || trickSubtype === 'delayed_device'
           ? alibiFakeMin - clockShift
@@ -684,12 +688,22 @@ function buildCaseAttempt(
             ? alibiFakeMin
             : trickSubtype === 'forged_access'
               ? alibiFakeMin + 2
-              : killMin,
+              : trickSubtype === 'death_time_shift'
+                ? killMin + 4
+                : trickSubtype === 'staged_discovery'
+                  ? killMin + 2
+                  : killMin,
       actorId: trickSubtype === 'proxy_checkin' ? witness.id : killer.id,
       location:
         trickSubtype === 'forged_access' || trickSubtype === 'death_time_shift'
           ? pack.crimeZone
-          : alibiZone,
+          : trickSubtype === 'secret_route'
+            ? '後勤服務通道消防門'
+            : trickSubtype === 'staged_discovery'
+              ? '未標示位置'
+              : trickSubtype === 'double_decoy'
+                ? `${alibiZone}走廊`
+                : alibiZone,
       action: mechActionMap[trickSubtype],
       isFake: false,
     },
@@ -810,7 +824,7 @@ function buildCaseAttempt(
         `案發日期：${dateCnForMin(killMin)}（${crimeWeekday}）`,
         `發現經過：於 ${fmtFormalDateTime(discoveryMin)}（${weekdayForMin(discoveryMin)}）由當值人員例行巡查時發現，隨即封鎖現場並通報重案組。`,
         `案發夜天候：${nightWeather}（天文台及現場外圍巡查紀錄均一致）。`,
-        '環境狀態：門窗未發現由外部強行撬開痕跡，現場燈光維持開啟。',
+        '環境狀態：門窗未發現由外部強行撬開痕跡。',
       ],
     },
   };
@@ -1147,12 +1161,12 @@ function buildCaseAttempt(
     code: 'E-00',
     type: 'physical',
     role: 'red_herring',
-    title: `沾有殘跡的${decoyWeapon2Name}`,
+    title: `沾有深色痕跡的${decoyWeapon2Name}`,
     subtitle: `${pack.secondaryZone} · 實體證物`,
     description:
       decoyWeapon2Kind === 'ligature'
-        ? `於${pack.secondaryZone}尋獲的「${decoyWeapon2Name}」，材質柔軟，表面可見${decoy2Stain}及疑似握持指紋。`
-        : `於${pack.secondaryZone}尋獲的「${decoyWeapon2Name}」，表面可見${decoy2Stain}及疑似握持指紋。`,
+        ? `於${pack.secondaryZone}內發現的「${decoyWeapon2Name}」，材質柔軟，表面留有暗沉微跡與潛伏指紋。`
+        : `於${pack.secondaryZone}內發現的「${decoyWeapon2Name}」，表面留有暗沉污漬與潛伏指紋，形狀具一定重量。`,
     sourceTruthId: 'T-INN-0',
     sourceKind: 'hotspot',
     sceneZone: 'secondary',
@@ -1167,7 +1181,7 @@ function buildCaseAttempt(
     woundMatchesVictimInjury: decoyWeapon2Wound.matches,
     mentionedSuspectIds: [decoySuspect2.id],
     sampleLabels: [
-      `${d2StainId}（表面污漬，確認為${decoy2Stain}）`,
+      `${d2StainId}（表面暗沉污漬，確認為${decoy2Stain}）`,
       `${d2FpId}（兩端接觸位 · 乾燥層紋路）`,
     ],
     samples: [
@@ -1175,7 +1189,7 @@ function buildCaseAttempt(
         id: d2StainId,
         kind: decoyWeapon2Kind === 'ligature' ? 'fiber' : 'stain',
         sourceEvidenceId: 'EV-DECOY-WEAPON-2',
-        locationDesc: '表面殘跡',
+        locationDesc: '表面暗沉污漬',
         isBlood: false,
         confirmedMaterial: decoy2Stain,
         matchesVictim: false,
@@ -1205,7 +1219,7 @@ function buildCaseAttempt(
     },
     data: {
       reportCode: `OB-${rng.int(200, 899)}`,
-      reportBody: [`物件表面見${decoy2Stain}及指紋殘留，須送交化驗所確認成分與接觸者樣本是否吻合。`],
+      reportBody: ['物件表面留有深色痕跡與潛伏指紋，須送交化驗所確認成分與接觸者樣本是否吻合。'],
     },
   };
 
@@ -1250,19 +1264,66 @@ function buildCaseAttempt(
   const wDailyFpId = nextSampleId('fingerprint');
   const wForceFpId = nextSampleId('fingerprint');
 
+  const wBioLoc =
+    weaponKind === 'sharp'
+      ? '刃緣與握柄縫隙'
+      : weaponKind === 'ligature'
+        ? '中段編織縫隙'
+        : '底緣接縫凹處';
+  const wDailyFpLoc =
+    weaponKind === 'sharp'
+      ? '刃面平滑處'
+      : weaponKind === 'ligature'
+        ? '中段帶面平滑處'
+        : '側面平滑處';
+  const wForceFpLoc =
+    weaponKind === 'sharp'
+      ? '柄端與握持尾緣'
+      : weaponKind === 'ligature'
+        ? '兩端折緣與握持位'
+        : '尾端折緣與凹槽';
+  const wSamples: EvidenceItem['samples'] = [
+    {
+      id: wBioId,
+      kind: weaponKind === 'ligature' ? 'dna' : 'stain',
+      sourceEvidenceId: 'EV-WEAPON',
+      locationDesc: wBioLoc,
+      isBlood: true,
+      confirmedMaterial: weaponKind === 'ligature' ? '生物皮屑與微量血液' : '血液',
+      matchesVictim: true,
+    },
+    {
+      id: wDailyFpId,
+      kind: 'fingerprint',
+      sourceEvidenceId: 'EV-WEAPON',
+      locationDesc: wDailyFpLoc,
+      layerNote: '乾燥底層 · 完整紋路，邊緣被橫向擦拭拖痕截斷',
+      isForceLayer: false,
+      matchesSuspectId: dailyPrintOwner.id,
+    },
+    {
+      id: wForceFpId,
+      kind: 'fingerprint',
+      sourceEvidenceId: 'EV-WEAPON',
+      locationDesc: wForceFpLoc,
+      layerNote: '中段異常擦淨，拖痕邊緣見深色手套織紋壓痕及疊壓於暗紅微痕上方之殘紋',
+      isForceLayer: true,
+      matchesSuspectId: killer.id,
+    },
+  ];
   const evWeapon: EvidenceItem = {
     id: 'EV-WEAPON',
     code: 'P-01',
     type: 'physical',
     role: 'core',
-    title: `${dispInfo.prefix}${weapon}`,
-    subtitle: `${pack.crimeZone} · 實體證物（${dispInfo.subtitleNote}）`,
+    title: `沾有深色痕跡的${weapon}`,
+    subtitle: `${pack.crimeZone} · 實體證物`,
     description:
       weaponKind === 'sharp'
-        ? `於${pack.crimeZone}尋獲的「${weapon}」（${dispInfo.subtitleNote}），刃緣與握柄縫隙留有暗紅跡痕及分層潛伏指紋。`
+        ? `於${pack.crimeZone}內發現的「${weapon}」，表面與縫隙留有暗沉痕跡與潛伏指紋。`
         : weaponKind === 'ligature'
-          ? `於${pack.crimeZone}尋獲的「${weapon}」（${dispInfo.subtitleNote}），中段見拉扯磨痕、皮屑微粒與兩組不同位置之捏持紋路。`
-          : `於${pack.crimeZone}尋獲的「${weapon}」（${dispInfo.subtitleNote}），表面見撞擊痕、接縫暗紅跡痕及分層潛伏指紋。`,
+          ? `於${pack.crimeZone}內發現的「${weapon}」，材質柔軟，表面留有暗沉微跡與潛伏指紋。`
+          : `於${pack.crimeZone}內發現的「${weapon}」，表面留有暗沉污漬與潛伏指紋，形狀具一定重量。`,
     sourceTruthId: 'T-KILL',
     sourceKind: 'hotspot',
     sceneZone: 'primary',
@@ -1276,45 +1337,13 @@ function buildCaseAttempt(
     woundMatchNote,
     woundMatchesVictimInjury: true,
     sampleLabels: [
-      `${wBioId}（${weaponKind === 'ligature' ? '中段編織縫隙 · 遺漏微痕' : '接縫凹處 · 擦拭遺漏跡痕'}）`,
-      `${wDailyFpId}（側面平滑處 · 乾層截斷紋）`,
-      `${wForceFpId}（${
-        rng.next() < 0.5
-          ? '尾端折緣與凹槽 · 擦拭邊緣殘紋'
-          : '柄緣擦拭終端 · 手套織紋與邊緣殘痕'
-      }）`,
+      `${wBioId}（${wBioLoc} · 待比對跡痕）`,
+      `${wDailyFpId}（${wDailyFpLoc} · 乾燥層紋路）`,
+      `${wForceFpId}（${wForceFpLoc} · 潛伏殘紋）`,
     ],
-    samples: [
-      {
-        id: wBioId,
-        kind: weaponKind === 'ligature' ? 'dna' : 'stain',
-        sourceEvidenceId: 'EV-WEAPON',
-        locationDesc: weaponKind === 'ligature' ? '中段編織縫隙' : '底緣接縫／刃柄縫隙',
-        isBlood: true,
-        confirmedMaterial: weaponKind === 'ligature' ? '生物皮屑與微量血液' : '血液',
-        matchesVictim: true,
-      },
-      {
-        id: wDailyFpId,
-        kind: 'fingerprint',
-        sourceEvidenceId: 'EV-WEAPON',
-        locationDesc: '側面平滑處',
-        layerNote: '乾燥底層 · 完整紋路，邊緣被橫向擦拭拖痕截斷',
-        isForceLayer: false,
-        matchesSuspectId: dailyPrintOwner.id,
-      },
-      {
-        id: wForceFpId,
-        kind: 'fingerprint',
-        sourceEvidenceId: 'EV-WEAPON',
-        locationDesc: '尾端折緣與擦拭終端',
-        layerNote: '中段異常擦淨，拖痕邊緣見深色手套織紋壓痕及疊壓於暗紅微痕上方之殘紋',
-        isForceLayer: true,
-        matchesSuspectId: killer.id,
-      },
-    ],
+    samples: wSamples,
     labResult: {
-      summary: `物證中段異常潔淨，可見單方向平行擦拭拖痕截斷底層乾紋並覆於暗紅微痕之上，疑似以布料或手套倉促清理但遺漏縫隙。已提取 ${wBioId}（確認為${weaponKind === 'ligature' ? '皮屑及微量血液' : '血液'}）、乾燥底層截斷紋 ${wDailyFpId}，以及拖痕終端／織紋邊緣殘痕 ${wForceFpId}。傷勢比對：${woundMatchNote}請自行判讀層疊順序並於「樣本比對」核對相關人士。`,
+      summary: `物證中段異常潔淨，可見單方向平行擦拭拖痕截斷底層乾紋並覆於暗紅微痕之上，疑似以布料或手套倉促清理但遺漏縫隙。已提取 ${wBioId}（${wBioLoc}，確認為${weaponKind === 'ligature' ? '皮屑及微量血液' : '血液'}）、乾燥底層截斷紋 ${wDailyFpId}（${wDailyFpLoc}），以及拖痕終端／織紋邊緣殘痕 ${wForceFpId}（${wForceFpLoc}）。傷勢比對：${woundMatchNote}請自行判讀層疊順序並於「樣本比對」核對相關人士。`,
       isAbnormal: true,
       tone: 'info',
       chartKind: 'trace',
@@ -1329,8 +1358,7 @@ function buildCaseAttempt(
     data: {
       reportCode: `OB-${rng.int(200, 899)}`,
       reportBody: [
-        dispInfo.bodyNote,
-        '表面異常觀察：主要握持面呈現不自然擦淨狀態，伴隨單向細微拖痕與手套／布料微纖維殘留；縫隙與折緣則未完全清淨。',
+        '物件表面留有深色痕跡與潛伏指紋，須送交化驗所確認成分與接觸者樣本是否吻合。',
         '傷勢比對狀態：須送交政府化驗所完成初檢後確認創口與物件邊緣是否吻合。',
       ],
     },
@@ -1383,12 +1411,17 @@ function buildCaseAttempt(
         time: alibiFakeTime,
         sortMinutes: alibiFakeMin,
         actor: killer.name,
-        location: alibiZone,
+        location:
+          trickSubtype === 'staged_discovery'
+            ? '未交代位置'
+            : trickSubtype === 'recycled_receipt'
+              ? '鄰街夜間咖啡小館'
+              : alibiZone,
         summary: `口供宣稱：${killerAlibiDescMap[trickSubtype].replace(`${killer.name}於警署筆錄中`, '')}`,
         sourceCode: `T-${killerOrderNum}a`,
         kind: 'testimony',
         layer: 'surface',
-        supersededByEvidenceId: 'EV-CHIP',
+        supersededByContradictionIds: ['CP-1', 'CP-2'],
       },
     ],
     data: {
@@ -2282,7 +2315,7 @@ function buildCaseAttempt(
       timelineEvents: [
         makePointTimeline({
           id: 'TL-CHIP-LAB',
-          minutes: killMin,
+          minutes: killMin - 1,
           actor: '消防防火門磁力紀錄',
           location: '後勤服務通道消防門',
           summary: `無讀卡通道於 ${fmtTime(killMin - 1)} 被推開 ${openSec} 秒；實測通道往返${alibiZone}與${pack.crimeZone}僅需 1 分 40 秒`,
@@ -2519,11 +2552,33 @@ function buildCaseAttempt(
           supersededByEvidenceId: 'EV-CHIP',
         }),
         makePointTimeline({
-          id: 'TL-CHIP-LAB',
-          minutes: killMin,
+          id: 'TL-CHIP-LAB-1',
+          minutes: killMin - 3,
           actor: '裝置底層觸控日誌',
-          location: pack.crimeZone,
-          summary: `最後一次實體觸控解鎖為 ${dateIsoForMin(killMin - 3)} ${fmtTime(killMin - 3)}；${dateIsoForMin(killMin + 2)} ${fmtTime(killMin + 2)} 建立雲端排程草稿，${dateIsoForMin(alibiFakeMin)} ${alibiFakeTime} 由排程自動送出`,
+          location: '未標示位置（本機觸控紀錄）',
+          summary: `最後一次實體觸控解鎖：讀取訊息並鎖屏`,
+          sourceCode: 'P-02',
+          kind: 'forensic',
+          requiresLab: true,
+          layer: 'revised',
+        }),
+        makePointTimeline({
+          id: 'TL-CHIP-LAB-2',
+          minutes: killMin + 2,
+          actor: '裝置底層觸控日誌',
+          location: '未標示位置（雲端佇列）',
+          summary: `雲端佇列建立「仍在房內」排程草稿（無指紋驗證）`,
+          sourceCode: 'P-02',
+          kind: 'forensic',
+          requiresLab: true,
+          layer: 'revised',
+        }),
+        makePointTimeline({
+          id: 'TL-CHIP-LAB-3',
+          minutes: alibiFakeMin,
+          actor: '裝置底層觸控日誌',
+          location: '雲端排程',
+          summary: `雲端排程自動送出「仍在房內」訊息（螢幕全程黑屏）`,
           sourceCode: 'P-02',
           kind: 'forensic',
           requiresLab: true,
@@ -2563,7 +2618,7 @@ function buildCaseAttempt(
       role: 'core',
       title: `${witness.name}門外敲門無回應紀錄`,
       subtitle: '證人提供 · 通訊時間戳',
-      description: `${witness.name}在收到「仍在房內」短訊同一分鐘敲門確認，但房內一片漆黑且完全無任何動靜。`,
+      description: `${witness.name}在收到「仍在房內」短訊同一分鐘敲門確認，但門內完全無任何動靜。`,
       sourceTruthId: 'T-MECHANISM',
       sourceKind: 'interrogation',
       timelineEvents: [
@@ -2610,7 +2665,7 @@ function buildCaseAttempt(
         targetSuspectId: killer.id,
         sourceFakeTruthId: 'T-FAKE-ALIBI',
         title: `矛盾發現：收訊同刻門外敲門毫無動靜`,
-        clashLine: `${witness.name}證實 ${alibiFakeTime} 收到短訊當刻於門外敲門毫無回應且房內漆黑，與${killer.name}宣稱死者當時仍在活動之說法矛盾。`,
+        clashLine: `${witness.name}證實 ${alibiFakeTime} 收到短訊當刻於門外敲門毫無回應，與${killer.name}宣稱死者當時仍在活動之說法矛盾。`,
         detailLine: '時間點之現場狀態推翻假「最後存活」前提。',
         derivedCardId: 'CX-2',
       }
@@ -3247,7 +3302,7 @@ function buildCaseAttempt(
     const isCashOrReceipt = /收據|私單|收費/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
     const isSystemReset = /還原|測試機|設定/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
     const primaryMetaLabel = tpl.metaFields?.[0]?.label ?? '';
-    const primaryMetaVal = tpl.metaFields?.[0]?.value ?? tpl.docTitle;
+    const primaryMetaVal = tpl.metaFields?.[0]?.value ?? tpl.short;
     const secondaryMetaVal = tpl.metaFields?.[1]?.value ?? '待覆核';
 
     let logBookTitle = '物品交接與盤點登記簿';
@@ -3341,10 +3396,20 @@ function buildCaseAttempt(
             : `交更欄：當班藥櫃鑰匙簽領＝${ownerName}。`;
     } else if (isCashOrReceipt) {
       logBookTitle = '現金與單據備存簿';
+      const rawCashHint = `${tpl.docTitle}${tpl.short}`;
+      const cashItemLabel =
+        tpl.metaFields?.find((m) => /款項|項目|品項|內容/.test(m.label))?.value ??
+        (/影印|複印/.test(rawCashHint)
+          ? '影印費'
+          : /洗錶|修錶|錶/.test(rawCashHint)
+            ? '腕錶保養費'
+            : /拍攝|快閃|商拍/.test(rawCashHint)
+              ? '攝影製作費'
+              : '現金雜項支出');
       headers = ['日期時間', '項目', '登帳狀態', '經手人／備註'];
       rows = [
         [`${earlyShiftDate} 15:20`, '常規物料採購', '已入公帳', '早班行政'],
-        [`${eventDate} ${time}`, tpl.docTitle, '未入系統', `${ownerName}（${secondaryMetaVal}）`],
+        [`${eventDate} ${time}`, cashItemLabel, '未入系統', `${ownerName}（${secondaryMetaVal}）`],
       ];
       handNote = sameInternal
         ? `紙角鉛筆註（${counterpart.name}）：「此單未見部門審批。」`
@@ -3361,10 +3426,11 @@ function buildCaseAttempt(
         : '值班註記：待例會回報設定檔異動原因。';
     } else {
       logBookTitle = '物品與器材盤點登記簿';
-      const itemLabel = tpl.short
-        .replace(/^(損壞|遺失|弄丟|弄破|私下)/, '')
-        .replace(/(未報備|未登記|未申報)$/, '')
-        .trim() || tpl.docTitle.replace(/(備忘|紀錄|清單|便條)$/, '');
+      const itemLabel =
+        tpl.short
+          .replace(/^(損壞|遺失|弄丟|弄破|私下)/, '')
+          .replace(/(未報備|未登記|未申報)$/, '')
+          .trim() || primaryMetaVal || '雜項物品盤點';
       headers = ['時間', '登記項目', '早班狀態', '當班盤點', '經手／簽收'];
       rows = [
         ['18:00', '常規備品套組', '齊全', '齊全', '早班交接'],
@@ -4107,8 +4173,18 @@ function buildCaseAttempt(
     }
 
     if (cat === 'weapon') {
-      hs.observation = `${pickedTpl.observation} 近處留意到一件可能曾遭挪動的實體物件。`;
-      hs.observeDetail = `近距細看可見物件邊緣帶有微細刮痕與暗沉殘跡，建議收存移交化驗所檢驗形狀、生物跡痕與分層指紋。`;
+      const rawWeaponName = ev.title.replace(/^沾有深色痕跡的/, '');
+      const wKind = classifyWeaponKind(rawWeaponName);
+      if (wKind === 'sharp') {
+        hs.observation = `${pickedTpl.observation} 旁置有一件金屬細長器具。`;
+        hs.observeDetail = `器具具細長邊緣，建議收存送交化驗所檢查表面與指紋。`;
+      } else if (wKind === 'ligature') {
+        hs.observation = `${pickedTpl.observation} 旁見一條深色柔軟織帶物件。`;
+        hs.observeDetail = `物件質地柔軟細長，建議收存送交化驗所檢查表面與指紋。`;
+      } else {
+        hs.observation = `${pickedTpl.observation} 旁放有一件具份量的陳設物件。`;
+        hs.observeDetail = `物件材質厚重，建議收存送交化驗所檢查表面與指紋。`;
+      }
     } else if (ev.id === 'EV-CHIP' && ev.cardStyle === 'receipt') {
       hs.observation = `${pickedTpl.observation} 內裡露出一張摺疊的熱感消費收據。`;
       hs.observeDetail = `收據表面印有商戶交易日期、時間與品項，背面留有手寫註記，批次序號與清算日須送交化驗所核驗。`;
@@ -4149,15 +4225,43 @@ function buildCaseAttempt(
           ? `畫面停留在草稿匣頁面，可查閱收件人與未發送內文。`
           : `喚醒後可見螢幕停留於私人通訊或紀錄頁面，核對日期後確認非系統預設生成。`;
     } else if (cat === 'receipt') {
-      hs.observation = `${pickedTpl.observation} 夾雜一張折疊整齊的消費單據。`;
+      hs.observation = `${pickedTpl.observation} 夾雜一張折疊的消費單據。`;
       hs.observeDetail = `抽檢可見單據列印日期與金額，可收存作為時空核對參考。`;
       hs.hiddenUntilChecked = true;
     } else {
-      hs.observation = `${pickedTpl.observation} 旁置有數份整理過的文件與紙本。`;
-      hs.observeDetail = `層疊邊緣露出一張摺痕整齊、墨色較新的紙頁，抽開後確認為可查核之書面紀錄。`;
+      const paperHint = `${ev.title}${ev.description}`;
+      if (/撕碎|殘頁|碎紙/.test(paperHint)) {
+        hs.observation = `${pickedTpl.observation} 旁散落數片被撕開的紙頁。`;
+        hs.observeDetail = `紙頁邊緣呈不規則撕裂狀，拼湊後可辨認出書面文字紀錄。`;
+      } else if (/影印|影本|副本/.test(paperHint)) {
+        hs.observation = `${pickedTpl.observation} 旁夾有一疊影印副本紙頁。`;
+        hs.observeDetail = `紙面呈影印墨粉質感，邊角微捲，內容為可查核之書面紀錄。`;
+      } else if (/簽到簿|登記簿|盤點|日誌|簿|冊/.test(paperHint)) {
+        hs.observation = `${pickedTpl.observation} 旁置有一本裝訂登記簿冊。`;
+        hs.observeDetail = `簿頁內載有多筆依序登記的紀錄，邊緣留有手寫備註。`;
+      } else if (/收據|小票|單據|發票|帳單/.test(paperHint)) {
+        hs.observation = `${pickedTpl.observation} 旁夾有一張摺疊的消費單據。`;
+        hs.observeDetail = `單據表面印有日期與交易項目，可收存作為查核紀錄。`;
+      } else if (/投訴函|信函|信封|函件/.test(paperHint)) {
+        hs.observation = `${pickedTpl.observation} 旁置有一封摺疊的書信函件。`;
+        hs.observeDetail = `信紙折痕分明，內文記載具體投訴或往來事項。`;
+      } else if (/便條|便箋|紙條|手寫|備忘/.test(paperHint)) {
+        hs.observation = `${pickedTpl.observation} 旁留有一張寫有字跡的備忘紙頁。`;
+        hs.observeDetail = `紙面留有手寫或列印備忘內容，可收存作為查核線索。`;
+      } else {
+        hs.observation = `${pickedTpl.observation} 旁置有數份文件紙頁。`;
+        hs.observeDetail = `紙頁上載有可查核之書面紀錄。`;
+      }
       hs.hiddenUntilChecked = true;
     }
     chosenMap.set(hs.id, hs);
+  }
+
+  // Sync recycled_receipt T-MECHANISM to the actual venue room where the old receipt was placed
+  if (trickSubtype === 'recycled_receipt') {
+    const placedChipZone = evChip.sceneZone === 'secondary' ? pack.secondaryZone : pack.crimeZone;
+    const mechRow = truth.find((t) => t.id === 'T-MECHANISM');
+    if (mechRow) mechRow.location = placedChipZone;
   }
 
   // Ensure BOTH primary and secondary zones always have exclusionary spots as well

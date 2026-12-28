@@ -154,6 +154,7 @@ export interface TimelineEventEntry {
   requiresLab?: boolean;
   layer?: 'surface' | 'revised';
   supersededByEvidenceId?: string;
+  supersededByContradictionIds?: string[];
   verificationNote?: string;
   verifiedState?: 'verified' | 'contradicted';
 }

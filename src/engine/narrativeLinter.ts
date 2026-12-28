@@ -252,6 +252,8 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
       caseData.alibiZone,
       ...(bgPack?.alibiZones ?? []),
       '消防通道門邊',
+      '後勤服務通道消防門',
+      '未標示位置',
       '鄰街夜間咖啡小館',
       '即時通訊',
     ]);

@@ -6,6 +6,7 @@ import { EvidenceItem, TimelineEventEntry } from '../types/game';
 interface TimelineModalProps {
   visibleEvidence: EvidenceItem[];
   analyzedEvidenceIds: string[];
+  discoveredContradictionIds?: string[];
   extraEntries?: TimelineEventEntry[];
   onClose: () => void;
 }
@@ -39,10 +40,12 @@ const KIND_META: Record<
 export const TimelineModal: React.FC<TimelineModalProps> = ({
   visibleEvidence,
   analyzedEvidenceIds,
+  discoveredContradictionIds = [],
   extraEntries = [],
   onClose,
 }) => {
   const analyzedSet = useMemo(() => new Set(analyzedEvidenceIds), [analyzedEvidenceIds]);
+  const discoveredCxSet = useMemo(() => new Set(discoveredContradictionIds), [discoveredContradictionIds]);
 
   const entries = useMemo(() => {
     const out: TimelineEventEntry[] = [];
@@ -131,8 +134,13 @@ export const TimelineModal: React.FC<TimelineModalProps> = ({
                   const meta = KIND_META[entry.kind];
                   const Icon = meta.Icon;
                   const isTop = idx % 2 === 0;
+                  const isSupersededByCx = Boolean(
+                    entry.supersededByContradictionIds &&
+                      entry.supersededByContradictionIds.some((cid) => discoveredCxSet.has(cid))
+                  );
                   const isSuperseded = Boolean(
-                    entry.supersededByEvidenceId && analyzedSet.has(entry.supersededByEvidenceId)
+                    (entry.supersededByEvidenceId && analyzedSet.has(entry.supersededByEvidenceId)) ||
+                      isSupersededByCx
                   );
                   const isRevised = entry.layer === 'revised' || Boolean(entry.requiresLab);
                   const isSurface = entry.layer === 'surface' || isSuperseded;
@@ -187,7 +195,10 @@ export const TimelineModal: React.FC<TimelineModalProps> = ({
                       </p>
                       {(entry.verificationNote || isSuperseded) && (
                         <p className="pt-1 border-t border-white/10 text-[10.5px] leading-snug text-[#BBD7F0]">
-                          {entry.verificationNote ?? '化驗結果已修正此紀錄，詳見對應實線金框節點。'}
+                          {entry.verificationNote ??
+                            (isSupersededByCx
+                              ? '已透過矛盾組合推翻此口供陳述。'
+                              : '化驗結果已修正此紀錄，詳見對應實線金框節點。')}
                         </p>
                       )}
                     </div>

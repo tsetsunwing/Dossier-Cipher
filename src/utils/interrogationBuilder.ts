@@ -151,6 +151,7 @@ export function buildCategorizedTopics(
     caseData.trickSubtype === 'death_time_shift' &&
     innLastMin >= actualKillMin - 5 &&
     innLastMin <= actualKillMin + 5;
+  const isWitnessSuspect = !suspect.isKiller && Boolean(suspect.revealEvidenceIdOnConfront);
   const innocentWindowNote =
     !suspect.isKiller && (statedFallsInReportedWindow || statedFallsInActualWindow)
       ? `不過講真，${innLastTime} 係撞正咗${statedFallsInActualWindow && !statedFallsInReportedWindow ? '化驗改返嘅' : ''}死亡時段，但我嗰陣人喺${truthEvtForSuspect?.location ?? '自己崗位'}，根本冇入過${caseData.crimeZone}，只係講我離開附近嘅時間，唔好當我喺案發房入面。`
@@ -179,12 +180,19 @@ export function buildCategorizedTopics(
           anxious: `「……應該、應該係 ${killerLeaveTime} 左右啦，我大概 ${fmtHhMm(killerLeaveMin + 4)} 行開嗰陣走廊冇乜人，所以未必有其他人記得。」`,
           gossipy: `「${killerLeaveTime} 前後我喺附近見過佢一次，不過 ${fmtHhMm(killerLeaveMin + 4)} 左右就閃開咗，我平時行路快你知唔知。」`,
         })
-      : `${getPersonalityReply(personality, {
-          composed: `「我早啲時候大概 ${innLastTime} 就返去自己崗位整理嘢，未再見過${caseData.victimName}，應該可以核對出入紀錄。」`,
-          defensive: `「大約 ${innLastTime} 我已經行開做自己嘢，之後完全冇再行近嗰邊，你查紀錄穩陣啲啦。」`,
-          anxious: `「我記性唔算好好……但大概 ${innLastTime} 左右已經走開咗，肯定早過出事嗰段時間。」`,
-          gossipy: `「我 ${innLastTime} 左右已經提早行開咗啦，嗰晚氣氛怪怪地我都唔想留太耐。」`,
-        }).replace(/」$/, '')}${innocentWindowNote ? ` ${innocentWindowNote}` : ''}」`,
+      : isWitnessSuspect
+        ? `${getPersonalityReply(personality, {
+            composed: `「我大約 ${innLastTime} 左右由原本崗位行開，當時諗住執好嘢就離開。」`,
+            defensive: `「大概 ${innLastTime} 我就收拾嘢離開原本嗰區，時間你可以對返紀錄。」`,
+            anxious: `「我記性唔算好好……大約 ${innLastTime} 左右就由原本崗位行開咗。」`,
+            gossipy: `「我大概 ${innLastTime} 左右已經執好嘢準備離開。」`,
+          }).replace(/」$/, '')}${innocentWindowNote ? ` ${innocentWindowNote}` : ''}」`
+        : `${getPersonalityReply(personality, {
+            composed: `「我早啲時候大概 ${innLastTime} 就返去自己崗位整理嘢，未再見過${caseData.victimName}，應該可以核對出入紀錄。」`,
+            defensive: `「大約 ${innLastTime} 我已經行開做自己嘢，之後完全冇再行近嗰邊，你查紀錄穩陣啲啦。」`,
+            anxious: `「我記性唔算好好……但大概 ${innLastTime} 左右已經走開咗，肯定早過出事嗰段時間。」`,
+            gossipy: `「我 ${innLastTime} 左右已經提早行開咗啦，嗰晚氣氛怪怪地我都唔想留太耐。」`,
+          }).replace(/」$/, '')}${innocentWindowNote ? ` ${innocentWindowNote}` : ''}」`,
     locked: false,
   });
 
@@ -212,12 +220,19 @@ export function buildCategorizedTopics(
           anxious: `「我、我當晚真係冇入去！只係日頭做嘢有時幫手整理過檯面，冇整唔見任何嘢。」`,
           gossipy: `「我個人好小心，冇亂掂佢啲嘢啦——反而其他人就唔敢講，成日有人出入。」`,
         })
-      : getPersonalityReply(personality, {
-          composed: `「白天交收文件時可能接觸過門口附近，但當晚咁夜我冇再入過去。」`,
-          defensive: `「冇呀，我連嗰度都冇行入去，點會掂到入面啲嘢？」`,
-          anxious: `「應該冇……頂多係前幾日送嘢過去時摸過下，唔會留低乜嘢古怪嘢掛？」`,
-          gossipy: `「我自己當然冇掂啦，佢房入面啲擺設咁貴，整爛賠唔起呀。」`,
-        }),
+      : isWitnessSuspect
+        ? getPersonalityReply(personality, {
+            composed: `「房入面啲擺設同工具我當晚冇掂過，隨身嘢亦冇唔見。」`,
+            defensive: `「入面啲嘢我完全冇掂過，亦冇唔見任何隨身物品。」`,
+            anxious: `「我當晚冇掂過入面啲擺設……隨身嘢應該都齊晒。」`,
+            gossipy: `「入面啲擺設咁貴我點會亂掂，我隨身嘢全部喺齊度。」`,
+          })
+        : getPersonalityReply(personality, {
+            composed: `「白天交收文件時可能接觸過門口附近，但當晚咁夜我冇再入過去。」`,
+            defensive: `「冇呀，我連嗰度都冇行入去，點會掂到入面啲嘢？」`,
+            anxious: `「應該冇……頂多係前幾日送嘢過去時摸過下，唔會留低乜嘢古怪嘢掛？」`,
+            gossipy: `「我自己當然冇掂啦，佢房入面啲擺設咁貴，整爛賠唔起呀。」`,
+          }),
     locked: false,
   });
 
@@ -535,7 +550,9 @@ export function buildInterrogationTimelineEntries(
       location: suspect.isKiller ? `${caseData.crimeZone}附近` : truthEvt?.location ?? '離開／崗位',
       summary: suspect.isKiller
         ? `時空座標追問：聲稱約 ${targetTime} 最後見到${caseData.victimName}，隨即於 ${fmtHhMm(targetMin + 4)} 離開`
-        : `時空座標追問：陳述約 ${targetTime} 已離開並返回崗位，之後未再靠近現場`,
+        : !suspect.isKiller && Boolean(suspect.revealEvidenceIdOnConfront)
+          ? `時空座標追問：陳述約 ${targetTime} 左右離開原本崗位`
+          : `時空座標追問：陳述約 ${targetTime} 已離開並返回崗位，之後未再靠近現場`,
       sourceCode: `T-${codeNum} · 時空座標`,
       kind: 'testimony',
       layer: 'surface',

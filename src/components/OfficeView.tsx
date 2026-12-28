@@ -618,6 +618,7 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
         <TimelineModal
           visibleEvidence={visibleEvidence}
           analyzedEvidenceIds={session.analyzedEvidenceIds}
+          discoveredContradictionIds={session.discoveredContradictionIds}
           extraEntries={buildInterrogationTimelineEntries(caseData, session)}
           onClose={() => setTimelineOpen(false)}
         />

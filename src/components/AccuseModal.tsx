@@ -345,7 +345,18 @@ export const AccuseModal: React.FC<AccuseModalProps> = ({
                 'trick',
                 '3A. 不在場證明偽造手法（提交已化驗裝置紀錄或證人證物）',
                 selectedSuspect.isKiller
-                  ? `「我當晚明明有紀錄證明我唔喺現場，你憑咩話係我做假？」`
+                  ? ({
+                      clock_tamper: '「進出紀錄上面白紙黑字寫住我嘅時間，你憑咩話部機時間唔準？」',
+                      proxy_checkin: '「張卡明明係我本人喺度拍嘅，你憑咩話係其他人代刷？」',
+                      forged_access: '「門禁紀錄明明係我張卡刷過，你憑咩話係複製卡？」',
+                      delayed_device: '「系統明明係嗰陣由我部終端發送紀錄，你憑咩話係事前預設？」',
+                      loop_recording: '「錄影片段明明影到我成段時間都喺度，你憑咩話係舊片？」',
+                      death_time_shift: '「法醫初報嘅死亡時間明明同我當時位置無關，你憑咩話推算有錯？」',
+                      secret_route: '「行大路來回根本冇可能折返，你憑咩話我趕得切？」',
+                      double_decoy: '「證人明明見過著同款外套嘅人喺嗰區，你憑咩話唔係我？」',
+                      staged_discovery: '「死者嗰陣明明仲有發短訊報平安，你憑咩話佢已經出事？」',
+                      recycled_receipt: '「我明明有商戶收據證明嗰陣喺出面買嘢，你憑咩話張單係假？」',
+                    }[caseData.trickSubtype] ?? '「我當晚嘅說法全部都有依據，你憑咩話係我做假？」')
                   : `「我講嘅行蹤全部都可以核對，邊有做過任何偽造手腳？」`,
                 trickEvidenceId,
                 setTrickEvidenceId,

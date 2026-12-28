@@ -473,10 +473,10 @@ export function buildTutorialCase(): CaseData {
         code: 'E-03',
         type: 'physical',
         role: 'core',
-        title: '有擦拭痕跡的重型黃銅鎮紙',
-        subtitle: '董事辦公桌 · 實體物證（擦拭未淨企圖歸位）',
+        title: '沾有暗沉痕跡的重型黃銅鎮紙',
+        subtitle: '董事辦公桌 · 實體物證',
         description:
-          '桌面歸位位置發現的重型黃銅鎮紙，表面可見草率擦拭痕，但底緣接縫仍殘留暗色痕跡與分層指紋。',
+          '於董事辦公桌尋獲的「重型黃銅鎮紙」，表面留有暗沉痕跡與潛伏指紋，具一定重量。',
         sourceTruthId: 'T-3',
         sourceKind: 'hotspot',
         sceneZone: 'primary',
@@ -490,9 +490,9 @@ export function buildTutorialCase(): CaseData {
         weaponDisposition: 'wiped_return',
         woundMatchNote: '後枕部單一凹陷性創口寬度及鈍角緣特徵，與本鎮紙底緣棱角高度吻合。',
         sampleLabels: [
-          'STN-01（底緣接縫 · 擦拭遺漏跡痕）',
-          'FP-01（側面平滑處 · 乾層截斷紋）',
-          'FP-02（底緣折角與擦拭終端 · 織紋邊緣殘痕）',
+          'STN-01（底緣接縫凹處 · 待比對跡痕）',
+          'FP-01（側面平滑處 · 乾層指紋）',
+          'FP-02（尾端折緣與凹槽 · 潛伏殘紋）',
         ],
         samples: [
           {
@@ -517,7 +517,7 @@ export function buildTutorialCase(): CaseData {
             id: 'FP-02',
             kind: 'fingerprint',
             sourceEvidenceId: 'EV-WEAPON',
-            locationDesc: '底緣折角與擦拭終端',
+            locationDesc: '尾端折緣與凹槽',
             layerNote: '異常擦淨區邊緣 · 見細微織紋壓痕及疊壓於暗紅微痕上方之殘紋',
             isForceLayer: true,
             matchesSuspectId: killerId,
@@ -539,8 +539,8 @@ export function buildTutorialCase(): CaseData {
         data: {
           reportCode: 'OB-101',
           reportBody: [
-            '外觀狀態：鎮紙被放回桌面原位，中段握持面異常潔淨，但紙巾／手套微纖維與單向拖痕顯示表面曾遭倉促擦拭。',
-            '形狀初核：底緣鈍角棱邊與 F-02 所載後枕部凹陷性創口形態相符，須提交化驗所提取跡痕與分層樣本。',
+            '外觀狀態：物件表面留有暗沉痕跡與潛伏指紋，須送交化驗所確認成分與接觸者樣本是否吻合。',
+            '傷勢比對狀態：須送交政府化驗所完成初檢後確認創口與物件邊緣是否吻合。',
           ],
         },
       },
@@ -825,7 +825,7 @@ export function buildTutorialCase(): CaseData {
             sourceCode: 'T-01a',
             kind: 'testimony',
             layer: 'surface',
-            supersededByEvidenceId: 'EV-CHIP',
+            supersededByContradictionIds: ['CP-1', 'CP-2'],
           },
         ],
         data: {
