@@ -160,15 +160,29 @@ export function App() {
     saveSession(next);
   };
 
-  const applyWitnessStatementUpdates = (generated: CaseData, updatedIds: string[]): CaseData => {
+  const applyWitnessStatementUpdates = (
+    generated: CaseData,
+    updatedIds: string[],
+    opts?: {
+      collectedIds?: string[];
+      spokenLinesBySuspectId?: Record<string, string>;
+    }
+  ): CaseData => {
     const witness = generated.suspects.find((s) => s.revealEvidenceIdOnConfront);
     const killer = generated.suspects.find((s) => s.isKiller);
     const updateWitness = Boolean(witness && updatedIds.includes(witness.id));
-    const updateKiller = Boolean(killer && updatedIds.includes(killer.id) && killer.updatedAlibiLine);
+    const updateKiller = Boolean(
+      killer &&
+        updatedIds.includes(killer.id) &&
+        (killer.updatedAlibiLine || opts?.spokenLinesBySuspectId?.[killer.id])
+    );
     if (!updateWitness && !updateKiller) return generated;
     const reveal = witness
       ? generated.evidence.find((item) => item.id === witness.revealEvidenceIdOnConfront)
       : undefined;
+    const revealCollected = Boolean(
+      reveal && (!opts?.collectedIds || opts.collectedIds.includes(reveal.id))
+    );
     const witnessHiddenTruth = witness
       ? generated.truth.find(
           (t) =>
@@ -177,6 +191,9 @@ export function App() {
             (t.id === 'T-WITNESS-ACT' || t.id === 'T-MECHANISM')
         )
       : undefined;
+    const killParts = (generated.killTime || '22:00').split(':');
+    const killHour = Number(killParts[0]);
+    const baseDayOffset = !Number.isNaN(killHour) && killHour < 12 ? 1 : 0;
     const witnessRevisedTimelineEvt =
       witness && witnessHiddenTruth
         ? {
@@ -186,14 +203,13 @@ export function App() {
               if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return '';
               const [y, m, day] = raw.split('-').map(Number);
               const d = new Date(y, m - 1, day);
-              d.setDate(
-                d.getDate() +
-                  (witnessHiddenTruth.minutes >= 1440
-                    ? 1
-                    : witnessHiddenTruth.minutes < 0
-                      ? -1
-                      : 0)
-              );
+              const eventDayOffset =
+                witnessHiddenTruth.minutes >= 1440
+                  ? 1
+                  : witnessHiddenTruth.minutes < 0
+                    ? -1
+                    : 0;
+              d.setDate(d.getDate() + (eventDayOffset - baseDayOffset));
               return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
             })(),
             time: witnessHiddenTruth.time,
@@ -224,9 +240,15 @@ export function App() {
           ) {
             nextEvents.push(witnessRevisedTimelineEvt);
           }
+          const revealSuffix =
+            revealCollected && reveal
+              ? `並交出「${reveal.title}」。`
+              : '相關細節已記錄於更正筆錄。';
           const baseDesc = item.description.includes('承認先前隱瞞')
-            ? item.description
-            : `${item.description} 承認先前隱瞞，並交出「${reveal?.title ?? '相關紀錄'}」。`;
+            ? revealCollected && reveal && !item.description.includes(reveal.title)
+              ? item.description.replace('相關細節已記錄於更正筆錄。', revealSuffix)
+              : item.description
+            : `${item.description} 承認先前隱瞞，${revealSuffix}`;
           return {
             ...item,
             subtitle: '警署筆錄 · 承認後更正',
@@ -242,6 +264,8 @@ export function App() {
         }
         if (updateKiller && killer && item.id === 'EV-T-KILLER') {
           const origQuote = item.data.quote ?? '';
+          const killerCorrection =
+            opts?.spokenLinesBySuspectId?.[killer.id] ?? killer.updatedAlibiLine;
           return {
             ...item,
             subtitle: '警署筆錄 · 對質後更正',
@@ -252,7 +276,7 @@ export function App() {
               ...item.data,
               quote: origQuote.includes('對質後改口：')
                 ? origQuote
-                : `${origQuote}\n對質後改口：${killer.updatedAlibiLine}`,
+                : `${origQuote}\n對質後改口：${killerCorrection}`,
             },
           };
         }
@@ -302,7 +326,18 @@ export function App() {
       session.isTutorial || session.difficulty === 'tutorial'
         ? buildTutorialCase()
         : generateVerifiedCaseV3(session.seed, session.difficulty, session.nameTheme ?? 'hk');
-    setCaseData(applyWitnessStatementUpdates(rebuilt, session.updatedSuspectIds ?? []));
+    const spokenLinesBySuspectId: Record<string, string> = {};
+    for (const log of session.confrontLog ?? []) {
+      if (log.result === 'contradiction' && !spokenLinesBySuspectId[log.suspectId]) {
+        spokenLinesBySuspectId[log.suspectId] = log.reaction;
+      }
+    }
+    setCaseData(
+      applyWitnessStatementUpdates(rebuilt, session.updatedSuspectIds ?? [], {
+        collectedIds: session.collectedEvidenceIds,
+        spokenLinesBySuspectId,
+      })
+    );
     setPhase('playing');
     setFeedbackBanner(null);
   };
@@ -954,7 +989,14 @@ export function App() {
     commitSession(nextSession);
 
     if (markUpdated && (suspect.isKiller || suspect.revealEvidenceIdOnConfront)) {
-      setCaseData((prev) => (prev ? applyWitnessStatementUpdates(prev, [suspect.id]) : prev));
+      setCaseData((prev) =>
+        prev
+          ? applyWitnessStatementUpdates(prev, [suspect.id], {
+              collectedIds: nextSession.collectedEvidenceIds,
+              spokenLinesBySuspectId: suspect.isKiller ? { [suspect.id]: reaction } : undefined,
+            })
+          : prev
+      );
     }
 
     if (isNewReveal && revealedEvObj) {

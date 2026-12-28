@@ -176,7 +176,7 @@ export const TimelineModal: React.FC<TimelineModalProps> = ({
                                 : 'border-[#4D5D73] bg-[#141B25] text-[#B6C2D2]'
                           }`}
                         >
-                          {isRevised ? '化驗修正' : isSuperseded ? '已修正（原紀錄）' : '表面紀錄 · 未驗證'}
+                          {isRevised ? (entry.kind === 'testimony' ? '筆錄更正' : '化驗修正') : isSuperseded ? '已修正（原紀錄）' : '表面紀錄 · 未驗證'}
                         </span>
                       )}
                       <p className="text-[11px] text-[#9AA8BA] truncate">

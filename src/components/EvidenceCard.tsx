@@ -377,9 +377,15 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
 
           {item.data.reportBody && (
             <div className="space-y-2 text-[#2B251F] text-[12.5px] leading-relaxed">
-              {item.data.reportBody.map((line, i) => (
-                <p key={i} className="whitespace-pre-line">{line}</p>
-              ))}
+              {item.data.reportBody
+                .filter((line) =>
+                  isAnalyzed && item.id === 'EV-WEAPON'
+                    ? !line.includes('須送交政府化驗所完成初檢')
+                    : true
+                )
+                .map((line, i) => (
+                  <p key={i} className="whitespace-pre-line">{line}</p>
+                ))}
             </div>
           )}
         </div>

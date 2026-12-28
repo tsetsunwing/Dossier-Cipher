@@ -32,8 +32,22 @@ function isExternalVisitor(relation: string): boolean {
   return /前伴侶|合作|朋友|客戶|供應商|投資|家屬|親友|鄰居|記者|顧問|律師/.test(relation);
 }
 
+function hasSharedVenueZoneToken(evIntroDesc: string, crimeZone: string): string | null {
+  if (!crimeZone || crimeZone.length < 2) return null;
+  const idx = evIntroDesc.indexOf(crimeZone);
+  if (idx <= 1) return null;
+  const prefix = evIntroDesc.slice(Math.max(0, idx - 6), idx);
+  for (let len = Math.min(4, crimeZone.length); len >= 2; len--) {
+    const startToken = crimeZone.slice(0, len);
+    if (prefix.endsWith(startToken) || prefix.includes(startToken)) {
+      return `${startToken}${crimeZone}`;
+    }
+  }
+  return null;
+}
+
 /**
- * Narrative Linter (offline/dev audit layer).
+ * Narrative Linter (generalized offline/dev audit layer).
  * Intentionally allows a witness's hidden post-confession row (`T-WITNESS-ACT` / `T-MECHANISM`)
  * to occur AFTER their surface departure (`T-INN-*`).
  */
@@ -59,16 +73,18 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
   const suspectMap = new Map(caseData.suspects.map((s) => [s.id, s]));
   const truthById = new Map(caseData.truth.map((t) => [t.id, t]));
 
-  // 1. LOC_NO_DUPLICATE_VENUE (error)
-  if (/深灣私人遊艇主艙/.test(caseData.backgroundName) || /主艙主船艙/.test(caseData.briefingSummary)) {
-    push(
-      'LOC_NO_DUPLICATE_VENUE',
-      'error',
-      `重複場館名稱：${caseData.backgroundName} / ${caseData.briefingSummary.slice(0, 40)}`
-    );
-  }
+  // 1. LOC_NO_DUPLICATE_VENUE (error) — generalized overlap check between venue prefix and crimeZone
   const evIntro = evidenceMap.get('EV-INTRO');
-  if (evIntro && /([\u4e00-\u9fff]{2,4})\1/.test(evIntro.description)) {
+  if (evIntro) {
+    const overlap = hasSharedVenueZoneToken(evIntro.description, caseData.crimeZone);
+    if (overlap) {
+      push(
+        'LOC_NO_DUPLICATE_VENUE',
+        'error',
+        `F-01 地點名稱出現疊字／重疊詞「${overlap}」`,
+        'EV-INTRO'
+      );
+    }
     const dupMatch = evIntro.description.match(/([\u4e00-\u9fff]{2,4})\1/)?.[0];
     if (dupMatch && dupMatch !== '一一' && dupMatch !== '常常') {
       push('LOC_NO_DUPLICATE_VENUE', 'error', `F-01 含重複詞「${dupMatch}」`, 'EV-INTRO');
@@ -102,21 +118,21 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
     }
   }
 
-  // 3. LOC_CHIP_MATCHES_HOTSPOT (error)
+  // 3. LOC_CHIP_MATCHES_HOTSPOT (error) — generalized for ALL non-receipt EV-CHIPs
   const chipEv = evidenceMap.get('EV-CHIP');
-  if (chipEv?.hotspotId) {
+  if (chipEv?.hotspotId && chipEv.cardStyle !== 'receipt') {
     const hs = caseData.hotspots.find((h) => h.id === chipEv.hotspotId);
-    if (
-      hs &&
-      chipEv.description.includes('自走廊安保主機取出') &&
-      !/安保|主機/.test(hs.label)
-    ) {
-      push(
-        'LOC_CHIP_MATCHES_HOTSPOT',
-        'error',
-        `EV-CHIP 說明寫「自走廊安保主機取出」，但熱點為「${hs.label}」`,
-        'EV-CHIP'
-      );
+    const claimedMatch = chipEv.description.match(/(?:自|由)「?([^」取拆。，；]{2,42})」?(?:取出|拆出)/);
+    if (hs && claimedMatch) {
+      const claimed = claimedMatch[1].trim();
+      if (claimed !== hs.label && !claimed.includes(hs.label) && !hs.label.includes(claimed)) {
+        push(
+          'LOC_CHIP_MATCHES_HOTSPOT',
+          'error',
+          `EV-CHIP 說明寫自「${claimed}」取出，但實際熱點為「${hs.label}」`,
+          'EV-CHIP'
+        );
+      }
     }
   }
 
@@ -134,7 +150,17 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
     }
   }
 
-  // 5. TIME_INNOCENT_BEFORE_WINDOW (error) — ONLY surface T-INN-* rows, NEVER T-WITNESS-ACT / T-MECHANISM
+  // 5. TIME_DISCOVERY_LABEL (error) — cross-midnight discovery must not say 當晚 0X:XX
+  if (/當晚\s*0\d:\d{2}/.test(caseData.briefingSummary)) {
+    push(
+      'TIME_DISCOVERY_LABEL',
+      'error',
+      `簡報出現跨日矛盾措辭（當晚配凌晨時間）：${caseData.briefingSummary.slice(0, 60)}`,
+      'briefingSummary'
+    );
+  }
+
+  // 6. TIME_INNOCENT_BEFORE_WINDOW (error) — ONLY surface T-INN-* rows, NEVER T-WITNESS-ACT / T-MECHANISM
   const deathStartRaw = caseData.deathWindow.split('–')[0]?.trim() || caseData.killTime;
   const deathStartMin = parseOvernightMin(deathStartRaw);
   if (!caseData.isTutorial && deathStartMin !== null) {
@@ -150,7 +176,7 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
     }
   }
 
-  // 6. TIME_RH_NOT_AFTER_LEAVE (error) — compare against owner's surface T-INN-* row only
+  // 7. TIME_RH_NOT_AFTER_LEAVE (error) — compare against owner's surface T-INN-* row only
   for (const ev of caseData.evidence) {
     if (!/^EV-RH-\d+$/.test(ev.id)) continue;
     const tEvt = truthById.get(ev.sourceTruthId);
@@ -172,7 +198,7 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
     }
   }
 
-  // 7. TIME_WITNESS_TWO_STEP (warn, generated cases only) & early leak guard for proxy_checkin
+  // 8. TIME_WITNESS_TWO_STEP (warn, generated cases only) & early leak guard for proxy_checkin
   const witness = caseData.suspects.find((s) => s.revealEvidenceIdOnConfront);
   if (!caseData.isTutorial && witness) {
     const hiddenRow = caseData.truth.find(
@@ -209,7 +235,7 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
     }
   }
 
-  // 8. TIME_DELAYED_DEVICE_CP_REASON (error)
+  // 9. TIME_DELAYED_DEVICE_CP_REASON (error)
   if (caseData.trickSubtype === 'delayed_device') {
     const cp1 = caseData.contradictionPairs.find((p) => p.id === 'CP-1');
     if (cp1 && cp1.correctReason !== 'spacetime') {
@@ -222,7 +248,7 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
     }
   }
 
-  // 9. TEXT_ALIBI_SUMMARY_SYNC (error)
+  // 10. TEXT_ALIBI_SUMMARY_SYNC (error)
   for (const ev of caseData.evidence) {
     if (!/^EV-T-INN-\d+$/.test(ev.id) || ev.id === 'EV-T-INN-0') continue;
     const tEvt = truthById.get(ev.sourceTruthId);
@@ -239,7 +265,7 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
     }
   }
 
-  // 10. TEXT_ROLE_VOCAB (error)
+  // 11. TEXT_ROLE_VOCAB (error)
   for (const s of caseData.suspects) {
     if (!isExternalVisitor(s.relation)) continue;
     const texts: string[] = [];
@@ -262,7 +288,28 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
     }
   }
 
-  // 11. TEXT_MOTIVE_CATEGORY_MATCH (warn — intentionally non-blocking per Grok agreement)
+  // 12. TEXT_NO_VICTIM_SELF_REF (error)
+  for (const s of caseData.suspects) {
+    if (/受害者/.test(s.motiveDetail)) {
+      push(
+        'TEXT_NO_VICTIM_SELF_REF',
+        'error',
+        `嫌疑人 ${s.name} 動機內文不應出現第三人稱「受害者」：「${s.motiveDetail}」`,
+        s.id
+      );
+    }
+  }
+  const motiveDoc = evidenceMap.get('EV-MOTIVE-DOC');
+  if (motiveDoc && /受害者/.test((motiveDoc.data.reportBody ?? []).join(' '))) {
+    push(
+      'TEXT_NO_VICTIM_SELF_REF',
+      'error',
+      `動機文件 EV-MOTIVE-DOC 內文出現第三人稱「受害者」`,
+      'EV-MOTIVE-DOC'
+    );
+  }
+
+  // 13. TEXT_MOTIVE_CATEGORY_MATCH (warn — intentionally non-blocking)
   for (const s of caseData.suspects) {
     if (
       s.motiveCategory === '情感' &&
@@ -277,21 +324,44 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
     }
   }
 
-  // 12. CONFRONT_DISTINCT_CX / CONFRONT_KILLER_UPDATED_LINE / CONFRONT_WITNESS_CARD_RESOLVABLE (error)
+  // 14. CONFRONT_DISTINCT_CX / CONFRONT_NO_FOURTH_WALL / CONFRONT_KILLER_UPDATED_LINE / CONFRONT_WITNESS_CARD_RESOLVABLE (error)
   const killer = suspectMap.get(caseData.solution.killerId);
   if (killer) {
     if (!killer.updatedAlibiLine?.trim()) {
       push('CONFRONT_KILLER_UPDATED_LINE', 'error', `兇手 ${killer.name} 缺少 updatedAlibiLine`, killer.id);
     }
     if (!caseData.isTutorial) {
-      const cx2 = killer.confrontReactionsByEvidenceId?.['CX-2'];
-      const rev = killer.confrontReactionsByEvidenceId?.['EV-W-REVEAL'];
-      if (!cx2 || (rev && cx2.line === rev.line)) {
+      const cx1Line =
+        killer.confrontReactionsByEvidenceId?.['CX-1']?.line ??
+        killer.confrontReactions.onContradiction?.line;
+      const cx2Line = killer.confrontReactionsByEvidenceId?.['CX-2']?.line;
+      const revLine = killer.confrontReactionsByEvidenceId?.['EV-W-REVEAL']?.line;
+      if (!cx2Line) {
+        push('CONFRONT_DISTINCT_CX', 'error', `兇手 ${killer.name} 缺少獨立 CX-2 對質反應`, killer.id);
+      } else if ((cx1Line && cx2Line === cx1Line) || (revLine && cx2Line === revLine)) {
         push(
           'CONFRONT_DISTINCT_CX',
           'error',
-          `兇手 ${killer.name} 缺少獨立 CX-2 對質反應或與 EV-W-REVEAL 重複`,
+          `兇手 ${killer.name} 之 CX-2 對質反應與 CX-1 或 EV-W-REVEAL 完全相同`,
           killer.id
+        );
+      }
+    }
+  }
+  for (const s of caseData.suspects) {
+    const lines: string[] = [
+      s.confrontReactions.onContradiction?.line ?? '',
+      s.confrontReactions.onKeyEvidence?.line ?? '',
+      s.confrontReactions.onRedHerring?.line ?? '',
+      ...Object.values(s.confrontReactionsByEvidenceId ?? {}).map((r) => r.line),
+    ];
+    for (const line of lines) {
+      if (/矛盾卡/.test(line)) {
+        push(
+          'CONFRONT_NO_FOURTH_WALL',
+          'error',
+          `角色 ${s.name} 對白出現遊戲系統詞「矛盾卡」：${line.slice(0, 35)}`,
+          s.id
         );
       }
     }
@@ -313,14 +383,14 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
     }
   }
 
-  // 13. WEAPON_NO_PRELAB_SPOILER (error)
+  // 15. WEAPON_NO_PRELAB_SPOILER (error)
   const weaponEv = evidenceMap.get('EV-WEAPON');
   const preLabBody = (weaponEv?.data.reportBody ?? []).join(' ');
-  if (/傷勢形狀初核|高度吻合/.test(preLabBody)) {
+  if (/傷勢形狀初核|高度吻合|即興行兇|急於撤離/.test(preLabBody)) {
     push(
       'WEAPON_NO_PRELAB_SPOILER',
       'error',
-      `EV-WEAPON 未化驗前 reportBody 含劇透字樣`,
+      `EV-WEAPON 未化驗前 reportBody 含劇透或定性推論字樣`,
       'EV-WEAPON'
     );
   }

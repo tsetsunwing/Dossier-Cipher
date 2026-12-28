@@ -488,6 +488,11 @@ export function buildInterrogationTimelineEntries(
     const m = ((mins % 1440) + 1440) % 1440;
     return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   };
+  const deathStartRaw = caseData.deathWindow.split('–')[0]?.trim() || caseData.killTime;
+  const deathStartMin = parseOvernightMin(deathStartRaw);
+  const actualKillMin = parseOvernightMin(caseData.killTime);
+  const baseDayOffset = actualKillMin >= 1440 ? 1 : 0;
+
   const fmtSlashDate = (mins: number): string => {
     const raw = caseData.caseDate;
     const d =
@@ -497,13 +502,10 @@ export function buildInterrogationTimelineEntries(
             return new Date(y, m - 1, day);
           })()
         : new Date();
-    d.setDate(d.getDate() + (mins >= 1440 ? 1 : mins < 0 ? -1 : 0));
+    const eventDayOffset = mins >= 1440 ? 1 : mins < 0 ? -1 : 0;
+    d.setDate(d.getDate() + (eventDayOffset - baseDayOffset));
     return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
   };
-
-  const deathStartRaw = caseData.deathWindow.split('–')[0]?.trim() || caseData.killTime;
-  const deathStartMin = parseOvernightMin(deathStartRaw);
-  const actualKillMin = parseOvernightMin(caseData.killTime);
 
   caseData.suspects.forEach((suspect, idx) => {
     const asked = session.askedTopicsBySuspect[suspect.id] ?? [];

@@ -1152,7 +1152,7 @@ function buildCaseAttempt(
     improvised_rush: {
       prefix: '急於離場遺留的',
       subtitleNote: '即興取物未及處理',
-      bodyNote: '物件呈現明顯倉促丟放角度，一側殘留擦拭未遂的濕痕，顯示嫌犯在極短時間內即興行兇後急於撤離。',
+      bodyNote: '物件擺放角度略顯倉促，一側見疑似局部擦拭痕跡，具體成因及接觸時序須待化驗確認。',
       coverUpBeat: `${killer.name}即興取用現場「${weapon}」行兇，疑因擔心被巡樓人員撞見而未及徹底清理便急於離場製造不在場證明。`,
     },
   };
@@ -2986,8 +2986,14 @@ function buildCaseAttempt(
       expression: 'broken',
       line:
         trickSubtype === 'proxy_checkin'
-          ? `「……你連${witness.name}交出嚟嘅對話矛盾卡都攞到？係，張卡係我拜託佢代拍，但佢根本唔知我當晚做過咩！」`
-          : `「……連${witness.name}交出嘅「${evWitnessReveal.title}」都砌成矛盾卡？就算我嗰陣唔喺${alibiZone}，咁又證明到係我出手咩？」`,
+          ? `「……連${witness.name}手頭上段對話你都攞到？係，張卡係我拜託佢代拍，但佢根本唔知我當晚做過咩！」`
+          : trickSubtype === 'delayed_device'
+            ? `「……${witness.name}張相拍到我唔喺部機前面又點？就算係預先較好排程，都唔代表人係我殺！」`
+            : trickSubtype === 'death_time_shift'
+              ? `「……連${witness.name}記錄到室溫異常你都查埋出嚟？就算死亡時段被推遲，都仲要睇你有冇直接證據！」`
+              : trickSubtype === 'forged_access'
+                ? `「……${witness.name}張相證實當晚門口有異常又點？你可以話紀錄有假，但證明唔到係我動手！」`
+                : `「……連${witness.name}留低份「${evWitnessReveal.title}」你都攞到？就算我嗰陣唔喺${alibiZone}，咁又證明到係我出手咩？」`,
     },
   };
 
@@ -3000,8 +3006,10 @@ function buildCaseAttempt(
     owner: SuspectProfile,
     counterpart: SuspectProfile,
     tpl: (typeof pack.redHerrings)[number],
-    time: string
+    time: string,
+    timeMin?: number
   ): EvidenceItem['data'] => {
+    const effectiveMin = timeMin ?? killMin;
     const ownerName = owner.name;
     const ownerRole = owner.role;
     const ownerBucket = getRoleBucket(owner);
@@ -3046,7 +3054,7 @@ function buildCaseAttempt(
         (m) => m.label.includes('主旨')
       )?.value;
       const cleanRecipient = recipientField ?? '收件人';
-      const draftDate = `${dateCnForMin(killMin)} ${time}`;
+      const draftDate = `${dateCnForMin(effectiveMin)} ${time}`;
       const titleAndShort = `${tpl.docTitle} ${tpl.short}`;
       const frictionLine = sameInternal
         ? `此外，近日本人與${counterpart.name}在工作分工及安排上屢有意見分歧，日前討論亦不歡而散，令本人難以繼續配合。`
@@ -3101,7 +3109,7 @@ function buildCaseAttempt(
       };
     }
     if (tpl.displayKind === 'transfer') {
-      const eventDate = dateIsoForMin(killMin);
+      const eventDate = dateIsoForMin(effectiveMin);
       const txNote =
         tpl.metaFields?.find((m) => m.label.includes('備註'))?.value ?? '私單尾數 · 勿入公帳';
       const txChannel =
@@ -3134,8 +3142,8 @@ function buildCaseAttempt(
       };
     }
 
-    const eventDate = dateIsoForMin(killMin);
-    const shiftDateLabel = dateCnForMin(killMin);
+    const eventDate = dateIsoForMin(effectiveMin);
+    const shiftDateLabel = dateCnForMin(effectiveMin);
     const isStockOrWine = /酒|吧櫃|盤點/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
     const isPrintOrLog = /列印|日誌|佇列/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
     const isMedicine = /藥/.test(`${tpl.docTitle}${tpl.docSubtitle}`);
@@ -3292,9 +3300,16 @@ function buildCaseAttempt(
   };
 
   const witnessPlan = innocentPlans.find((p) => p.inn.id === witness.id);
-  const witnessRhTime = witnessPlan ? fmtTime(witnessPlan.rhTimeMin) : msgTime;
+  const witnessRhMin = witnessPlan ? witnessPlan.rhTimeMin : killMin - 46;
+  const witnessRhTime = fmtTime(witnessRhMin);
   const witnessCounterpart = decoySuspect.id !== witness.id ? decoySuspect : killer;
-  const witnessRhData = buildRedHerringData(witness, witnessCounterpart, witnessRH, witnessRhTime);
+  const witnessRhData = buildRedHerringData(
+    witness,
+    witnessCounterpart,
+    witnessRH,
+    witnessRhTime,
+    witnessRhMin
+  );
   const witnessLogBookName = witnessRhData.metaFields?.find((m) => m.label === '簿冊類別')?.value;
   const witnessRhTitle =
     witnessLogBookName === '前台訪客簽到簿' ? '前台訪客簽到簿' : witnessRH.docTitle;
@@ -3517,11 +3532,11 @@ function buildCaseAttempt(
     },
     'CX-1': {
       expression: 'nervous',
-      line: `「呢張矛盾卡係講緊${killer.name}嘅不在場證明。我可以對住卡上寫明嘅紀錄回答，唔會當冇睇過。」`,
+      line: `「呢兩份證據講緊${killer.name}嘅不在場證明。我可以對住紀錄如實回答，唔會當冇睇過。」`,
     },
     'CX-2': {
       expression: 'nervous',
-      line: `「呢張矛盾卡用咗我交出嘅紀錄。我承認先前隱瞞，內容以卡上所寫為準。」`,
+      line: `「呢段紀錄用咗我之前留低嘅資料。我承認先前隱瞞，詳情以原本紀錄為準。」`,
     },
   };
   witness.confrontReactions.onKeyEvidence = {
@@ -3563,8 +3578,9 @@ function buildCaseAttempt(
       extraRhId = `EV-RH-${rhItems.length + 1}`;
       const rhCounterpart = inn.id === killer.id ? decoySuspect : killer;
       const innPlan = innocentPlans.find((p) => p.inn.id === inn.id);
-      const rhTime = fmtTime(innPlan ? innPlan.rhTimeMin : killMin - 46);
-      const rhData = buildRedHerringData(inn, rhCounterpart, rhTpl, rhTime);
+      const rhMin = innPlan ? innPlan.rhTimeMin : killMin - 46;
+      const rhTime = fmtTime(rhMin);
+      const rhData = buildRedHerringData(inn, rhCounterpart, rhTpl, rhTime, rhMin);
       const rhLogBookName = rhData.metaFields?.find((m) => m.label === '簿冊類別')?.value;
       const rhEv: EvidenceItem = {
         id: extraRhId,
@@ -3925,9 +3941,10 @@ function buildCaseAttempt(
       if (trickSubtype === 'recycled_receipt') {
         ev.description = ev.description.replace('於現場容器內尋獲', `於「${pickedTpl.label}」尋獲`);
       } else {
-        ev.description = ev.description
-          .replace(/自走廊安保主機取出/, `自「${pickedTpl.label}」取出`)
-          .replace(new RegExp(`由${alibiZone}終端機取出`), `由「${pickedTpl.label}」取出`);
+        ev.description = ev.description.replace(
+          /(自|由)[^取拆]{1,42}(取出|拆出)/,
+          `$1「${pickedTpl.label}」$2`
+        );
       }
     }
 
@@ -4766,7 +4783,7 @@ function buildCaseAttempt(
     alibiZone,
     killTime,
     deathWindow: reportedDeathWindow,
-    briefingSummary: `案發日期 ${dateCnForMin(killMin)}（${crimeWeekday}），當晚 ${discoveryTime} 於${venueName}${pack.crimeZone}發現${victimName}（${victimRole}）遇害，初報推估死亡時間窗為 ${reportedDeathWindow}（天候：${nightWeather}）。請先於事務所接聽警方來電，前往現場採證並送交化驗所檢驗，再赴警署盤問關係人、組合矛盾卡並完成四要素結案。`,
+    briefingSummary: `案發日期 ${dateCnForMin(killMin)}（${crimeWeekday}），${discoveryMin >= 1440 ? discoveryPeriodLabel : `當晚 ${discoveryTime}`} 於${venueName}${pack.crimeZone}發現${victimName}（${victimRole}）遇害，初報推估死亡時間窗為 ${reportedDeathWindow}（天候：${nightWeather}）。請先於事務所接聽警方來電，前往現場採證並送交化驗所檢驗，再赴警署盤問關係人、組合矛盾卡並完成四要素結案。`,
     policeCallIntro: `「喂，呢度係重案組許承澤。${venueName}出咗單命案，死者係${victimRole}${victimName}。現場已經封鎖好，你方便即刻過嚟幫手嗎？」`,
     policeCallTopics: [
       {
