@@ -473,10 +473,10 @@ export function buildTutorialCase(): CaseData {
         code: 'E-03',
         type: 'physical',
         role: 'core',
-        title: '沾有暗沉痕跡的重型黃銅鎮紙',
-        subtitle: '董事辦公桌 · 實體物證',
+        title: '沾有深色痕跡的重型黃銅鎮紙',
+        subtitle: '董事辦公桌 · 實體證物',
         description:
-          '於董事辦公桌尋獲的「重型黃銅鎮紙」，表面留有暗沉痕跡與潛伏指紋，具一定重量。',
+          '於董事辦公桌內發現的「重型黃銅鎮紙」，表面留有暗沉污漬與潛伏指紋，形狀具一定重量。',
         sourceTruthId: 'T-3',
         sourceKind: 'hotspot',
         sceneZone: 'primary',
@@ -539,8 +539,7 @@ export function buildTutorialCase(): CaseData {
         data: {
           reportCode: 'OB-101',
           reportBody: [
-            '外觀狀態：物件表面留有暗沉痕跡與潛伏指紋，須送交化驗所確認成分與接觸者樣本是否吻合。',
-            '傷勢比對狀態：須送交政府化驗所完成初檢後確認創口與物件邊緣是否吻合。',
+            '物件表面留有深色痕跡與潛伏指紋，須送交化驗所確認成分與接觸者樣本是否吻合。',
           ],
         },
       },
@@ -971,8 +970,8 @@ export function buildTutorialCase(): CaseData {
         x: 24,
         y: 68,
         allowedCategories: ['weapon'],
-        observation: '木桌表面放著一疊報表與一枚重型黃銅鎮紙。',
-        observeDetail: '鎮紙底緣留有細微刮痕與乾涸暗紅斑跡，握持側面仍可見清晰潛伏紋路，適合收存移交化驗所。',
+        observation: '木桌表面放著一疊報表。 旁放有一件具份量的陳設物件。',
+        observeDetail: '物件材質厚重，建議收存送交化驗所檢查表面與指紋。',
         evidenceId: 'EV-WEAPON',
       },
       {

@@ -1079,8 +1079,31 @@ function buildCaseAttempt(
     };
   };
 
+  const buildNeutralWeaponPreLab = (
+    name: string,
+    kind: 'sharp' | 'blunt' | 'ligature',
+    zone: string
+  ) => ({
+    title: `沾有深色痕跡的${name}`,
+    subtitle: `${zone} · 實體證物`,
+    description:
+      kind === 'sharp'
+        ? `於${zone}內發現的「${name}」，表面與縫隙留有暗沉痕跡與潛伏指紋。`
+        : kind === 'ligature'
+          ? `於${zone}內發現的「${name}」，材質柔軟，表面留有暗沉微跡與潛伏指紋。`
+          : `於${zone}內發現的「${name}」，表面留有暗沉污漬與潛伏指紋，形狀具一定重量。`,
+    reportBody: [
+      '物件表面留有深色痕跡與潛伏指紋，須送交化驗所確認成分與接觸者樣本是否吻合。',
+    ],
+  });
+
   const decoyWeapon1Kind = classifyWeaponKind(decoyWeaponName);
   const decoyWeapon1Wound = buildDecoyWoundNote(decoyWeaponName, decoyWeapon1Kind);
+  const decoyWeapon1PreLab = buildNeutralWeaponPreLab(
+    decoyWeaponName,
+    decoyWeapon1Kind,
+    pack.crimeZone
+  );
   const decoy1StainMat = rng.pick(['深色茶漬與油痕', '乾涸紅酒斑跡', '深啡色咖啡與鏽跡', '暗色顏料漬']);
   const d1StainId = nextSampleId(decoyWeapon1Kind === 'ligature' ? 'fiber' : 'stain');
   const d1FpId = nextSampleId('fingerprint');
@@ -1089,12 +1112,9 @@ function buildCaseAttempt(
     code: 'E-00',
     type: 'physical',
     role: 'red_herring',
-    title: `沾有深色痕跡的${decoyWeaponName}`,
-    subtitle: `${pack.crimeZone} · 實體證物`,
-    description:
-      decoyWeapon1Kind === 'ligature'
-        ? `於${pack.crimeZone}內發現的「${decoyWeaponName}」，表面留有暗沉污漬、纖維與日常接觸指紋。`
-        : `於${pack.crimeZone}內發現的「${decoyWeaponName}」，表面留有暗沉污漬與潛伏指紋，形狀具一定重量。`,
+    title: decoyWeapon1PreLab.title,
+    subtitle: decoyWeapon1PreLab.subtitle,
+    description: decoyWeapon1PreLab.description,
     sourceTruthId: 'T-INN-0',
     sourceKind: 'hotspot',
     sceneZone: 'primary',
@@ -1147,12 +1167,17 @@ function buildCaseAttempt(
     },
     data: {
       reportCode: `OB-${rng.int(200, 899)}`,
-      reportBody: ['物件表面留有深褐色污漬與明顯指紋，須送交化驗所確認成分與接觸者樣本是否吻合。'],
+      reportBody: decoyWeapon1PreLab.reportBody,
     },
   };
 
   const decoyWeapon2Kind = classifyWeaponKind(decoyWeapon2Name);
   const decoyWeapon2Wound = buildDecoyWoundNote(decoyWeapon2Name, decoyWeapon2Kind);
+  const decoyWeapon2PreLab = buildNeutralWeaponPreLab(
+    decoyWeapon2Name,
+    decoyWeapon2Kind,
+    pack.secondaryZone
+  );
   const decoy2Stain = rng.pick(['深色茶漬與油痕', '乾涸紅酒斑跡', '深啡色咖啡與鏽跡', '暗色顏料／墨漬']);
   const d2StainId = nextSampleId(decoyWeapon2Kind === 'ligature' ? 'fiber' : 'stain');
   const d2FpId = nextSampleId('fingerprint');
@@ -1161,12 +1186,9 @@ function buildCaseAttempt(
     code: 'E-00',
     type: 'physical',
     role: 'red_herring',
-    title: `沾有深色痕跡的${decoyWeapon2Name}`,
-    subtitle: `${pack.secondaryZone} · 實體證物`,
-    description:
-      decoyWeapon2Kind === 'ligature'
-        ? `於${pack.secondaryZone}內發現的「${decoyWeapon2Name}」，材質柔軟，表面留有暗沉微跡與潛伏指紋。`
-        : `於${pack.secondaryZone}內發現的「${decoyWeapon2Name}」，表面留有暗沉污漬與潛伏指紋，形狀具一定重量。`,
+    title: decoyWeapon2PreLab.title,
+    subtitle: decoyWeapon2PreLab.subtitle,
+    description: decoyWeapon2PreLab.description,
     sourceTruthId: 'T-INN-0',
     sourceKind: 'hotspot',
     sceneZone: 'secondary',
@@ -1219,7 +1241,7 @@ function buildCaseAttempt(
     },
     data: {
       reportCode: `OB-${rng.int(200, 899)}`,
-      reportBody: ['物件表面留有深色痕跡與潛伏指紋，須送交化驗所確認成分與接觸者樣本是否吻合。'],
+      reportBody: decoyWeapon2PreLab.reportBody,
     },
   };
 
@@ -1311,19 +1333,15 @@ function buildCaseAttempt(
       matchesSuspectId: killer.id,
     },
   ];
+  const weaponPreLab = buildNeutralWeaponPreLab(weapon, weaponKind, pack.crimeZone);
   const evWeapon: EvidenceItem = {
     id: 'EV-WEAPON',
     code: 'P-01',
     type: 'physical',
     role: 'core',
-    title: `沾有深色痕跡的${weapon}`,
-    subtitle: `${pack.crimeZone} · 實體證物`,
-    description:
-      weaponKind === 'sharp'
-        ? `於${pack.crimeZone}內發現的「${weapon}」，表面與縫隙留有暗沉痕跡與潛伏指紋。`
-        : weaponKind === 'ligature'
-          ? `於${pack.crimeZone}內發現的「${weapon}」，材質柔軟，表面留有暗沉微跡與潛伏指紋。`
-          : `於${pack.crimeZone}內發現的「${weapon}」，表面留有暗沉污漬與潛伏指紋，形狀具一定重量。`,
+    title: weaponPreLab.title,
+    subtitle: weaponPreLab.subtitle,
+    description: weaponPreLab.description,
     sourceTruthId: 'T-KILL',
     sourceKind: 'hotspot',
     sceneZone: 'primary',
@@ -1357,10 +1375,7 @@ function buildCaseAttempt(
     },
     data: {
       reportCode: `OB-${rng.int(200, 899)}`,
-      reportBody: [
-        '物件表面留有深色痕跡與潛伏指紋，須送交化驗所確認成分與接觸者樣本是否吻合。',
-        '傷勢比對狀態：須送交政府化驗所完成初檢後確認創口與物件邊緣是否吻合。',
-      ],
+      reportBody: weaponPreLab.reportBody,
     },
   };
 
@@ -4229,28 +4244,38 @@ function buildCaseAttempt(
       hs.observeDetail = `抽檢可見單據列印日期與金額，可收存作為時空核對參考。`;
       hs.hiddenUntilChecked = true;
     } else {
-      const paperHint = `${ev.title}${ev.description}`;
-      if (/撕碎|殘頁|碎紙/.test(paperHint)) {
-        hs.observation = `${pickedTpl.observation} 旁散落數片被撕開的紙頁。`;
-        hs.observeDetail = `紙頁邊緣呈不規則撕裂狀，拼湊後可辨認出書面文字紀錄。`;
-      } else if (/影印|影本|副本/.test(paperHint)) {
-        hs.observation = `${pickedTpl.observation} 旁夾有一疊影印副本紙頁。`;
-        hs.observeDetail = `紙面呈影印墨粉質感，邊角微捲，內容為可查核之書面紀錄。`;
-      } else if (/簽到簿|登記簿|盤點|日誌|簿|冊/.test(paperHint)) {
+      const logCaption =
+        ev.paperView?.logTable?.caption ??
+        ev.data.metaFields?.find((m) => m.label === '簿冊類別')?.value ??
+        '';
+      const docStyle = ev.paperView?.docStyle;
+      if (logCaption === '影印機佇列日誌') {
+        hs.observation = `${pickedTpl.observation} 旁置有一疊列印佇列紀錄頁。`;
+        hs.observeDetail = `紙面印有電腦佇列時間、頁數與操作紀錄，可收存核對。`;
+      } else if (logCaption === '測試機操作日誌') {
+        hs.observation = `${pickedTpl.observation} 旁放有一份列印的系統操作日誌。`;
+        hs.observeDetail = `表內載有帳號操作時間與結果，旁附簡短交接備註。`;
+      } else if (logCaption === '現金與單據備存簿') {
+        hs.observation = `${pickedTpl.observation} 旁夾有一張折疊的現金單據與備存表頁。`;
+        hs.observeDetail = `紙頁記載現金項目、登帳狀態及經手人手寫註記。`;
+      } else if (logCaption === '前台訪客簽到簿') {
+        hs.observation = `${pickedTpl.observation} 檯面擺放著一本裝訂訪客簽到簿冊。`;
+        hs.observeDetail = `簿頁依序記載訪客簽到、拜訪對象與櫃檯備註。`;
+      } else if (logCaption) {
         hs.observation = `${pickedTpl.observation} 旁置有一本裝訂登記簿冊。`;
-        hs.observeDetail = `簿頁內載有多筆依序登記的紀錄，邊緣留有手寫備註。`;
-      } else if (/收據|小票|單據|發票|帳單/.test(paperHint)) {
-        hs.observation = `${pickedTpl.observation} 旁夾有一張摺疊的消費單據。`;
-        hs.observeDetail = `單據表面印有日期與交易項目，可收存作為查核紀錄。`;
-      } else if (/投訴函|信函|信封|函件/.test(paperHint)) {
-        hs.observation = `${pickedTpl.observation} 旁置有一封摺疊的書信函件。`;
-        hs.observeDetail = `信紙折痕分明，內文記載具體投訴或往來事項。`;
-      } else if (/便條|便箋|紙條|手寫|備忘/.test(paperHint)) {
+        hs.observeDetail = `簿頁內載有多筆依序登記的盤點紀錄，邊緣留有手寫備註。`;
+      } else if (ev.id === 'EV-MOTIVE-DOC') {
+        hs.observation = `${pickedTpl.observation} 旁散落數片被撕開的紙頁。`;
+        hs.observeDetail = `紙頁邊緣呈不規則撕裂狀，拼湊後可辨認出內部備忘文字。`;
+      } else if (ev.id === 'EV-DECOY-MOTIVE') {
+        hs.observation = `${pickedTpl.observation} 旁夾有一疊影印函件副本。`;
+        hs.observeDetail = `紙面呈影印墨粉質感，邊角微捲，內文為尚未寄出之函件內容。`;
+      } else if (docStyle === 'complaint') {
         hs.observation = `${pickedTpl.observation} 旁留有一張寫有字跡的備忘紙頁。`;
         hs.observeDetail = `紙面留有手寫或列印備忘內容，可收存作為查核線索。`;
       } else {
-        hs.observation = `${pickedTpl.observation} 旁置有數份文件紙頁。`;
-        hs.observeDetail = `紙頁上載有可查核之書面紀錄。`;
+        hs.observation = `${pickedTpl.observation} 旁留有一份書面便條紙頁。`;
+        hs.observeDetail = `紙頁載有可查核之紀錄內容。`;
       }
       hs.hiddenUntilChecked = true;
     }
