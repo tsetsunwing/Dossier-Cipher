@@ -10,6 +10,7 @@ import {
 } from '../types/game';
 import { CharacterPortrait } from './visuals/CharacterPortrait';
 import { ApBadge } from './visuals/ApBadge';
+import { soundManager } from '../utils/soundManager';
 
 const INSPECT_ICON = Eye;
 const COLLECT_ICON = PackageCheck;
@@ -98,6 +99,7 @@ export const SceneView: React.FC<SceneViewProps> = ({
       setApWarning('行動力（AP）已不足以勘察新熱點，請先運用已掌握之線索前往事務所或結案指認。');
       return;
     }
+    soundManager.playSfx('paper');
     setActiveHs(hs);
   };
 
@@ -156,6 +158,7 @@ export const SceneView: React.FC<SceneViewProps> = ({
               key={z.id}
               type="button"
               onClick={() => {
+                soundManager.playSfx('paper');
                 setActiveHs(null);
                 onChangeZone(z.id);
               }}
@@ -282,7 +285,7 @@ export const SceneView: React.FC<SceneViewProps> = ({
                   ? 'bg-[#17261D]/90 text-[#9AD1AE] border-[#3E644D] z-10'
                   : inspected
                     ? 'bg-[#121821]/85 text-[#9AA8BA] border-[#435368] z-10'
-                    : 'bg-[#11161D]/90 text-[#F4EFE6] border-[#C9BEA8]/80 hover:bg-[#EFE6D5] hover:text-[#1F1B18] z-10'
+                    : 'bg-[#11161D]/90 text-[#F4EFE6] border-[#C9BEA8]/80 hover:bg-[#EFE6D5] hover:text-[#1F1B18] z-10 animate-hotspot-pulse'
               }`}
             >
               {inspected ? <Check className="w-3 h-3 shrink-0" /> : <Search className="w-3 h-3 shrink-0" />}

@@ -31,7 +31,17 @@ import {
 import { buildTutorialCase } from './engine/tutorialCase';
 import { generateRandomSeed } from './engine/prng';
 import { verifyFourSlotAccusation } from './engine/solver';
-import { appendHistory, clearHistory, loadHistory, loadSession, saveSession } from './utils/storage';
+import {
+  appendHistory,
+  AudioMotionPrefs,
+  clearHistory,
+  loadAudioPrefs,
+  loadHistory,
+  loadSession,
+  saveAudioPrefs,
+  saveSession,
+} from './utils/storage';
+import { AudioScene, soundManager } from './utils/soundManager';
 import { TitleScreen } from './components/TitleScreen';
 import { HeaderBar } from './components/HeaderBar';
 import { OfficeView } from './components/OfficeView';
@@ -147,6 +157,7 @@ function buildLocationBackdrop(location: LocationId): string {
 
 export function App() {
   const [savedBoot] = useState<ActiveSession | null>(() => loadSession());
+  const [audioPrefs, setAudioPrefs] = useState<AudioMotionPrefs>(() => loadAudioPrefs());
   const [phase, setPhase] = useState<GamePhase>('title');
   const [caseData, setCaseData] = useState<CaseData | null>(null);
   const [session, setSession] = useState<ActiveSession | null>(savedBoot);
@@ -182,6 +193,38 @@ export function App() {
     }, 5500);
     return () => window.clearTimeout(timer);
   }, [feedbackBanner?.id]);
+
+  const handleChangeAudioPrefs = (next: AudioMotionPrefs) => {
+    setAudioPrefs(next);
+    saveAudioPrefs(next);
+  };
+
+  useEffect(() => {
+    return soundManager.initLifecycle();
+  }, []);
+
+  useEffect(() => {
+    soundManager.configure(audioPrefs);
+    document.documentElement.dataset.reduceMotion = audioPrefs.reduceMotion ? 'true' : 'false';
+  }, [audioPrefs]);
+
+  useEffect(() => {
+    const nextScene: AudioScene =
+      phase === 'title'
+        ? 'title'
+        : phase === 'verdict'
+          ? verdict?.outcome === 'solved'
+            ? 'verdict_solved'
+            : 'verdict_failed'
+          : session?.location ?? 'office';
+    soundManager.setScene(nextScene);
+
+    if (phase === 'playing' && session?.location === 'office' && !session.callAccepted) {
+      soundManager.startPhoneRing();
+    } else {
+      soundManager.stopPhoneRing();
+    }
+  }, [phase, session?.location, session?.callAccepted, verdict?.outcome]);
 
   const commitSession = (next: ActiveSession) => {
     setSession(next);
@@ -323,6 +366,7 @@ export function App() {
   };
 
   const launchCase = (generated: CaseData) => {
+    soundManager.stopAllTransient();
     const fresh = makeFreshSession(generated);
     setCaseData(generated);
     commitSession(fresh);
@@ -550,12 +594,14 @@ export function App() {
         commitSession(nextSession);
       }
       if (!hs.evidenceId) {
+        soundManager.playSfx('shutter');
         return {
           ok: true,
           message: `細緻檢視完成（-1 AP）：${hs.observeDetail ?? hs.observation}`,
           evidence: null,
         };
       }
+      soundManager.playSfx('shutter');
       return {
         ok: true,
         message: `細緻檢視完成（-1 AP）：${hs.observeDetail ?? '已發現可查核物件，可選擇是否收存。'}`,
@@ -609,6 +655,7 @@ export function App() {
     } else {
       commitSession(nextSession);
     }
+    soundManager.playSfx('bag');
     return {
       ok: true,
       message: `已收存：${ev.code}「${ev.title}」已收入卷宗${ev.isPhysical ? '，可於政府化驗所進一步檢驗' : ''}。`,
@@ -625,6 +672,7 @@ export function App() {
       return;
     }
 
+    soundManager.playSfx('scan');
     commitSession({
       ...session,
       ap: session.ap - 2,
@@ -744,6 +792,7 @@ export function App() {
       note,
     };
 
+    soundManager.playSfx(isMatch ? 'match_chime' : 'click');
     commitSession({
       ...session,
       ap: session.ap - 1,
@@ -865,6 +914,7 @@ export function App() {
       recentStampId: unlockedId ?? session.recentStampId,
     });
 
+    soundManager.playSfx('paper');
     if (unlockedEv) {
       showToast('info', `已提取口供卡：${unlockedEv.code}「${unlockedEv.title}」（AP -1）。`);
     }
@@ -1124,11 +1174,16 @@ export function App() {
     }
 
     if (isNewReveal && revealedEvObj) {
+      soundManager.playSfx('match_chime');
       showToast('hit', `獲得新線索：${revealedEvObj.code}「${revealedEvObj.title}」已送回偵探事務所。`);
     } else if (result === 'miss') {
+      soundManager.playSfx('penalty_thud');
       showToast('miss', '出示證據無關，AP -2。');
     } else if (result === 'contradiction') {
+      soundManager.playSfx('stamp');
       showToast('hit', `矛盾成立！${suspect.name}防線已被擊破${delta > 0 ? `，AP +${delta}` : ''}。`);
+    } else {
+      soundManager.playSfx('paper');
     }
   };
 
@@ -1278,17 +1333,21 @@ export function App() {
     if (!caseData || !session) return { ok: false, error: '目前無法進行比對。' };
     const result = evaluateCombineAttempt(idA, idB, reason);
     if (!result.ok || !result.pair) {
+      // Zero-AP combine retry uses a soft neutral tap, never a punitive thud
+      soundManager.playSfx('neutral_retry');
       showToast('miss', result.error ?? '此兩項證據之間並無直接事實衝突。');
       return { ok: false, error: result.error };
     }
 
     const pair = result.pair;
     if (session.discoveredContradictionIds.includes(pair.id)) {
+      soundManager.playSfx('paper');
       commitSession({ ...session, pendingCombineIds: null });
       showToast('info', `此矛盾卡已簽發過：「${pair.title}」。`);
       return { ok: true };
     }
 
+    soundManager.playSfx('stamp');
     commitSession({
       ...session,
       pendingCombineIds: null,
@@ -1312,6 +1371,8 @@ export function App() {
 
     const check = evaluateCombineAttempt(idA, idB, reason, suspectId);
     if (!check.ok || !check.pair) {
+      // Zero-AP retry in station also uses neutral tap, never a punitive thud
+      soundManager.playSfx('neutral_retry');
       showToast('miss', check.error ?? '此兩項證據之間並無直接事實衝突。');
       return { ok: false, error: check.error };
     }
@@ -1395,6 +1456,7 @@ export function App() {
       recentStampId: pair.derivedCardId,
     });
 
+    soundManager.playSfx('stamp');
     setRecentCardReveal({
       id: Date.now() + Math.random(),
       suspectId,
@@ -1439,6 +1501,7 @@ export function App() {
         );
         return;
       }
+      soundManager.playSfx('penalty_thud');
       setAccuseRebuttal(check.reason ?? '結案陳述未獲採信，行動力 AP 已扣除 3 點。');
       commitSession(nextSession);
       return;
@@ -1478,6 +1541,8 @@ export function App() {
           hasSavedSession={Boolean(session)}
           savedSeed={session?.seed}
           historyCount={history.length}
+          audioPrefs={audioPrefs}
+          onChangeAudioPrefs={handleChangeAudioPrefs}
           onStartTutorial={startTutorial}
           onStartNew={startNewRandomCase}
           onResume={resumeSaved}
@@ -1540,8 +1605,11 @@ export function App() {
           maxAp={session.maxAp}
           hasUnreadEvidence={unreadEvidenceIds.length > 0}
           canAccuse={canOpenAccusation(caseData, session)}
+          audioPrefs={audioPrefs}
+          onChangeAudioPrefs={handleChangeAudioPrefs}
           onChangeLocation={(loc) => {
             if (!session.callAccepted && loc !== 'office') return;
+            soundManager.stopAllTransient();
             setFeedbackBanner(null);
             commitSession({ ...session, location: loc, selectedEvidenceId: null });
           }}
@@ -1553,10 +1621,14 @@ export function App() {
               );
               return;
             }
+            soundManager.stopAllTransient();
             setAccuseRebuttal(null);
             setAccuseOpen(true);
           }}
-          onGoTitle={() => setPhase('title')}
+          onGoTitle={() => {
+            soundManager.stopAllTransient();
+            setPhase('title');
+          }}
         />
 
         <main className="flex-1">
@@ -1600,9 +1672,11 @@ export function App() {
                   callAskedTopicIds: [...session.callAskedTopicIds, tid],
                 });
               }}
-              onAcceptCall={(target) =>
-                commitSession({ ...session, callAccepted: true, location: target })
-              }
+              onAcceptCall={(target) => {
+                soundManager.stopPhoneRing();
+                soundManager.playSfx('phone_pickup');
+                commitSession({ ...session, callAccepted: true, location: target });
+              }}
               onMarkRead={markEvidenceRead}
               onRequestHint={handleRequestHint}
               onDismissHint={() => commitSession({ ...session, policeHintText: null })}

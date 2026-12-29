@@ -105,11 +105,125 @@
   animation: fadeUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.animate-stamp-in-delayed {
+  animation: stampIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
+}
+
+@keyframes hotspotPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(201, 160, 99, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(201, 160, 99, 0);
+  }
+}
+
+.animate-hotspot-pulse {
+  animation: hotspotPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes labScan {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+
+.animate-lab-scan {
+  animation: labScan 0.68s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes portraitShift {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-portrait-shift {
+  animation: portraitShift 0.22s ease-out both;
+}
+
+@keyframes noirRainDrift {
+  0% {
+    background-position: 0 0, 0 0;
+  }
+  100% {
+    background-position: -96px 420px, -48px 260px;
+  }
+}
+
+.noir-rain-layer {
+  background-image:
+    repeating-linear-gradient(
+      104deg,
+      rgba(220, 232, 245, 0) 0px,
+      rgba(220, 232, 245, 0) 28px,
+      rgba(220, 232, 245, 0.08) 29px,
+      rgba(220, 232, 245, 0) 30px
+    ),
+    repeating-linear-gradient(
+      104deg,
+      rgba(201, 160, 99, 0) 0px,
+      rgba(201, 160, 99, 0) 64px,
+      rgba(220, 232, 245, 0.05) 65px,
+      rgba(201, 160, 99, 0) 66px
+    );
+  background-size: 240px 420px, 180px 260px;
+  animation: noirRainDrift 3.6s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-noir-shake,
   .animate-stamp-in,
+  .animate-stamp-in-delayed,
   .animate-card-stamp,
-  .animate-fade-up {
+  .animate-fade-up,
+  .animate-hotspot-pulse,
+  .animate-lab-scan,
+  .animate-portrait-shift,
+  .noir-rain-layer {
     animation: none;
   }
+  .noir-rain-layer,
+  .animate-lab-scan {
+    display: none;
+  }
 }
+
+html[data-reduce-motion="true"] .animate-noir-shake,
+html[data-reduce-motion="true"] .animate-stamp-in,
+html[data-reduce-motion="true"] .animate-stamp-in-delayed,
+html[data-reduce-motion="true"] .animate-card-stamp,
+html[data-reduce-motion="true"] .animate-fade-up,
+html[data-reduce-motion="true"] .animate-hotspot-pulse,
+html[data-reduce-motion="true"] .animate-lab-scan,
+html[data-reduce-motion="true"] .animate-portrait-shift,
+html[data-reduce-motion="true"] .noir-rain-layer {
+  animation: none !important;
+}
+html[data-reduce-motion="true"] .noir-rain-layer,
+html[data-reduce-motion="true"] .animate-lab-scan {
+  display: none !important;
+}
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after {
+  scroll-behavior: auto !important;
+  transition-duration: 0.01ms !important;
+}
+

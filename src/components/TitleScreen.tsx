@@ -2,11 +2,15 @@ import React, { useState } from 'react';
 import { ArrowRight, BookOpen, History } from 'lucide-react';
 import { Difficulty, NameTheme } from '../types/game';
 import { ASSETS } from '../engine/backgrounds';
+import { AudioMotionPrefs } from '../utils/storage';
+import { SoundSettingsButton } from './SoundSettingsButton';
 
 interface TitleScreenProps {
   hasSavedSession: boolean;
   savedSeed?: string;
   historyCount: number;
+  audioPrefs: AudioMotionPrefs;
+  onChangeAudioPrefs: (next: AudioMotionPrefs) => void;
   onStartTutorial: () => void;
   onStartNew: (
     difficulty: Exclude<Difficulty, 'tutorial'>,
@@ -32,6 +36,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   hasSavedSession,
   savedSeed,
   historyCount,
+  audioPrefs,
+  onChangeAudioPrefs,
   onStartTutorial,
   onStartNew,
   onResume,
@@ -53,6 +59,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         />
       )}
       <div className="absolute inset-0 bg-gradient-to-b from-[#0D1219]/48 via-[#0D1219]/42 to-[#0D1219]/88 pointer-events-none" />
+      <div className="noir-rain-layer absolute inset-0 pointer-events-none opacity-80" aria-hidden="true" />
+      <div className="absolute top-4 right-4 z-20">
+        <SoundSettingsButton prefs={audioPrefs} onChangePrefs={onChangeAudioPrefs} />
+      </div>
 
       <main className="relative z-10 w-full max-w-[660px] space-y-8 animate-fade-up">
         <header className="space-y-4">

@@ -114,3 +114,57 @@ export function clearHistory(): void {
     // ignore
   }
 }
+
+export interface AudioMotionPrefs {
+  muted: boolean;
+  bgmVolume: number;
+  sfxVolume: number;
+  reduceMotion: boolean;
+}
+
+const PREFS_KEY = 'noir_v3_prefs';
+
+export const DEFAULT_AUDIO_PREFS: AudioMotionPrefs = {
+  muted: false,
+  bgmVolume: 0.25,
+  sfxVolume: 0.5,
+  reduceMotion: false,
+};
+
+function clampUnit(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(0, Math.min(1, value));
+}
+
+export function loadAudioPrefs(): AudioMotionPrefs {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return { ...DEFAULT_AUDIO_PREFS };
+    const p = JSON.parse(raw) as Partial<AudioMotionPrefs>;
+    return {
+      muted: Boolean(p.muted),
+      bgmVolume: clampUnit(p.bgmVolume, DEFAULT_AUDIO_PREFS.bgmVolume),
+      sfxVolume: clampUnit(p.sfxVolume, DEFAULT_AUDIO_PREFS.sfxVolume),
+      reduceMotion: Boolean(p.reduceMotion),
+    };
+  } catch {
+    return { ...DEFAULT_AUDIO_PREFS };
+  }
+}
+
+export function saveAudioPrefs(prefs: AudioMotionPrefs): void {
+  try {
+    localStorage.setItem(
+      PREFS_KEY,
+      JSON.stringify({
+        muted: Boolean(prefs.muted),
+        bgmVolume: clampUnit(prefs.bgmVolume, DEFAULT_AUDIO_PREFS.bgmVolume),
+        sfxVolume: clampUnit(prefs.sfxVolume, DEFAULT_AUDIO_PREFS.sfxVolume),
+        reduceMotion: Boolean(prefs.reduceMotion),
+      })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
+

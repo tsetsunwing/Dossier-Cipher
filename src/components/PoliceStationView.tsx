@@ -26,6 +26,7 @@ import {
   QUESTION_CATEGORY_META,
   buildCategorizedTopics,
 } from '../utils/interrogationBuilder';
+import { soundManager } from '../utils/soundManager';
 
 function getMoodMeta(trust: number): { mood: SuspectMood; label: string; textClass: string; barClass: string } {
   if (trust >= 70) {
@@ -161,6 +162,7 @@ export const PoliceStationView: React.FC<PoliceStationViewProps> = ({
     setShowRevealCard(false);
     const t = window.setTimeout(() => {
       setShowRevealCard(true);
+      soundManager.playSfx('match_chime');
     }, 650);
     return () => window.clearTimeout(t);
   }, [recentCardReveal?.id, suspect.id]);
@@ -190,7 +192,10 @@ export const PoliceStationView: React.FC<PoliceStationViewProps> = ({
               <button
                 key={s.id}
                 type="button"
-                onClick={() => onSelectSuspect(s.id)}
+                onClick={() => {
+                  if (s.id !== suspect.id) soundManager.playSfx('paper');
+                  onSelectSuspect(s.id);
+                }}
                 className={`w-full text-left p-3 border flex items-center gap-3 transition-colors ${
                   active
                     ? 'bg-[#1D2736] border-[#C9A063]'
@@ -237,12 +242,14 @@ export const PoliceStationView: React.FC<PoliceStationViewProps> = ({
         >
           {/* Portrait */}
           <div className="flex flex-col items-center space-y-2.5">
-            <CharacterPortrait
-              spec={suspect.portrait}
-              expression={expression}
-              name={suspect.name}
-              size="lg"
-            />
+            <div key={`${suspect.id}-${expression}`} className="animate-portrait-shift">
+              <CharacterPortrait
+                spec={suspect.portrait}
+                expression={expression}
+                name={suspect.name}
+                size="lg"
+              />
+            </div>
             <div className="text-center space-y-0.5">
               <h2 className="font-serif-tc text-xl font-bold text-[#F4EFE6]">
                 {suspect.name}

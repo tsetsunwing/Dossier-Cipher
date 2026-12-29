@@ -1,6 +1,8 @@
 import React from 'react';
 import { LocationId } from '../types/game';
+import { AudioMotionPrefs } from '../utils/storage';
 import { ApBadge } from './visuals/ApBadge';
+import { SoundSettingsButton } from './SoundSettingsButton';
 
 interface HeaderBarProps {
   location: LocationId;
@@ -9,6 +11,8 @@ interface HeaderBarProps {
   maxAp: number;
   hasUnreadEvidence?: boolean;
   canAccuse?: boolean;
+  audioPrefs: AudioMotionPrefs;
+  onChangeAudioPrefs: (next: AudioMotionPrefs) => void;
   onChangeLocation: (loc: LocationId) => void;
   onOpenAccuse: () => void;
   onGoTitle: () => void;
@@ -28,6 +32,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   maxAp,
   hasUnreadEvidence = false,
   canAccuse = false,
+  audioPrefs,
+  onChangeAudioPrefs,
   onChangeLocation,
   onOpenAccuse,
   onGoTitle,
@@ -76,8 +82,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             })}
           </nav>
 
-          {/* Zone 3: AP badge + 1 primary CTA */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          {/* Zone 3: Sound settings + AP badge + 1 primary CTA */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <SoundSettingsButton prefs={audioPrefs} onChangePrefs={onChangeAudioPrefs} />
             {callAccepted && <ApBadge current={ap} max={maxAp} size="md" />}
             <button
               type="button"

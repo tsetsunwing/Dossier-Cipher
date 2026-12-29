@@ -13,6 +13,7 @@ import { CompareModal } from './CompareModal';
 import { TimelineModal } from './TimelineModal';
 import { ApBadge } from './visuals/ApBadge';
 import { buildInterrogationTimelineEntries } from '../utils/interrogationBuilder';
+import { soundManager } from '../utils/soundManager';
 
 type DeskFilter = 'all' | EvidenceType | 'contradiction';
 
@@ -252,7 +253,10 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setCompareOpen(true)}
+              onClick={() => {
+                soundManager.playSfx('paper');
+                setCompareOpen(true);
+              }}
               className="h-8 px-3 bg-[#B93838] hover:bg-[#C94444] text-[#F9F4EC] text-[12px] font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <ArrowLeftRight className="w-3.5 h-3.5" />
@@ -260,7 +264,10 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
             </button>
             <button
               type="button"
-              onClick={onOpenHandbook}
+              onClick={() => {
+                soundManager.playSfx('paper');
+                onOpenHandbook();
+              }}
               className="h-8 px-2.5 bg-[#17202B] hover:bg-[#202C3B] border border-[#344256] text-[#EFE6D5] text-[12px] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <BookOpen className="w-3.5 h-3.5 text-[#C9A063]" />
@@ -268,7 +275,10 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setTimelineOpen(true)}
+              onClick={() => {
+                soundManager.playSfx('paper');
+                setTimelineOpen(true);
+              }}
               className="h-8 px-2.5 bg-[#17202B] hover:bg-[#202C3B] border border-[#344256] text-[#EFE6D5] text-[12px] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <Clock className="w-3.5 h-3.5 text-[#C9A063]" />
@@ -276,7 +286,10 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
             </button>
             <button
               type="button"
-              onClick={onRequestHint}
+              onClick={() => {
+                soundManager.playSfx('phone_pickup');
+                onRequestHint();
+              }}
               className="h-8 px-2.5 bg-[#17202B] hover:bg-[#202C3B] border border-[#344256] text-[#EFE6D5] text-[12px] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <Phone className="w-3.5 h-3.5 text-[#C9A063]" />
@@ -284,7 +297,10 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
             </button>
             <button
               type="button"
-              onClick={onOpenHistory}
+              onClick={() => {
+                soundManager.playSfx('paper');
+                onOpenHistory();
+              }}
               className="h-8 px-2.5 bg-[#141B24] hover:bg-[#1E2733] border border-[#2B3646] text-[#C5D0DF] text-[12px] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <History className="w-3.5 h-3.5" />
@@ -439,6 +455,9 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
                               type="button"
                               draggable={item.role !== 'contradiction'}
                               onClick={() => {
+                                if (previewId !== item.id) {
+                                  soundManager.playSfx('paper');
+                                }
                                 setPreviewId(item.id);
                                 if (isUnread) onMarkRead(item.id);
                               }}

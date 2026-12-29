@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, Check, Copy, RotateCcw } from 'lucide-react';
 import { CaseData, VerdictResult } from '../types/game';
+import { soundManager } from '../utils/soundManager';
 
 interface VerdictViewProps {
   caseData: CaseData;
@@ -20,6 +21,13 @@ export const VerdictView: React.FC<VerdictViewProps> = ({
   onBackTitle,
 }) => {
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      soundManager.playSfx(verdict.outcome === 'solved' ? 'stamp' : 'penalty_thud');
+    }, 140);
+    return () => window.clearTimeout(timer);
+  }, [verdict.outcome]);
 
   const handleCopySeed = async () => {
     try {
@@ -88,7 +96,7 @@ export const VerdictView: React.FC<VerdictViewProps> = ({
               </p>
             </div>
 
-            <div className="border-2 border-[#EFE6D5] px-5 py-2.5 text-center animate-stamp-in shrink-0">
+            <div className="border-2 border-[#EFE6D5] px-5 py-2.5 text-center animate-stamp-in-delayed shrink-0">
               <span className="block font-mono-tabular text-[10px] text-[#9AA8BA]">評級</span>
               <span className="font-serif-tc text-4xl font-bold text-[#F4EFE6] leading-none">
                 {verdict.grade}

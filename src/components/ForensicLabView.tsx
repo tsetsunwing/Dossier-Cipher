@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ClipboardList, Dna, FlaskConical, XCircle } from 'lucide-react';
 import { ActiveSession, CaseData, EvidenceItem } from '../types/game';
 import { EvidenceCard } from './EvidenceCard';
 import { ApBadge } from './visuals/ApBadge';
+import { soundManager } from '../utils/soundManager';
 
 type LabMode = 'workbench' | 'records';
 
@@ -25,6 +26,25 @@ export const ForensicLabView: React.FC<ForensicLabViewProps> = ({
   const [selectedEvId, setSelectedEvId] = useState<string>('');
   const [selectedSampleId, setSelectedSampleId] = useState<string>('');
   const [selectedPersonId, setSelectedPersonId] = useState<string>('');
+  const [scanningId, setScanningId] = useState<string | null>(null);
+  const scanTimerRef = useRef<number | null>(null);
+
+  const clearScan = () => {
+    if (scanTimerRef.current !== null) {
+      window.clearTimeout(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
+    setScanningId(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (scanTimerRef.current !== null) {
+        window.clearTimeout(scanTimerRef.current);
+        scanTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const physicalCollected = caseData.evidence
     .filter((e) => e.isPhysical && session.collectedEvidenceIds.includes(e.id))
@@ -87,7 +107,13 @@ export const ForensicLabView: React.FC<ForensicLabViewProps> = ({
           <div className="flex items-center gap-1 bg-[#141B24] p-1 border border-[#253040]">
             <button
               type="button"
-              onClick={() => setMode('workbench')}
+              onClick={() => {
+                if (mode !== 'workbench') {
+                  clearScan();
+                  soundManager.playSfx('paper');
+                }
+                setMode('workbench');
+              }}
               className={`h-8 px-3 text-[12.5px] flex items-center gap-1.5 transition-colors ${
                 mode === 'workbench'
                   ? 'bg-[#EFE6D5] text-[#1F1B18] font-medium'
@@ -99,7 +125,13 @@ export const ForensicLabView: React.FC<ForensicLabViewProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setMode('records')}
+              onClick={() => {
+                if (mode !== 'records') {
+                  clearScan();
+                  soundManager.playSfx('paper');
+                }
+                setMode('records');
+              }}
               className={`h-8 px-3 text-[12.5px] flex items-center gap-1.5 transition-colors ${
                 mode === 'records'
                   ? 'bg-[#EFE6D5] text-[#1F1B18] font-medium'
@@ -138,6 +170,10 @@ export const ForensicLabView: React.FC<ForensicLabViewProps> = ({
                       key={ev.id}
                       type="button"
                       onClick={() => {
+                        if (selectedEvId !== ev.id) {
+                          clearScan();
+                          soundManager.playSfx('paper');
+                        }
                         setSelectedEvId(ev.id);
                         setSelectedSampleId('');
                         setSelectedPersonId('');
@@ -182,12 +218,20 @@ export const ForensicLabView: React.FC<ForensicLabViewProps> = ({
             {/* Right Workbench: Selected Evidence Card + Initial Screen / Inline Matching */}
             {activeItem && (
               <section className="space-y-4 min-w-0 max-w-full overflow-x-auto">
-                <EvidenceCard
-                  item={activeItem}
-                  isAnalyzed={activeAnalyzed}
-                  comparisons={activeComparisons}
-                  justStamped={session.recentStampId === activeItem.id}
-                />
+                <div className="relative overflow-hidden">
+                  <EvidenceCard
+                    item={activeItem}
+                    isAnalyzed={activeAnalyzed}
+                    comparisons={activeComparisons}
+                    justStamped={session.recentStampId === activeItem.id}
+                  />
+                  {scanningId === activeItem.id && (
+                    <div
+                      aria-hidden="true"
+                      className="animate-lab-scan pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-[#C9A063]/22 to-transparent"
+                    />
+                  )}
+                </div>
 
                 {!activeAnalyzed ? (
                   <div className="bg-[#131922] border border-[#2B3646] p-4 flex flex-wrap items-center justify-between gap-3">
@@ -204,7 +248,18 @@ export const ForensicLabView: React.FC<ForensicLabViewProps> = ({
                     <button
                       type="button"
                       disabled={!canAffordScreen}
-                      onClick={() => onSubmitToLab(activeItem.id)}
+                      onClick={() => {
+                        onSubmitToLab(activeItem.id);
+                        if (scanTimerRef.current !== null) {
+                          window.clearTimeout(scanTimerRef.current);
+                        }
+                        setScanningId(activeItem.id);
+                        scanTimerRef.current = window.setTimeout(() => {
+                          scanTimerRef.current = null;
+                          setScanningId(null);
+                          soundManager.playSfx('stamp');
+                        }, 680);
+                      }}
                       className={`h-10 px-4 text-[13px] font-medium flex items-center gap-2.5 border transition-colors whitespace-nowrap ${
                         !canAffordScreen
                           ? 'bg-[#1D2430] text-[#6B7A8F] border-[#2B3646] cursor-not-allowed'
