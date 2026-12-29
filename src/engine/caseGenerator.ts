@@ -47,6 +47,7 @@ import {
   appendRedHerringHint,
   TRICK_CONTRADICTION_REASONS,
 } from './dialogueTemplates';
+import { isDigitalLockDevice } from './accessDevice';
 import { lintCaseNarrative } from './narrativeLinter';
 import { SeededRng } from './prng';
 import { solveCase } from './solver';
@@ -545,6 +546,9 @@ function buildCaseAttempt(
   const alibiZone = rng.pick(pack.alibiZones);
   const otherZone = pack.alibiZones.find((z) => z !== alibiZone) ?? '大堂正門';
   const recordUnit = rng.pick(pack.recordUnitNames);
+  const sceneAccessHotspot = pack.hotspots.find(
+    (hotspot) => hotspot.zone === 'primary' && hotspot.allowedCategories.includes('device_chip')
+  );
   const weapon = rng.pick(pack.weapons);
   const weaponKind = classifyWeaponKind(weapon);
   const otherWeapons = rng.shuffle(pack.weapons.filter((w) => w !== weapon));
@@ -594,10 +598,17 @@ function buildCaseAttempt(
   const clockCalibrateLocalMin = clockSurfaceEnterMin - 2;
   const clockEnterTime = fmtTime(clockSurfaceEnterMin);
   const clockLeaveTime = fmtTime(clockSurfaceLeaveMin);
-  const isDigitalLock = /鎖/.test(recordUnit);
+  const isDigitalLock = isDigitalLockDevice(
+    sceneAccessHotspot?.label ?? recordUnit,
+    sceneAccessHotspot?.observation ?? ''
+  );
   const accessNoun = isDigitalLock ? '開鎖' : '刷卡';
   const accessHolderLabel = isDigitalLock ? '開鎖使用者' : '登記卡主';
   const patrolActorLabel = isDigitalLock ? '當值巡樓員（管理員碼）' : '當值巡樓員（總卡）';
+  const independentClockNoun = isDigitalLock ? '門鎖' : '終端';
+  const patrolOpenSummary = isDigitalLock
+    ? `巡樓員以管理員碼開啟${pack.crimeZone}進入`
+    : `巡樓員總卡開啟${pack.crimeZone}進入`;
   const realEventTime = fmtTime(
     isTempShift || isStagedMsg
       ? killMin
@@ -1713,7 +1724,7 @@ function buildCaseAttempt(
           sortMinutes: discoveryMin,
           actor: '當值巡樓員',
           location: pack.crimeZone,
-          summary: `巡樓員總卡開啟${pack.crimeZone}進入`,
+          summary: patrolOpenSummary,
           sourceCode: 'P-02',
           kind: 'record',
         },
@@ -1758,7 +1769,7 @@ function buildCaseAttempt(
         },
       ],
       labResult: {
-        summary: `讀法：下表記錄表層各次${accessNoun}動作在當晚的「當時機器時間」與「真實標準時間」（依真實時間先後排序）。各門鎖時鐘獨立，只有被調校的終端會出現時差。`,
+        summary: `讀法：下表記錄表層各次${accessNoun}動作在當晚的「當時機器時間」與「真實標準時間」（依真實時間先後排序）。各${independentClockNoun}時鐘獨立，只有被調校的終端會出現時差。`,
         isAbnormal: true,
         tone: 'info',
         chartKind: 'clock',
@@ -5099,7 +5110,7 @@ function buildCaseAttempt(
     ],
   };
   const chipConclusionByTrick: Record<TrickSubtype, string> = {
-    clock_tamper: `${alibiZone}${recordUnit}本地時鐘較主伺服器快 ${clockShift} 分鐘，校時發生於 ${fmtTime(clockCalibrateLocalMin)}（本地）／${fmtTime(clockCalibrateLocalMin - clockShift)}（主伺服器）。只有${alibiZone}此門鎖時鐘被調快，其他門鎖仍與主伺服器同步，故表層${accessNoun}時間不可直接採信。`,
+    clock_tamper: `${alibiZone}${recordUnit}本地時鐘較主伺服器快 ${clockShift} 分鐘，校時發生於 ${fmtTime(clockCalibrateLocalMin)}（本地）／${fmtTime(clockCalibrateLocalMin - clockShift)}（主伺服器）。只有${alibiZone}此${independentClockNoun}時鐘被調快，其他${independentClockNoun}仍與主伺服器同步，故表層${accessNoun}時間不可直接採信。`,
     proxy_checkin: '關鍵幀觀察顯示拍卡者身形相對讀卡機基準線與卡主有明顯落差（伸手左右僅屬輔助）；影像解像度有限未能確認身份，需併合其他紀錄核實。',
     forged_access: '此卡片感應 UID 未見於發卡正本名冊，屬無加密金鑰之非法複製副卡。',
     stolen_card: `開啟${pack.crimeZone}之卡片屬${witness.name}正本（未經複製），但${pack.secondaryZone}案發前曾有多名關係人進出，未能單憑卡號鎖定持卡者。`,
@@ -5185,7 +5196,7 @@ function buildCaseAttempt(
                 isHighlight: true,
               },
               {
-                text: `只有${alibiZone}${recordUnit}時鐘被手動調快；其他門鎖時差仍為 +0`,
+                text: `只有${alibiZone}${recordUnit}時鐘被手動調快；其他${independentClockNoun}時差仍為 +0`,
                 isHighlight: true,
               },
             ],

@@ -6,6 +6,7 @@ import {
   SuspectPersonality,
   SuspectProfile,
 } from '../types/game';
+import { isDigitalLockDevice } from '../engine/accessDevice';
 
 export const QUESTION_CATEGORY_META: {
   id: QuestionCategory;
@@ -55,6 +56,12 @@ export function buildCategorizedTopics(
   const orgLabel = sceneFacts?.orgLabel ?? caseData.sceneOrgLabel ?? '呢度';
   const crimeZone = sceneFacts?.crimeZone ?? caseData.crimeZone;
   const alibiZone = sceneFacts?.alibiZone ?? caseData.alibiZone;
+  const clockChipEv = caseData.evidence.find((item) => item.id === 'EV-CHIP');
+  const clockChipHotspot = caseData.hotspots.find((hotspot) => hotspot.id === clockChipEv?.hotspotId);
+  const usesLockWording = isDigitalLockDevice(
+    clockChipHotspot?.label ?? sceneFacts?.recordUnitName ?? '',
+    clockChipHotspot?.observation ?? ''
+  );
   const roleCategory = charFact?.roleCategory ?? suspect.roleCategory;
 
   const alibiTopic = baseById.get('alibi');
@@ -331,7 +338,7 @@ export function buildCategorizedTopics(
   > = {
     clock_tamper: {
       label: '【時空】門禁校時落差對質',
-      question: /鎖/.test(caseData.factSheet?.scene.recordUnitName ?? caseData.alibiZone)
+      question: usesLockWording
         ? `你話自己一直喺「${alibiZone}」，但化驗提取嘅電子門鎖校時表顯示時間明顯偏移，你點解釋？`
         : `你話自己一直喺「${alibiZone}」，但化驗提取嘅終端校時表顯示時間明顯偏移，你點解釋？`,
       excuse: `「……電子時鐘間中都會偏快偏慢，單憑校時數字就話我講大話，會唔會太草率？」`,
