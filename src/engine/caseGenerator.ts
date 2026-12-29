@@ -718,6 +718,29 @@ function buildCaseAttempt(
   const witness = suspects[witnessIdx];
   const innocents = suspects.filter((s) => !s.isKiller);
 
+  // proxy_checkin CCTV shows the witness as short and using one hand; at least one other
+  // non-killer must share that same relative profile so the frame alone cannot name the proxy.
+  if (trickSubtype === 'proxy_checkin') {
+    const killerH = killer.heightCm ?? 174;
+    const witnessHand = witness.handedness;
+    const matching = suspects.filter(
+      (s) => !s.isKiller && killerH - (s.heightCm ?? 0) >= 8 && s.handedness === witnessHand
+    );
+    if (matching.length < 2) {
+      const decoy = innocents.find(
+        (s) =>
+          s.id !== witness.id &&
+          Math.abs((s.heightCm ?? 0) - killerH) <= 1 &&
+          s.handedness === killer.handedness
+      );
+      const candidate = innocents.find((s) => s.id !== witness.id && s.id !== decoy?.id);
+      if (candidate) {
+        candidate.heightCm = killerH - 10;
+        candidate.handedness = witnessHand;
+      }
+    }
+  }
+
   // Precompute card serials for all suspects (mixed neutral table — zero red flags!)
   const serialMap: Record<string, string> = {};
   suspects.forEach((s) => {
@@ -725,10 +748,33 @@ function buildCaseAttempt(
   });
   const killerFakeSerial = mutateLastByte(serialMap[killer.id], rng);
 
-  // Pre-crime secondary-zone timestamps for stolen_card (3 distinct people, zero trivial single-actor leak)
-  const stolenWitnessDropMin = killMin - 48;
-  const stolenInnVisitMin = killMin - 41;
-  const stolenTakeMin = killMin - 34;
+  // Pre-crime secondary-zone timestamps for stolen_card.
+  // All three visits stay at or before killMin-43 so they precede every innocent's claimed departure.
+  // The killer must visit after the cardholder, but the third person may fall before, between, or after,
+  // so the latest visitor is not always the killer.
+  const stolenWindowStart = killMin - 58;
+  let stolenWitnessDropMin = killMin - 48;
+  let stolenInnVisitMin = killMin - 41;
+  let stolenTakeMin = killMin - 34;
+  if (trickSubtype === 'stolen_card') {
+    // Equal chance that the third person arrives before the cardholder, between the two, or after the killer.
+    const stolenOrder = rng.int(0, 2);
+    const gapA = 4 + rng.int(0, 2);
+    const gapB = 4 + rng.int(0, 2);
+    if (stolenOrder === 0) {
+      stolenInnVisitMin = stolenWindowStart;
+      stolenWitnessDropMin = stolenInnVisitMin + gapA;
+      stolenTakeMin = stolenWitnessDropMin + gapB;
+    } else if (stolenOrder === 1) {
+      stolenWitnessDropMin = stolenWindowStart;
+      stolenInnVisitMin = stolenWitnessDropMin + gapA;
+      stolenTakeMin = stolenInnVisitMin + gapB;
+    } else {
+      stolenWitnessDropMin = stolenWindowStart;
+      stolenTakeMin = stolenWitnessDropMin + gapA;
+      stolenInnVisitMin = stolenTakeMin + gapB;
+    }
+  }
 
   const fakeActionMap: Record<TrickSubtype, string> = {
     clock_tamper: `（表面）經調快的${recordUnit}顯示${killer.name}於 ${fmtTime(alibiFakeMin - 4)}–${alibiFakeTime} 進出${alibiZone}`,
@@ -1505,7 +1551,7 @@ function buildCaseAttempt(
     proxy_checkin: `${killer.name}於警署筆錄中宣稱 ${alibiFakeTime} 親自於${alibiZone}刷卡進入。`,
     delayed_device: `${killer.name}於警署筆錄中宣稱 ${alibiFakeTime} 親自於${alibiZone}終端操作回報。`,
     forged_access: `${killer.name}於警署筆錄中宣稱 ${alibiFakeTime} 本人持${pack.cardLabel}身處${alibiZone}。`,
-    stolen_card: `${killer.name}於警署筆錄中避談自己於 ${alibiFakeTime} 的確切去向，反覆強調${pack.crimeZone}門禁記錄的是${witness.name}的正本${pack.cardLabel}。`,
+    stolen_card: `${killer.name}於警署筆錄中否認案發前曾到${pack.secondaryZone}，並強調${pack.crimeZone}門禁記錄的是${witness.name}的正本${pack.cardLabel}。`,
     loop_recording: `${killer.name}於警署筆錄中宣稱 ${fmtTime(alibiFakeMin - 12)}–${alibiFakeTime} 均在${alibiZone}活動，可查看影音畫面核實。`,
     death_time_shift: `${killer.name}於警署筆錄中宣稱 ${alibiFakeTime} 身處${alibiZone}，並指法醫初報死亡時間窗（${reportedDeathWindow}）與其位置不符。`,
     secret_route: `${killer.name}於警署筆錄中宣稱案發前後身處${alibiZone}，指兩區經主走廊往返需時 14–16 分鐘不可能折返。`,
@@ -1518,7 +1564,7 @@ function buildCaseAttempt(
     proxy_checkin: `「${alibiFakeTime} 我真係喺${alibiZone}，張${pack.cardLabel}都係我本人拍嘅，絕對冇行開過。」`,
     delayed_device: `「${alibiFakeTime} 我喺${alibiZone}部終端仲有系統發送紀錄，點可能同時出現喺${pack.crimeZone}？」`,
     forged_access: `「${alibiFakeTime} 我張${pack.cardLabel}喺${alibiZone}刷過卡，點會係我。」`,
-    stolen_card: `「門禁機白紙黑字寫係${witness.name}張正本卡喺 ${alibiFakeTime} 拍入${pack.crimeZone}，唔通連部機都屈佢咩？你問返卡主好過問我。」`,
+    stolen_card: `「案發前我冇去過${pack.secondaryZone}。門禁機白紙黑字寫係${witness.name}張正本卡喺 ${alibiFakeTime} 拍入${pack.crimeZone}，你問返卡主好過問我。」`,
     loop_recording: `「${fmtTime(alibiFakeMin - 12)} 到 ${alibiFakeTime} 我一直喺${alibiZone}，條錄影帶／錄音有晒紀錄，自己睇啦。」`,
     death_time_shift: `「驗屍初報都寫咗 ${reportedDeathWindow} 先出事啦，${alibiFakeTime} 我喺${alibiZone}做緊嘢，點關我事？」`,
     secret_route: `「由${alibiZone}行大路過${pack.crimeZone}來回最少十五分鐘，${alibiFakeTime} 我啱啱仲喺${alibiZone}，點可能折返？」`,
@@ -3269,9 +3315,9 @@ function buildCaseAttempt(
         targetSuspectId: killer.id,
         sourceFakeTruthId: 'T-FAKE-ALIBI',
         requiresLabOnB: true,
-        title: `矛盾發現：正本卡未經複製但缺行蹤佐證`,
-        clashLine: `${killer.name}反覆咬定${pack.crimeZone}紀錄的是${witness.name}正本卡，但化驗確認卡號雖未複製，${pack.secondaryZone}案發前亦有 3 人曾進出，無法排除他人事前取卡使用。`,
-        detailLine: '門禁正本紀錄只能證明使用了真卡，不能證明拍卡者即為卡主本人；兇手本人仍無法交代當刻去向。',
+        title: `矛盾發現：否認到過副區但進出紀錄有其名`,
+        clashLine: `${killer.name}聲稱案發前冇去過${pack.secondaryZone}，但化驗紀錄顯示${killer.name}於 ${fmtTime(stolenTakeMin)} 曾進出該處。`,
+        detailLine: '同一時段另有兩名關係人進出該區，單憑此列只能證明這句口供不實，未能斷定是誰取走門禁卡。',
         derivedCardId: 'CX-1',
       },
       {
@@ -4918,7 +4964,7 @@ function buildCaseAttempt(
       const isAnom = er.colA.includes(alibiZone) && er.colA.includes(alibiFakeTime);
       return {
         label: er.colA,
-        value: `卡主 ${holder} · 身形：${er.colB} · ${er.colC ?? ''}拍卡（${er.colD ?? ''}）`,
+        value: `卡主 ${holder} · 身形：${er.colB} · ${er.colC ?? ''}${/雙手/.test(er.colC ?? '') ? '' : '拍卡'}（${er.colD ?? ''}）`,
         isAnomaly: isAnom,
       };
     }),

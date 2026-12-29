@@ -1369,6 +1369,22 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
         witness.id
       );
     }
+    if (killer && witness) {
+      const matching = caseData.suspects.filter(
+        (s) =>
+          !s.isKiller &&
+          killerH - (s.heightCm ?? 0) >= 8 &&
+          s.handedness === witness.handedness
+      );
+      if (matching.length < 2) {
+        push(
+          'PROXY_CCTV_REALISM',
+          'error',
+          `proxy_checkin 符合「偏矮且與代刷者同一慣用手」的嫌疑人只有 ${matching.length} 名，監控特徵會直接指向一人`,
+          witness.id
+        );
+      }
+    }
     const exactCmRe = /\d{3}\s*(?:[-–~]\s*\d{3}\s*)?cm|實測人數|實測\s*1\s*人/i;
     const checkProxyText = (ctx: string, text: string | undefined, entityId: string) => {
       if (!text) return;
@@ -1494,6 +1510,35 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
           'EV-CHIP'
         );
       }
+    }
+    const preTls = (chip?.timelineEvents ?? []).filter((tl) => tl.id.startsWith('TL-CHIP-PRE-'));
+    const witPre = witness ? preTls.find((tl) => tl.actor === witness.name) : undefined;
+    const killerPre = killer ? preTls.find((tl) => tl.actor === killer.name) : undefined;
+    if (witPre && killerPre && killerPre.sortMinutes <= witPre.sortMinutes) {
+      push(
+        'STOLEN_CARD_INVARIANTS',
+        'error',
+        `stolen_card 兇手進出副區時間必須晚於卡主，目前兇手 ${killerPre.time}、卡主 ${witPre.time}`,
+        'EV-CHIP'
+      );
+    }
+    const killerAlibiQuote = evidenceMap.get('EV-T-KILLER')?.data.quote ?? '';
+    if (killer && (!killerAlibiQuote.includes('冇去過') || !killerAlibiQuote.includes(caseData.secondaryZoneName))) {
+      push(
+        'STOLEN_CARD_INVARIANTS',
+        'error',
+        `stolen_card 兇手行蹤口供必須明確否認案發前到過副區「${caseData.secondaryZoneName}」`,
+        'EV-T-KILLER'
+      );
+    }
+    const cp1 = caseData.contradictionPairs.find((p) => p.id === 'CP-1');
+    if (killer && cp1 && (!cp1.clashLine.includes(killer.name) || !cp1.clashLine.includes(caseData.secondaryZoneName))) {
+      push(
+        'STOLEN_CARD_INVARIANTS',
+        'error',
+        'stolen_card 的 CP-1 必須用兇手自己的副區進出紀錄，對上其否認到過該區的口供',
+        'CP-1'
+      );
     }
     if (witness) {
       // (h) Pre-confrontation alibi must not prematurely hint that the card is missing
