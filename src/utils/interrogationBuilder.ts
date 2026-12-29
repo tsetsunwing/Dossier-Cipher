@@ -331,7 +331,9 @@ export function buildCategorizedTopics(
   > = {
     clock_tamper: {
       label: '【時空】門禁校時落差對質',
-      question: `你話自己一直喺「${alibiZone}」，但化驗提取嘅終端校時表顯示時間明顯偏移，你點解釋？`,
+      question: /鎖/.test(caseData.factSheet?.scene.recordUnitName ?? caseData.alibiZone)
+        ? `你話自己一直喺「${alibiZone}」，但化驗提取嘅電子門鎖校時表顯示時間明顯偏移，你點解釋？`
+        : `你話自己一直喺「${alibiZone}」，但化驗提取嘅終端校時表顯示時間明顯偏移，你點解釋？`,
       excuse: `「……電子時鐘間中都會偏快偏慢，單憑校時數字就話我講大話，會唔會太草率？」`,
       lockedHint: '需先於政府化驗所完成終端校時晶片初檢',
     },
@@ -448,11 +450,21 @@ export function buildCategorizedTopics(
     roleCategory === 'visitor' ||
     roleCategory === 'partner';
 
+  const hasAskedTouch = asked.includes('ph_touch');
+  const touchReply = list.find((t) => t.id === 'ph_touch')?.replyLine ?? '';
+  const admittedTouching = hasAskedTouch && /掂過|接觸過|整理過|移開過/.test(touchReply);
+  const deniedTouching =
+    hasAskedTouch && /冇掂過|冇再入|冇行入|冇入去|沒有掂/.test(touchReply) && !admittedTouching;
+
   list.push({
     id: 'tgt_physical_fp',
     category: 'targeted',
     label: '【物理】物證潛伏指紋吻合質疑',
-    questionLine: `化驗所已經喺收存物證上面比對到同你吻合嘅指紋，你當晚真係冇掂過？`,
+    questionLine: admittedTouching
+      ? `化驗所已經喺收存物證上面比對到同你吻合嘅指紋。你頭先自己講過有掂過現場物件，呢層指紋你點解釋？`
+      : deniedTouching
+        ? `化驗所已經喺收存物證上面比對到同你吻合嘅指紋。你之前話冇掂過，呢層指紋你點解釋？`
+        : `化驗所已經喺收存物證上面比對到同你吻合嘅指紋，你點解釋？`,
     replyLine: hasAnySuspectWeaponMatch
       ? comparisons.some(
           (r) =>
@@ -476,7 +488,9 @@ export function buildCategorizedTopics(
     id: 'tgt_cognition_motive',
     category: 'targeted',
     label: '【認知】隱瞞與死者的私下糾紛',
-    questionLine: `你頭先仲話同${caseData.victimName}冇乜過節，但係文件同其他證言都指向你近期同佢有嚴重爭執，你係咪隱瞞緊啲嘢？`,
+    questionLine: asked.includes('relation')
+      ? `你頭先仲話同${caseData.victimName}冇乜過節，但係文件同其他證言都指向你近期同佢有嚴重爭執，你係咪隱瞞緊啲嘢？`
+      : `文件同其他證言都指向你近期同${caseData.victimName}有嚴重爭執，你係咪有啲嘢未講？`,
     replyLine: suspect.isKiller
       ? getPersonalityReply(personality, {
           composed: isExternalCategory

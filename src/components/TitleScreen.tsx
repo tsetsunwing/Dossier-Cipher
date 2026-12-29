@@ -49,10 +49,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           src={ASSETS.rainyWindow}
           alt="雨夜窗景"
           onError={() => setBgFailed(true)}
-          className="absolute inset-0 w-full h-full object-cover opacity-40 pointer-events-none"
+          className="absolute inset-0 w-full h-full object-cover opacity-75 pointer-events-none"
         />
       )}
-      <div className="absolute inset-0 bg-gradient-to-b from-[#0D1219]/75 via-[#0D1219]/65 to-[#0D1219]/95 pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-b from-[#0D1219]/48 via-[#0D1219]/42 to-[#0D1219]/88 pointer-events-none" />
 
       <main className="relative z-10 w-full max-w-[660px] space-y-8 animate-fade-up">
         <header className="space-y-4">
@@ -65,7 +65,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <div className="space-y-1 text-[15px] leading-relaxed text-[#C5D0DF] max-w-[46ch]">
             <p>每宗案件都留下紀錄。</p>
             <p>有些紀錄是真實的，有些只是被安排成看起來真實。</p>
-            <p>你的工作不是相信任何一方，而是找出哪一份無法同時成立。</p>
+            <p className="text-pretty">你的工作是核對各方紀錄，找出互相排斥的那一份。</p>
           </div>
         </header>
 

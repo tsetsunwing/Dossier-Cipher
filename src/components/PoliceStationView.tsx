@@ -102,7 +102,16 @@ export const PoliceStationView: React.FC<PoliceStationViewProps> = ({
     return s;
   }, [session.discoveredContradictionIds, caseData.contradictionPairs]);
 
-  const expression = session.suspectExpressions[suspect.id] ?? 'calm';
+  const storedExpression = session.suspectExpressions[suspect.id];
+  const trustForPortrait = session.suspectTrust?.[suspect.id] ?? 55;
+  const expression =
+    storedExpression === 'broken' || storedExpression === 'nervous'
+      ? storedExpression
+      : trustForPortrait >= 70
+        ? 'calm'
+        : trustForPortrait < 35
+          ? 'angry'
+          : 'guarded';
 
   const expandedTopics = useMemo(
     () => buildCategorizedTopics(caseData, suspect, session),

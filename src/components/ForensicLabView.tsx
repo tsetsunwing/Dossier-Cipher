@@ -249,7 +249,9 @@ export const ForensicLabView: React.FC<ForensicLabViewProps> = ({
                                   ? '表層殘紋（拖痕上方）'
                                   : '底層紋路（乾燥）'
                                 : sample.isBlood === false
-                                  ? '待鑑別跡痕'
+                                  ? sample.confirmedMaterial
+                                    ? sample.confirmedMaterial
+                                    : '非血液跡痕'
                                   : '生物跡痕';
                             return (
                               <button

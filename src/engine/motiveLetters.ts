@@ -143,6 +143,7 @@ const MOTIVE_TOPICS: Record<string, readonly [MotiveStance, string]> = {
   '威脅公開未授權私密相片': [C, '未授權私密相片'],
   '違約賠償談判破裂': [D, '違約賠償'],
   '高價器材租金拖欠半年': [G, '拖欠半年的器材租金'],
+  '影樓拖欠高價器材租金半年': [C, '影樓積欠半年的器材租金'],
   '索償無果起爭執': [G, '器材索償'],
   '影集版權收益分配破裂': [D, '影集版權收益的分配'],
   '擬拆夥收回投資': [D, '拆夥及投資收回'],
@@ -197,6 +198,9 @@ function topicOf(motiveDetail: string): readonly [MotiveStance, string] {
 
 /** Opening sentence of the victim's memo to the suspect. */
 export function victimMemoLine(motiveDetail: string): string {
+  if (motiveDetail === '影樓拖欠高價器材租金半年') {
+    return '有關影樓積欠半年器材租金一事，本人暫未能清還，亦不接受閣下再三催收及暫停供應。';
+  }
   const [stance, topic] = topicOf(motiveDetail);
   switch (stance) {
     case 'charge':

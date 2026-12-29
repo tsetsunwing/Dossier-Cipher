@@ -142,6 +142,9 @@ function spokenMotiveSelfHint(
         return '「……係有啲錢銀退還嘅問題未解決，但講規矩追討好正常，邊至於搞出人命。」';
       }
       if (roleCategory === 'partner') {
+        if (/租金/.test(detail) && /拖欠|積欠/.test(detail)) {
+          return '「……影樓欠住我啲器材租金，我追數好正常，唔好將佢同命案扯埋一齊。」';
+        }
         return '「……條數同墊支係未清，但合作做嘢周轉有壓好平常，唔好將佢同命案扯埋一齊。」';
       }
       if (/酒|藥|鑰匙|器材/.test(detail)) {
@@ -186,11 +189,19 @@ function spokenMotiveSelfHint(
   }
 }
 
-function spokenMotiveGossip(name: string, cat: MotiveCategory, roleCategory?: RoleCategory): string {
+function spokenMotiveGossip(
+  name: string,
+  cat: MotiveCategory,
+  roleCategory?: RoleCategory,
+  motiveDetail?: string
+): string {
   switch (cat) {
     case '金錢':
       if (roleCategory === 'personal' || roleCategory === 'visitor') {
         return `「前排聽講${name}因為一筆私數未解決，同死者黑晒面。」`;
+      }
+      if (/租金/.test(motiveDetail ?? '') && /拖欠|積欠/.test(motiveDetail ?? '')) {
+        return `「前排聽講${name}追討積欠租金追得好緊，同死者試過黑晒面。」`;
       }
       return `「前排聽講${name}因為條數周轉唔掂，俾死者追得好緊，兩個人試過黑晒面。」`;
     case '利益':
@@ -253,23 +264,23 @@ function frictionPhraseCantonese(
       return '最近喺合作條件同執行方針上意見不合、鬧得唔太愉快';
     }
     if (pair.has('service')) {
-      return '平時對接現場安排同要求成日溝通唔夾，互有微言';
+      return '對接現場安排同要求成日溝通唔夾，互有微言';
     }
-    return '平時喺項目要求同交接進度上各執一詞、鬧得唔太愉快';
+    return '喺項目要求同交接進度上各執一詞、鬧得唔太愉快';
   }
   if (cA === 'management' && cB === 'management') {
     return '近排喺管理權責同資源分配上一直互不相讓';
   }
   if (pair.has('management') && pair.has('service')) {
-    return '平時為咗排班、紀律同執行要求頂撞過唔少次';
+    return '為咗排班、紀律同執行要求頂撞過唔少次';
   }
   if (pair.has('management') && pair.has('staff')) {
-    return '平日喺評核、分工同工作要求上成日意見不合';
+    return '喺評核、分工同工作要求上成日意見不合';
   }
   if (cA === 'service' && cB === 'service') {
-    return '平時喺當班交更同分工細節上成日互相推諉';
+    return '喺當班交更同分工細節上成日互相推諉';
   }
-  return '平日喺工作交接同分工安排上成日頂撞';
+  return '喺工作交接同分工安排上成日頂撞';
 }
 
 function fmtTime(totalMinutes: number): string {
@@ -576,7 +587,24 @@ function buildCaseAttempt(
       : killMin - rng.int(2, 5);
   const alibiFakeTime = fmtTime(alibiFakeMin);
   const clockShift = rng.pick([25, 30, 35]);
-  const realEventTime = fmtTime(isTempShift || isStagedMsg ? killMin : alibiFakeMin - clockShift);
+  const clockSurfaceEnterMin =
+    trickSubtype === 'clock_tamper' ? Math.min(alibiFakeMin - 4, killMin - 5) : alibiFakeMin - 4;
+  const clockSurfaceLeaveMin =
+    trickSubtype === 'clock_tamper' ? Math.max(alibiFakeMin, killMin + 5) : alibiFakeMin;
+  const clockCalibrateLocalMin = clockSurfaceEnterMin - 2;
+  const clockEnterTime = fmtTime(clockSurfaceEnterMin);
+  const clockLeaveTime = fmtTime(clockSurfaceLeaveMin);
+  const isDigitalLock = /鎖/.test(recordUnit);
+  const accessNoun = isDigitalLock ? '開鎖' : '刷卡';
+  const accessHolderLabel = isDigitalLock ? '開鎖使用者' : '登記卡主';
+  const patrolActorLabel = isDigitalLock ? '當值巡樓員（管理員碼）' : '當值巡樓員（總卡）';
+  const realEventTime = fmtTime(
+    isTempShift || isStagedMsg
+      ? killMin
+      : trickSubtype === 'clock_tamper'
+        ? clockSurfaceLeaveMin - clockShift
+        : alibiFakeMin - clockShift
+  );
   const cloneSwipeTime = fmtTime(alibiFakeMin + 2);
   const heatStartTime = fmtTime(killMin + 4);
   let routeOpenSec = 0;
@@ -686,7 +714,8 @@ function buildCaseAttempt(
       motiveGossipLine: spokenMotiveGossip(
         person.name,
         roleTpl.motiveCategory as MotiveCategory,
-        roleTpl.roleCategory
+        roleTpl.roleCategory,
+        pickedMotiveDetail
       ),
       personality: rng.pick(PERSONALITY_POOL),
       isKiller,
@@ -777,7 +806,7 @@ function buildCaseAttempt(
   }
 
   const fakeActionMap: Record<TrickSubtype, string> = {
-    clock_tamper: `（表面）經調快的${recordUnit}顯示${killer.name}於 ${fmtTime(alibiFakeMin - 4)}–${alibiFakeTime} 進出${alibiZone}`,
+    clock_tamper: `（表面）經調快的${recordUnit}顯示${killer.name}於 ${clockEnterTime}–${clockLeaveTime} 進出${alibiZone}`,
     proxy_checkin: `（表面）${pack.cardLabel}紀錄顯示${killer.name}於 ${alibiFakeTime} 進入${alibiZone}`,
     delayed_device: `（表面）定時排程腳本於 ${alibiFakeTime} 自動發送紀錄，顯示${killer.name}似身處${alibiZone}`,
     forged_access: `（表面）${alibiZone}門禁出現${killer.name}之異常複製卡紀錄`,
@@ -790,7 +819,7 @@ function buildCaseAttempt(
     recycled_receipt: `（表面）${killer.name}提交消費單據聲稱 ${alibiFakeTime} 身處館外商戶`,
   };
   const mechActionMap: Record<TrickSubtype, string> = {
-    clock_tamper: `${killer.name}將${alibiZone}${recordUnit}手動調快 ${clockShift} 分鐘，實際刷卡時間為 ${realEventTime}`,
+    clock_tamper: `${killer.name}將${alibiZone}${recordUnit}手動調快 ${clockShift} 分鐘，實際${accessNoun}時間為 ${realEventTime}`,
     proxy_checkin: `${witness.name}（身形明顯較${killer.name}矮、伸${witness.handedness === 'left' ? '左手' : '右手'}拍卡）受託於 ${alibiFakeTime} 在${alibiZone}代刷${killer.name}之${pack.cardLabel}`,
     delayed_device: `${killer.name}提早於 ${realEventTime} 在${alibiZone}終端預設定時排程，令系統於 ${alibiFakeTime} 自動發出紀錄`,
     forged_access: `${killer.name}以複製卡（序號 ${killerFakeSerial}）於${alibiZone}製造假紀錄，並於 2 分鐘後在${pack.crimeZone}刷正本卡（${serialMap[killer.id]}）`,
@@ -814,8 +843,8 @@ function buildCaseAttempt(
     },
     {
       id: 'T-FAKE-ALIBI',
-      time: alibiFakeTime,
-      minutes: alibiFakeMin,
+      time: trickSubtype === 'clock_tamper' ? clockLeaveTime : alibiFakeTime,
+      minutes: trickSubtype === 'clock_tamper' ? clockSurfaceLeaveMin : alibiFakeMin,
       actorId: killer.id,
       location: trickSubtype === 'stolen_card' ? pack.crimeZone : alibiZone,
       action: fakeActionMap[trickSubtype],
@@ -838,7 +867,9 @@ function buildCaseAttempt(
                     ? fmtTime(killMin + 2)
                     : killTime,
       minutes:
-        trickSubtype === 'clock_tamper' || trickSubtype === 'delayed_device'
+        trickSubtype === 'clock_tamper'
+          ? clockSurfaceLeaveMin - clockShift
+          : trickSubtype === 'delayed_device'
           ? alibiFakeMin - clockShift
           : trickSubtype === 'proxy_checkin'
             ? alibiFakeMin
@@ -870,7 +901,7 @@ function buildCaseAttempt(
   ];
 
   const witnessActRawByTrick: Record<TrickSubtype, { minutes: number; location: string }> = {
-    clock_tamper: { minutes: alibiFakeMin - clockShift, location: `${alibiZone}門口` },
+    clock_tamper: { minutes: clockSurfaceLeaveMin - clockShift, location: `${alibiZone}門口` },
     proxy_checkin: { minutes: alibiFakeMin, location: alibiZone },
     delayed_device: { minutes: alibiFakeMin, location: `${alibiZone}門口` },
     forged_access: { minutes: alibiFakeMin + 2, location: `${pack.crimeZone}門外` },
@@ -1095,14 +1126,14 @@ function buildCaseAttempt(
     code: 'E-00',
     type: 'physical',
     role: 'auxiliary',
-    title: killerBucket === 'visitor' ? '撕碎的異常往來跟進備忘' : '撕碎的內部備忘殘頁',
+    title: killerBucket === 'visitor' ? '異常往來跟進備忘' : '內部覆核備忘',
     subtitle: `${pack.secondaryZone} · ${threeDaysAgoCn} 內部覆核文件`,
     description:
       killerBucket === 'visitor'
         ? `於${pack.secondaryZone}尋獲之皺褶紙本跟進備忘，內文指名${killer.name}（${killer.role}）與${victimName}（${victimRole}）之爭議事項，並蓋有發件人簽署。`
         : killerBucket === 'partner'
-          ? `於${pack.secondaryZone}尋獲之皺褶紙本備忘殘頁，指名${killer.name}（${killer.role}）處理合作覆核問題，紙尾附有${victimName}簽署。`
-          : `於${pack.secondaryZone}尋獲之皺褶紙本備忘殘頁，指名${killer.name}（${killer.role}）限期提交說明，紙尾附有${victimName}（${victimRole}）簽署。`,
+          ? `於${pack.secondaryZone}尋獲之完整紙本備忘，指名${killer.name}（${killer.role}）處理合作覆核問題，紙尾附有${victimName}簽署。`
+          : `於${pack.secondaryZone}尋獲之完整紙本備忘，指名${killer.name}（${killer.role}）限期提交說明，紙尾附有${victimName}（${victimRole}）簽署。`,
     sourceTruthId: 'T-KILL',
     sourceKind: 'hotspot',
     sceneZone: 'secondary',
@@ -1547,7 +1578,7 @@ function buildCaseAttempt(
 
   const killerOrderNum = String(killerIdx + 1).padStart(2, '0');
   const killerAlibiDescMap: Record<TrickSubtype, string> = {
-    clock_tamper: `${killer.name}於警署筆錄中宣稱 ${fmtTime(alibiFakeMin - 4)} 至 ${alibiFakeTime} 身處${alibiZone}，並要求核對${recordUnit}進出紀錄。`,
+    clock_tamper: `${killer.name}於警署筆錄中宣稱 ${clockEnterTime} 至 ${clockLeaveTime} 身處${alibiZone}，並要求核對${recordUnit}進出紀錄。`,
     proxy_checkin: `${killer.name}於警署筆錄中宣稱 ${alibiFakeTime} 親自於${alibiZone}刷卡進入。`,
     delayed_device: `${killer.name}於警署筆錄中宣稱 ${alibiFakeTime} 親自於${alibiZone}終端操作回報。`,
     forged_access: `${killer.name}於警署筆錄中宣稱 ${alibiFakeTime} 本人持${pack.cardLabel}身處${alibiZone}。`,
@@ -1560,7 +1591,7 @@ function buildCaseAttempt(
     recycled_receipt: `${killer.name}於警署筆錄中聲稱 ${alibiFakeTime} 身處館外商戶購買「${prevEventWeekday}限定餐」及熱飲。`,
   };
   const killerAlibiQuoteMap: Record<TrickSubtype, string> = {
-    clock_tamper: `「${fmtTime(alibiFakeMin - 4)} 到 ${alibiFakeTime} 我一直喺${alibiZone}做緊嘢，${recordUnit}有晒進出紀錄，你可以自己去核對。」`,
+    clock_tamper: `「${clockEnterTime} 到 ${clockLeaveTime} 我一直喺${alibiZone}做緊嘢，${recordUnit}有晒進出紀錄，你可以自己去核對。」`,
     proxy_checkin: `「${alibiFakeTime} 我真係喺${alibiZone}，張${pack.cardLabel}都係我本人拍嘅，絕對冇行開過。」`,
     delayed_device: `「${alibiFakeTime} 我喺${alibiZone}部終端仲有系統發送紀錄，點可能同時出現喺${pack.crimeZone}？」`,
     forged_access: `「${alibiFakeTime} 我張${pack.cardLabel}喺${alibiZone}刷過卡，點會係我。」`,
@@ -1592,9 +1623,9 @@ function buildCaseAttempt(
     timelineEvents: [
       {
         id: 'TL-KILLER-ALIBI',
-        dateLabel: shortSlashDateForMin(alibiFakeMin),
-        time: alibiFakeTime,
-        sortMinutes: alibiFakeMin,
+        dateLabel: shortSlashDateForMin(trickSubtype === 'clock_tamper' ? clockSurfaceLeaveMin : alibiFakeMin),
+        time: trickSubtype === 'clock_tamper' ? clockLeaveTime : alibiFakeTime,
+        sortMinutes: trickSubtype === 'clock_tamper' ? clockSurfaceLeaveMin : alibiFakeMin,
         actor: killer.name,
         location: killerAlibiTimelineLocation,
         summary: `口供宣稱：${killerAlibiDescMap[trickSubtype].replace(`${killer.name}於警署筆錄中`, '')}`,
@@ -1619,7 +1650,7 @@ function buildCaseAttempt(
       role: 'core',
       title: `${recordUnit}儲存晶片`,
       subtitle: '門禁系統 · 實體儲存元件',
-      description: `自走廊${recordUnit}拆出之儲存晶片。下表為系統顯示的當晚刷卡進出紀錄；晶片內嵌的「終端校時紀錄」須送交政府化驗所讀取。`,
+      description: `自走廊${recordUnit}拆出之儲存晶片。下表為系統顯示的當晚${accessNoun}進出紀錄；晶片內嵌的「終端校時紀錄」須送交政府化驗所讀取。`,
       sourceTruthId: 'T-MECHANISM',
       sourceKind: 'hotspot',
       sceneZone: 'primary',
@@ -1651,12 +1682,12 @@ function buildCaseAttempt(
         },
         {
           id: 'TL-CHIP-S3',
-          dateLabel: shortSlashDateForMin(alibiFakeMin - 4),
-          time: fmtTime(alibiFakeMin - 4),
-          sortMinutes: alibiFakeMin - 4,
+          dateLabel: shortSlashDateForMin(clockSurfaceEnterMin),
+          time: clockEnterTime,
+          sortMinutes: clockSurfaceEnterMin,
           actor: killer.name,
           location: alibiZone,
-          summary: `門禁終端顯示${killer.name}進入${alibiZone}`,
+          summary: `${recordUnit}顯示${killer.name}進入${alibiZone}`,
           sourceCode: 'P-02',
           kind: 'record',
           layer: 'surface',
@@ -1664,12 +1695,12 @@ function buildCaseAttempt(
         },
         {
           id: 'TL-CHIP-RAW',
-          dateLabel: shortSlashDateForMin(alibiFakeMin),
-          time: alibiFakeTime,
-          sortMinutes: alibiFakeMin,
+          dateLabel: shortSlashDateForMin(clockSurfaceLeaveMin),
+          time: clockLeaveTime,
+          sortMinutes: clockSurfaceLeaveMin,
           actor: killer.name,
           location: alibiZone,
-          summary: `門禁終端顯示${killer.name}於 ${fmtTime(alibiFakeMin - 4)} 進入、${alibiFakeTime} 離開${alibiZone}`,
+          summary: `${recordUnit}顯示${killer.name}於 ${clockEnterTime} 進入、${clockLeaveTime} 離開${alibiZone}`,
           sourceCode: 'P-02',
           kind: 'record',
           layer: 'surface',
@@ -1688,12 +1719,12 @@ function buildCaseAttempt(
         },
         {
           id: 'TL-CHIP-LAB',
-          dateLabel: shortSlashDateForMin(alibiFakeMin - clockShift - 6),
-          time: fmtTime(alibiFakeMin - clockShift - 6),
-          sortMinutes: alibiFakeMin - clockShift - 6,
+          dateLabel: shortSlashDateForMin(clockCalibrateLocalMin - clockShift),
+          time: fmtTime(clockCalibrateLocalMin - clockShift),
+          sortMinutes: clockCalibrateLocalMin - clockShift,
           actor: `${alibiZone}${recordUnit}`,
           location: alibiZone,
-          summary: `校時紀錄：標準時間 ${fmtIsoDateTime(alibiFakeMin - clockShift - 6)} 時機器顯示 ${fmtTime(alibiFakeMin - 6)}`,
+          summary: `校時紀錄：標準時間 ${fmtIsoDateTime(clockCalibrateLocalMin - clockShift)} 時機器顯示 ${fmtTime(clockCalibrateLocalMin)}`,
           sourceCode: 'P-02',
           kind: 'forensic',
           requiresLab: true,
@@ -1701,12 +1732,12 @@ function buildCaseAttempt(
         },
         {
           id: 'TL-CHIP-LAB-1',
-          dateLabel: shortSlashDateForMin(alibiFakeMin - clockShift - 4),
-          time: fmtTime(alibiFakeMin - clockShift - 4),
-          sortMinutes: alibiFakeMin - clockShift - 4,
+          dateLabel: shortSlashDateForMin(clockSurfaceEnterMin - clockShift),
+          time: fmtTime(clockSurfaceEnterMin - clockShift),
+          sortMinutes: clockSurfaceEnterMin - clockShift,
           actor: killer.name,
           location: alibiZone,
-          summary: `換算標準時間後${killer.name}實際於 ${fmtTime(alibiFakeMin - clockShift - 4)} 進入${alibiZone}`,
+          summary: `換算標準時間後${killer.name}實際於 ${fmtTime(clockSurfaceEnterMin - clockShift)} 進入${alibiZone}`,
           sourceCode: 'P-02',
           kind: 'forensic',
           requiresLab: true,
@@ -1714,9 +1745,9 @@ function buildCaseAttempt(
         },
         {
           id: 'TL-CHIP-LAB-2',
-          dateLabel: shortSlashDateForMin(alibiFakeMin - clockShift),
+          dateLabel: shortSlashDateForMin(clockSurfaceLeaveMin - clockShift),
           time: realEventTime,
-          sortMinutes: alibiFakeMin - clockShift,
+          sortMinutes: clockSurfaceLeaveMin - clockShift,
           actor: killer.name,
           location: alibiZone,
           summary: `換算標準時間後${killer.name}實際於 ${realEventTime} 離開${alibiZone}`,
@@ -1727,7 +1758,7 @@ function buildCaseAttempt(
         },
       ],
       labResult: {
-        summary: '讀法：下表記錄表層各次刷卡動作在當晚的「當時機器時間」與「真實標準時間」（依真實時間先後排序）。',
+        summary: `讀法：下表記錄表層各次${accessNoun}動作在當晚的「當時機器時間」與「真實標準時間」（依真實時間先後排序）。各門鎖時鐘獨立，只有被調校的終端會出現時差。`,
         isAbnormal: true,
         tone: 'info',
         chartKind: 'clock',
@@ -1747,16 +1778,16 @@ function buildCaseAttempt(
             colC: fmtIsoDateTime(inn0ChipLeaveMin),
           },
           {
-            sortMin: alibiFakeMin - clockShift - 4,
+            sortMin: clockSurfaceEnterMin - clockShift,
             colA: `${alibiZone}${recordUnit}（進入）`,
-            colB: fmtIsoDateTime(alibiFakeMin - 4),
-            colC: fmtIsoDateTime(alibiFakeMin - clockShift - 4),
+            colB: fmtIsoDateTime(clockSurfaceEnterMin),
+            colC: fmtIsoDateTime(clockSurfaceEnterMin - clockShift),
           },
           {
-            sortMin: alibiFakeMin - clockShift,
+            sortMin: clockSurfaceLeaveMin - clockShift,
             colA: `${alibiZone}${recordUnit}（離開）`,
-            colB: fmtIsoDateTime(alibiFakeMin),
-            colC: fmtIsoDateTime(alibiFakeMin - clockShift),
+            colB: fmtIsoDateTime(clockSurfaceLeaveMin),
+            colC: fmtIsoDateTime(clockSurfaceLeaveMin - clockShift),
           },
           {
             sortMin: discoveryMin,
@@ -1772,15 +1803,15 @@ function buildCaseAttempt(
       data: {
         metaFields: [
           { label: '設備範圍', value: '各區門禁終端' },
-          { label: '原始狀態', value: '下表僅為表面刷卡清單；校時日誌需化驗讀取' },
+          { label: '原始狀態', value: `下表僅為表面${accessNoun}清單；校時日誌需化驗讀取` },
         ],
-        headers: ['刷卡時間', '登記卡主', '區域', '動作'],
+        headers: [`${accessNoun}時間`, accessHolderLabel, '區域', '動作'],
         rows: [
           [fmtIsoDateTime(inn0ChipEnterMin), innocents[0].name, otherZone, '進入'],
           [fmtIsoDateTime(inn0ChipLeaveMin), innocents[0].name, otherZone, '離開'],
-          [fmtIsoDateTime(alibiFakeMin - 4), killer.name, alibiZone, '進入'],
-          [fmtIsoDateTime(alibiFakeMin), killer.name, alibiZone, '離開'],
-          [fmtIsoDateTime(discoveryMin), '當值巡樓員（總卡）', pack.crimeZone, '進入'],
+          [fmtIsoDateTime(clockSurfaceEnterMin), killer.name, alibiZone, '進入'],
+          [fmtIsoDateTime(clockSurfaceLeaveMin), killer.name, alibiZone, '離開'],
+          [fmtIsoDateTime(discoveryMin), patrolActorLabel, pack.crimeZone, '進入'],
         ],
       },
     };
@@ -1791,7 +1822,7 @@ function buildCaseAttempt(
       type: 'device',
       role: 'core',
       title: `${witness.name}手機照片與 EXIF`,
-      subtitle: `證人提供 · ${fmtExifDateTime(alibiFakeMin - clockShift)} 網路自動校時`,
+      subtitle: `證人提供 · ${fmtExifDateTime(clockSurfaceLeaveMin - clockShift)} 網路自動校時`,
       description: `${witness.name}交出當晚於走廊處理私事時拍攝的原始照片，EXIF 內嵌標準網路時間戳。`,
       sourceTruthId: 'T-MECHANISM',
       sourceKind: 'interrogation',
@@ -1803,7 +1834,7 @@ function buildCaseAttempt(
           sortMinutes: witnessActSpec.minutes,
           actor: witness.name,
           location: witnessActSpec.location,
-          summary: `${witness.name}手機照片 EXIF 記錄 ${realEventTime} 拍攝${killer.name}離開${alibiZone}門口（背景螢幕顯示 ${alibiFakeTime}）`,
+          summary: `${witness.name}手機照片 EXIF 記錄 ${realEventTime} 拍攝${killer.name}離開${alibiZone}門口（背景螢幕顯示 ${clockLeaveTime}）`,
           sourceCode: 'M-01',
           kind: 'device',
         },
@@ -1812,8 +1843,8 @@ function buildCaseAttempt(
         deviceTitle: '自動對時照片（UTC+8）',
         exif: [
           { label: '拍攝對象', value: `${killer.name}離開${alibiZone}門口` },
-          { label: '手機記錄時間', value: `${fmtExifDateTime(alibiFakeMin - clockShift)}（自動校時）` },
-          { label: '相片背景螢幕', value: fmtIsoDateTime(alibiFakeMin) },
+          { label: '手機記錄時間', value: `${fmtExifDateTime(clockSurfaceLeaveMin - clockShift)}（自動校時）` },
+          { label: '相片背景螢幕', value: fmtIsoDateTime(clockSurfaceLeaveMin) },
         ],
       },
     };
@@ -1828,8 +1859,8 @@ function buildCaseAttempt(
         sourceFakeTruthId: 'T-FAKE-ALIBI',
         requiresLabOnB: true,
         title: `矛盾發現：${alibiZone}時鐘遭調快 ${clockShift} 分鐘`,
-        clashLine: `${killer.name}聲稱 ${alibiFakeTime} 身處${alibiZone}，但化驗所提取之校時日誌顯示該機被手動調快 ${clockShift} 分鐘。`,
-        detailLine: `真實刷卡時間為 ${realEventTime}，案發時段（${deathWindow}）並無有效不在場證明。`,
+        clashLine: `${killer.name}聲稱 ${clockLeaveTime} 身處${alibiZone}，但化驗所提取之校時日誌顯示該機被手動調快 ${clockShift} 分鐘。`,
+        detailLine: `真實${accessNoun}時間為 ${realEventTime}，案發時段（${deathWindow}）並無有效不在場證明。`,
         derivedCardId: 'CX-1',
       },
       {
@@ -1840,7 +1871,7 @@ function buildCaseAttempt(
         targetSuspectId: killer.id,
         sourceFakeTruthId: 'T-FAKE-ALIBI',
         title: `矛盾發現：EXIF 標準時間相差 ${clockShift} 分鐘`,
-        clashLine: `${witness.name}手機照片證實 ${killer.name} 於標準時間 ${realEventTime} 已離開${alibiZone}，與宣稱之 ${alibiFakeTime} 矛盾。`,
+        clashLine: `${witness.name}手機照片證實 ${killer.name} 於標準時間 ${realEventTime} 已離開${alibiZone}，與宣稱之 ${clockLeaveTime} 矛盾。`,
         detailLine: '背景顯示時間與網路標準時間存在明顯人為偏移。',
         derivedCardId: 'CX-2',
       }
@@ -3345,6 +3376,20 @@ function buildCaseAttempt(
     }
   });
 
+  contradictionPairs.push({
+    id: 'CP-MOTIVE',
+    evidenceAId: 'EV-T-KILLER-REL',
+    evidenceBId: 'EV-MOTIVE-DOC',
+    correctReason: 'cognition',
+    acceptedReasons: ['cognition'],
+    targetSuspectId: killer.id,
+    sourceFakeTruthId: 'T-FAKE-ALIBI',
+    title: `矛盾發現：${killer.name}否認嚴重私怨，與備忘所載爭議不符`,
+    clashLine: `${killer.name}否認與死者${victimName}有嚴重私怨，但${victimName}署名備忘顯示雙方仍就未解決的爭議催收或拒絕讓步。`,
+    detailLine: '關係口供與內部備忘在是否存在嚴重爭執一事上互相否定。',
+    derivedCardId: 'CX-MOTIVE',
+  });
+
   evidence.push(
     evIntro,
     evAutopsy,
@@ -3361,9 +3406,9 @@ function buildCaseAttempt(
   // Killer relation & witness testimony cards (all 3 interrogation topics generate dossier cards!)
   const killerFrictionDecoy = frictionPhraseCantonese(killer, decoySuspect);
   const killerRelReply = rng.pick([
-    `「我同${victimName}最多只係意見唔合，根本唔至於動手。講真，${decoySuspect.name}同${witness.name}近排同我一樣對佢好唔滿意，而且我同${decoySuspect.name}${killerFrictionDecoy}。」`,
-    `「平時有啲爭執唔代表會殺人。其實唔止我，${decoySuspect.name}同${witness.name}自己同${victimName}都講唔埋，我同佢哋之間關係一向幾緊繃。」`,
-    `「${victimName}平日處事咁強硬，我對佢冇必要落毒手。反而${decoySuspect.name}同我${killerFrictionDecoy}，${witness.name}近排亦一樣情緒唔穩定。」`,
+    `「我同${victimName}冇嚴重私怨，最多只係意見唔合，根本唔至於動手。講真，${decoySuspect.name}同${witness.name}近排同我一樣對佢好唔滿意，而且我同${decoySuspect.name}${killerFrictionDecoy}。」`,
+    `「我同${victimName}冇乜嚴重過節，平時有啲爭執唔代表會殺人。其實唔止我，${decoySuspect.name}同${witness.name}自己同${victimName}都講唔埋，我同佢哋之間關係一向幾緊繃。」`,
+    `「${victimName}平日處事咁強硬，但我同佢冇嚴重私怨，冇必要落毒手。反而${decoySuspect.name}同我${killerFrictionDecoy}，${witness.name}近排亦一樣情緒唔穩定。」`,
   ]);
   const killerWitReply =
     trickSubtype === 'stolen_card'
@@ -3939,7 +3984,7 @@ function buildCaseAttempt(
     allowedRoleCategories: [...witnessRH.allowedRoleCategories],
     ...(witnessRhLedgerKind ? { ledgerKind: witnessRhLedgerKind } : {}),
     mentionedSuspectIds: [witness.id, witnessCounterpart.id],
-    isPhysical: true,
+    isPhysical: witnessRH.displayKind !== 'chat',
     needsLabForClue: false,
     labResult: {
       summary: '未檢出與本案相關之生物跡痕或竄改痕跡，內容屬一般內部／私人紀錄。',
@@ -3973,9 +4018,12 @@ function buildCaseAttempt(
     clock_tamper: {
       alibi: `「我當時喺${otherZone}忙緊，之後就行走廊走咗。」`,
       witnessHint: '「嗰晚我覺得時間好似有啲唔對路，但冇細心睇。」',
-      chipReply: '「你出示嘅校時晶片顯示讀卡機時鐘同主伺服器唔一致。」',
-      updatedLine:
-        '「既然你查到部讀卡機時鐘唔對路，我都無謂再隱瞞……我當晚經過剛巧影低咗一張連背景時鐘嘅相，你睇下係咪有關。」',
+      chipReply: isDigitalLock
+        ? '「你出示嘅校時晶片顯示電子門鎖時鐘同主伺服器唔一致。」'
+        : '「你出示嘅校時晶片顯示讀卡機時鐘同主伺服器唔一致。」',
+      updatedLine: isDigitalLock
+        ? '「既然你查到部電子門鎖時鐘唔對路，我都無謂再隱瞞……我當晚經過剛巧影低咗一張連背景時鐘嘅相，你睇下係咪有關。」'
+        : '「既然你查到部讀卡機時鐘唔對路，我都無謂再隱瞞……我當晚經過剛巧影低咗一張連背景時鐘嘅相，你睇下係咪有關。」',
     },
     proxy_checkin: {
       alibi: `「我當時喺${otherZone}忙緊，之後就提早離開，其他嘢……唔方便講太多。」`,
@@ -4047,6 +4095,9 @@ function buildCaseAttempt(
         if (tCat === 'personal' || tCat === 'visitor') {
           return `近期聽講${target.name}因為一筆私數未傾掂，同${victimName}黑晒面。`;
         }
+        if (/租金/.test(target.motiveDetail) && /拖欠|積欠/.test(target.motiveDetail)) {
+          return `近期聽講${target.name}追討積欠租金追得好緊，同${victimName}試過黑晒面。`;
+        }
         return `近期聽講${target.name}因為條數同周轉問題，俾${victimName}追得好緊。`;
       case '利益':
         if (tCat === 'personal') {
@@ -4075,7 +4126,10 @@ function buildCaseAttempt(
     decoySuspect.id !== witness.id
       ? `另外我同${decoySuspect.name}${frictionPhraseCantonese(witness, decoySuspect)}；至於${killer.name}，`
       : '';
-  const witnessReplyRelation = `${baseWitnessRel}；${witnessPeerMention}${motiveHearsayLine(killer)}」`;
+  const killerHearsay = witnessPeerMention
+    ? motiveHearsayLine(killer).replace(killer.name, '佢')
+    : motiveHearsayLine(killer);
+  const witnessReplyRelation = `${baseWitnessRel}；${witnessPeerMention}${killerHearsay}」`;
   const witnessReplyWitness = witnessDialogue.witnessHint;
   const witnessInnIdx = Math.max(0, innocents.findIndex((s) => s.id === witness.id));
   const witnessTruthId = `T-INN-${witnessInnIdx}`;
@@ -4247,7 +4301,7 @@ function buildCaseAttempt(
         allowedRoleCategories: [...rhTpl.allowedRoleCategories],
         ...(rhLedgerKind ? { ledgerKind: rhLedgerKind } : {}),
         mentionedSuspectIds: [inn.id, rhCounterpart.id],
-        isPhysical: true,
+        isPhysical: rhTpl.displayKind !== 'chat',
         needsLabForClue: false,
         labResult: {
           summary: '物件表面僅見日常使用痕跡，未檢出與本案相關之異常跡痕。',
@@ -4276,13 +4330,13 @@ function buildCaseAttempt(
     const staffAlibiPool = [
       `「我 ${innPrepTime} 左右一直喺${otherZone}整理報表——中途有行出門口攞鎖匙，約 ${innLeaveTime} 走，完全冇入過去${pack.crimeZone}。」`,
       `「我 ${innPrepTime} 喺${otherZone}覆緊供應商電話，之後約 ${innLeaveTime} 收線離開，絕對冇行近過${pack.crimeZone}。」`,
-      `「我原本話 ${innPrepTime} 左右收工，其實中間折返${otherZone}執番私人物件，到 ${innLeaveTime} 先正式走。」`,
+      `「我 ${innPrepTime} 左右喺${otherZone}執緊嘢，中途行開一陣再返去執番私人物件，到 ${innLeaveTime} 先正式走。」`,
       `「嗰陣我喺${otherZone}點齊物料準備收工，期間去過洗手間，約 ${innLeaveTime} 就走咗，冇見過${victimName}。」`,
       `「我留喺${otherZone}隔籬覆緊私人訊息，唔想俾主管知先講得含糊少少，大約 ${innLeaveTime} 已經離場。」`,
     ];
     const visitorAlibiPool = [
       `「我 ${innPrepTime} 喺${otherZone}等緊覆電，期間淨係去過洗手間，約 ${innLeaveTime} 離開，冇入過${pack.crimeZone}。」`,
-      `「我原本打算 ${innPrepTime} 左右走，但中途折返${otherZone}執番私人物件，到 ${innLeaveTime} 先正式離場。」`,
+      `「我 ${innPrepTime} 左右本來喺${otherZone}執嘢，中途行開一陣再返去執番私人物件，到 ${innLeaveTime} 先正式離場。」`,
       `「嗰陣我喺${otherZone}處理緊自己私事，約 ${innLeaveTime} 已經離開現場，真係冇見過${victimName}。」`,
       `「我喺${otherZone}打咗一輪私人電話，約 ${innLeaveTime} 就直接走咗，唔想俾人知同邊個聯絡先冇提咁多。」`,
     ];
@@ -4299,7 +4353,15 @@ function buildCaseAttempt(
     const innRelReply =
       idx === 0
         ? `${selfDisputeLead}；另外我同${killer.name}${frictionPhraseCantonese(inn, killer)}，${motiveHearsayLine(killer)}${peerTarget ? ` 至於${peerTarget.name}，我同佢${frictionPhraseCantonese(inn, peerTarget)}。` : ''}」`
-        : `${selfDisputeLead}；${peerTarget ? `平時我同${peerTarget.name}${frictionPhraseCantonese(inn, peerTarget)}，感覺佢近期都幾大壓力。` : `平時大家都係各自做返自己份內事，少啲過節。`}」`;
+        : `${selfDisputeLead}；${
+            peerTarget
+              ? idx % 3 === 0
+                ? `我同${peerTarget.name}${frictionPhraseCantonese(inn, peerTarget)}，最近氣氛都幾僵。`
+                : idx % 3 === 1
+                  ? `講起${peerTarget.name}，我同佢${frictionPhraseCantonese(inn, peerTarget)}，佢近排都幾大壓力。`
+                  : `我同${peerTarget.name}一向唔算好夾，${frictionPhraseCantonese(inn, peerTarget)}。`
+              : `大家都係各自做返自己份內事，少啲過節。`
+          }」`;
     const innWitReply = innocentWitnessPool[idx % innocentWitnessPool.length];
 
     evidence.push(
@@ -4641,44 +4703,44 @@ function buildCaseAttempt(
       if (wKind === 'sharp') {
         ev.hotspotStyle = 'weapon_sharp';
         hs.observation = `${pickedTpl.observation} 旁置有一件金屬細長器具。`;
-        hs.observeDetail = `器具具細長邊緣，建議收存送交化驗所檢查表面與指紋。`;
+        hs.observeDetail = `「${pickedTpl.label}」旁的「${rawWeaponName}」具細長邊緣，表面與縫隙留有暗沉痕跡與潛伏指紋，建議收存送驗。`;
       } else if (wKind === 'ligature') {
         ev.hotspotStyle = 'weapon_ligature';
         hs.observation = `${pickedTpl.observation} 旁見一條深色柔軟織帶物件。`;
-        hs.observeDetail = `物件質地柔軟細長，建議收存送交化驗所檢查表面與指紋。`;
+        hs.observeDetail = `「${pickedTpl.label}」旁的「${rawWeaponName}」質地柔軟細長，表面留有暗沉微跡與潛伏指紋，建議收存送驗。`;
       } else {
         ev.hotspotStyle = 'weapon_blunt';
         hs.observation = `${pickedTpl.observation} 旁放有一件具份量的陳設物件。`;
-        hs.observeDetail = `物件材質厚重，建議收存送交化驗所檢查表面與指紋。`;
+        hs.observeDetail = `「${pickedTpl.label}」旁的「${rawWeaponName}」材質厚重，表面留有暗沉污漬與潛伏指紋，建議收存送驗。`;
       }
     } else if (ev.id === 'EV-CHIP' && ev.cardStyle === 'receipt') {
       ev.hotspotStyle = 'receipt';
       hs.observation = `${pickedTpl.observation} 內裡露出一張摺疊的熱感消費收據。`;
-      hs.observeDetail = `收據表面印有商戶交易日期、時間與品項，背面留有手寫註記，批次序號與清算日須送交化驗所核驗。`;
+      hs.observeDetail = `「${pickedTpl.label}」內收據表面印有商戶交易日期、時間與品項，背面留有手寫註記，批次序號與清算日須送交化驗所核驗。`;
       hs.hiddenUntilChecked = true;
     } else if (ev.id === 'EV-CHIP' && ev.cardStyle === 'device_log') {
       ev.hotspotStyle = 'device_log';
       hs.observation = `${pickedTpl.observation} 旁置有處於休眠狀態的同步終端裝置。`;
-      hs.observeDetail = `喚醒後可見通訊與草稿紀錄頁面，底層推送狀態與最後觸控紀錄須交由化驗所讀取。`;
+      hs.observeDetail = `「${pickedTpl.label}」喚醒後可見通訊與草稿紀錄頁面，底層推送狀態與最後觸控紀錄須交由化驗所讀取。`;
     } else if (ev.id === 'EV-CHIP' && ev.cardStyle === 'temp_log') {
       ev.hotspotStyle = 'temp_log';
       hs.observation = `${pickedTpl.observation} 附近設有環境溫控紀錄模組。`;
-      hs.observeDetail = `表面僅顯示當前室溫，連續溫度曲線日誌須收存移交化驗所匯出核對。`;
+      hs.observeDetail = `「${pickedTpl.label}」表面僅顯示當前室溫，連續溫度曲線日誌須收存移交化驗所匯出核對。`;
       hs.hiddenUntilChecked = true;
     } else if (ev.id === 'EV-CHIP' && ev.cardStyle === 'door_mag') {
       ev.hotspotStyle = 'door_mag';
       hs.observation = pickedTpl.observation;
-      hs.observeDetail = `感應模組僅記錄開關秒數，不具身份辨識或讀卡功能；歷史啟閉紀錄須收存讀取。`;
+      hs.observeDetail = `「${pickedTpl.label}」感應模組僅記錄開關秒數，不具身份辨識或讀卡功能；歷史啟閉紀錄須收存讀取。`;
       hs.hiddenUntilChecked = true;
     } else if (ev.id === 'EV-CHIP' && ev.cardStyle === 'fiber_bag') {
       ev.hotspotStyle = 'fiber_bag';
       hs.observation = `${pickedTpl.observation} 邊緣勾住少量暗灰混紡衣料纖維。`;
-      hs.observeDetail = `纖維沾附高度與磨損方向異常，建議以樣本袋封存並送交化驗所檢測。`;
+      hs.observeDetail = `「${pickedTpl.label}」纖維沾附高度與磨損方向異常，建議以樣本袋封存並送交化驗所檢測。`;
       hs.hiddenUntilChecked = true;
     } else if (cat === 'device_chip') {
       ev.hotspotStyle = 'device_chip';
       hs.observation = `${pickedTpl.observation} 側邊設有門禁／紀錄終端檢修槽。`;
-      hs.observeDetail = `檢修蓋螺絲邊緣見新鮮刮痕，內部為可讀寫儲存模組，底層原始日誌須收存送驗。`;
+      hs.observeDetail = `「${pickedTpl.label}」檢修蓋螺絲邊緣見新鮮刮痕，內部為可讀寫儲存模組，底層原始日誌須收存送驗。`;
       hs.hiddenUntilChecked = true;
     } else if (cat === 'digital_item') {
       const isEmailLike = /電郵|草稿/.test(ev.title);
@@ -4693,14 +4755,14 @@ function buildCaseAttempt(
         ? pickedTpl.observation
         : `${pickedTpl.observation} 旁放有${deviceDesc}`;
       hs.observeDetail = ev.data.chat
-        ? `螢幕停留在即時通訊對話頁面，顯示特定時間點的訊息往來紀錄。`
+        ? `「${pickedTpl.label}」旁裝置螢幕停留在即時通訊對話頁面，顯示特定時間點的訊息往來紀錄。`
         : isEmailLike
-          ? `畫面停留在草稿匣頁面，可查閱收件人與未發送內文。`
-          : `喚醒後可見螢幕停留於私人通訊或紀錄頁面，核對日期後確認非系統預設生成。`;
+          ? `「${pickedTpl.label}」畫面停留在草稿匣頁面，可查閱收件人與未發送內文。`
+          : `「${pickedTpl.label}」喚醒後可見螢幕停留於私人通訊或紀錄頁面，核對日期後確認非系統預設生成。`;
     } else if (cat === 'receipt') {
       ev.hotspotStyle = 'receipt';
       hs.observation = `${pickedTpl.observation} 夾雜一張折疊的消費單據。`;
-      hs.observeDetail = `抽檢可見單據列印日期與金額，可收存作為時空核對參考。`;
+      hs.observeDetail = `「${pickedTpl.label}」抽檢可見單據列印日期與金額，可收存作為時空核對參考。`;
       hs.hiddenUntilChecked = true;
     } else {
       const lk = ev.ledgerKind;
@@ -4708,39 +4770,39 @@ function buildCaseAttempt(
       if (lk === 'print_queue') {
         ev.hotspotStyle = 'paper_print_queue';
         hs.observation = `${pickedTpl.observation} 旁置有一疊列印佇列紀錄頁。`;
-        hs.observeDetail = `紙面印有電腦佇列時間、頁數與操作紀錄，可收存核對。`;
+        hs.observeDetail = `「${pickedTpl.label}」紙面印有電腦佇列時間、頁數與操作紀錄，可收存核對。`;
       } else if (lk === 'system_reset') {
         ev.hotspotStyle = 'paper_system_log';
         hs.observation = `${pickedTpl.observation} 旁放有一份列印的系統操作日誌。`;
-        hs.observeDetail = `表內載有帳號操作時間與結果，旁附簡短交接備註。`;
+        hs.observeDetail = `「${pickedTpl.label}」表內載有帳號操作時間與結果，旁附簡短交接備註。`;
       } else if (lk === 'cash_ledger') {
         ev.hotspotStyle = 'paper_cash_ledger';
         hs.observation = `${pickedTpl.observation} 旁夾有一張折疊的現金單據與備存表頁。`;
-        hs.observeDetail = `紙頁記載現金項目、登帳狀態及經手人手寫註記。`;
+        hs.observeDetail = `「${pickedTpl.label}」紙頁記載現金項目、登帳狀態及經手人手寫註記。`;
       } else if (lk === 'visitor_log') {
         ev.hotspotStyle = 'paper_visitor_log';
         hs.observation = `${pickedTpl.observation} 檯面擺放著一本裝訂訪客簽到簿冊。`;
-        hs.observeDetail = `簿頁依序記載訪客簽到、拜訪對象與櫃檯備註。`;
+        hs.observeDetail = `「${pickedTpl.label}」簿頁依序記載訪客簽到、拜訪對象與櫃檯備註。`;
       } else if (lk && lk !== 'personal_note') {
         ev.hotspotStyle = 'paper_stock_ledger';
         hs.observation = `${pickedTpl.observation} 旁置有一本裝訂登記簿冊。`;
-        hs.observeDetail = `簿頁內載有多筆依序登記的盤點紀錄，邊緣留有手寫備註。`;
+        hs.observeDetail = `「${pickedTpl.label}」簿頁內載有多筆依序登記的盤點紀錄，邊緣留有手寫備註。`;
       } else if (ev.id === 'EV-MOTIVE-DOC') {
         ev.hotspotStyle = 'paper_torn_memo';
-        hs.observation = `${pickedTpl.observation} 旁散落數片被撕開的紙頁。`;
-        hs.observeDetail = `紙頁邊緣呈不規則撕裂狀，拼湊後可辨認出內部備忘文字。`;
+        hs.observation = `${pickedTpl.observation} 旁放有一份對摺的內部備忘。`;
+        hs.observeDetail = `「${pickedTpl.label}」旁的備忘紙頁完整，可辨認收發人、主旨與簽署。`;
       } else if (ev.id === 'EV-DECOY-MOTIVE') {
         ev.hotspotStyle = 'paper_complaint_copy';
         hs.observation = `${pickedTpl.observation} 旁夾有一疊影印函件副本。`;
-        hs.observeDetail = `紙面呈影印墨粉質感，邊角微捲，內文為尚未寄出之函件內容。`;
+        hs.observeDetail = `「${pickedTpl.label}」旁影印函件呈墨粉質感，邊角微捲，內文為尚未寄出之函件內容。`;
       } else if (docStyle === 'complaint' || lk === 'personal_note') {
         ev.hotspotStyle = 'paper_note';
         hs.observation = `${pickedTpl.observation} 旁留有一張寫有字跡的備忘紙頁。`;
-        hs.observeDetail = `紙面留有手寫或列印備忘內容，可收存作為查核線索。`;
+        hs.observeDetail = `「${pickedTpl.label}」紙面留有手寫或列印備忘內容，可收存作為查核線索。`;
       } else {
         ev.hotspotStyle = 'paper_note';
         hs.observation = `${pickedTpl.observation} 旁留有一份書面便條紙頁。`;
-        hs.observeDetail = `紙頁載有可查核之紀錄內容。`;
+        hs.observeDetail = `「${pickedTpl.label}」紙頁載有可查核之紀錄內容。`;
       }
       hs.hiddenUntilChecked = true;
     }
@@ -4791,8 +4853,9 @@ function buildCaseAttempt(
       zone: tpl.zone,
       x: tpl.x,
       y: tpl.y,
-      surfaceObservation: `${tpl.label}位於現場區域內。`,
+      surfaceObservation: sanitizeExclusionObservation(tpl.label, tpl.observation),
       observation: sanitizeExclusionObservation(tpl.label, tpl.observation),
+      observeDetail: `${tpl.label}近距核對後，${sanitizeExclusionObservation(tpl.label, tpl.observation)}`,
       isExclusionary: true,
       allowedCategories: tpl.allowedCategories,
     });
@@ -4885,26 +4948,26 @@ function buildCaseAttempt(
             offsetLabel: '+0',
           },
           {
-            sortMin: alibiFakeMin - clockShift - 6,
-            localTime: fmtTime(alibiFakeMin - 6),
+            sortMin: clockCalibrateLocalMin - clockShift,
+            localTime: fmtTime(clockCalibrateLocalMin),
             location: alibiZone,
             action: '校時紀錄',
-            serverTime: fmtTime(alibiFakeMin - clockShift - 6),
+            serverTime: fmtTime(clockCalibrateLocalMin - clockShift),
             offsetLabel: `+${clockShift}`,
             isAnomaly: true,
           },
           {
-            sortMin: alibiFakeMin - clockShift - 4,
-            localTime: fmtTime(alibiFakeMin - 4),
+            sortMin: clockSurfaceEnterMin - clockShift,
+            localTime: clockEnterTime,
             location: alibiZone,
             action: `${killer.name} · 進入`,
-            serverTime: fmtTime(alibiFakeMin - clockShift - 4),
+            serverTime: fmtTime(clockSurfaceEnterMin - clockShift),
             offsetLabel: `+${clockShift}`,
             isAnomaly: true,
           },
           {
-            sortMin: alibiFakeMin - clockShift,
-            localTime: alibiFakeTime,
+            sortMin: clockSurfaceLeaveMin - clockShift,
+            localTime: clockLeaveTime,
             location: alibiZone,
             action: `${killer.name} · 離開`,
             serverTime: realEventTime,
@@ -4941,7 +5004,7 @@ function buildCaseAttempt(
         const isShifted = zone === alibiZone && holder === killer.name;
         const real =
           isShifted && action === '進入'
-            ? fmtTime(alibiFakeMin - clockShift - 4)
+            ? fmtTime(clockSurfaceEnterMin - clockShift)
             : isShifted
               ? realEventTime
               : surface;
@@ -5036,7 +5099,7 @@ function buildCaseAttempt(
     ],
   };
   const chipConclusionByTrick: Record<TrickSubtype, string> = {
-    clock_tamper: `${alibiZone}${recordUnit}本地時鐘較主伺服器快 ${clockShift} 分鐘，且於案發期間遭手動調整。表層刷卡時間不可直接採信。`,
+    clock_tamper: `${alibiZone}${recordUnit}本地時鐘較主伺服器快 ${clockShift} 分鐘，校時發生於 ${fmtTime(clockCalibrateLocalMin)}（本地）／${fmtTime(clockCalibrateLocalMin - clockShift)}（主伺服器）。只有${alibiZone}此門鎖時鐘被調快，其他門鎖仍與主伺服器同步，故表層${accessNoun}時間不可直接採信。`,
     proxy_checkin: '關鍵幀觀察顯示拍卡者身形相對讀卡機基準線與卡主有明顯落差（伸手左右僅屬輔助）；影像解像度有限未能確認身份，需併合其他紀錄核實。',
     forged_access: '此卡片感應 UID 未見於發卡正本名冊，屬無加密金鑰之非法複製副卡。',
     stolen_card: `開啟${pack.crimeZone}之卡片屬${witness.name}正本（未經複製），但${pack.secondaryZone}案發前曾有多名關係人進出，未能單憑卡號鎖定持卡者。`,
@@ -5077,7 +5140,7 @@ function buildCaseAttempt(
                 : '系統未報錯',
       surfaceSubtitle:
         trickSubtype === 'clock_tamper'
-          ? '終端自行寫入的刷卡紀錄（本地時鐘）'
+          ? `終端自行寫入的${accessNoun}紀錄（本地時鐘）`
           : undefined,
       surfaceHint:
         trickSubtype === 'clock_tamper'
@@ -5106,21 +5169,23 @@ function buildCaseAttempt(
                   ? ['日期與時間', '操作帳號', '事件摘要']
                   : trickSubtype === 'secret_route'
                     ? ['時間', '感應位置', '狀態紀錄']
-                    : ['日期與時間', '區域', '人員／動作'],
+                    : trickSubtype === 'clock_tamper'
+                      ? [`${accessNoun}時間`, '區域', isDigitalLock ? '開鎖使用者／動作' : '人員／動作']
+                      : ['日期與時間', '區域', '人員／動作'],
       surfaceRows: buildChipSurfaceRows(),
       ...(trickSubtype === 'clock_tamper'
         ? {
             forensicStatusTitle: '本地時鐘狀態',
             forensicStatusLines: [
               {
-                text: `晶片記錄最後一次校時：${fmtTime(alibiFakeMin - 6)}（本地） ／ ${fmtTime(alibiFakeMin - clockShift - 6)}（主伺服器）`,
+                text: `晶片記錄最後一次校時：${fmtTime(clockCalibrateLocalMin)}（本地） ／ ${fmtTime(clockCalibrateLocalMin - clockShift)}（主伺服器）`,
               },
               {
                 text: `與主伺服器時差：${alibiZone}${recordUnit}本地快 ${clockShift} 分鐘`,
                 isHighlight: true,
               },
               {
-                text: '時鐘曾於案發窗口前被手動調整',
+                text: `只有${alibiZone}${recordUnit}時鐘被手動調快；其他門鎖時差仍為 +0`,
                 isHighlight: true,
               },
             ],
@@ -5137,6 +5202,14 @@ function buildCaseAttempt(
         : {}),
       forensicRows: chipForensicRowsByTrick[trickSubtype] ?? [],
       forensicConclusion: chipConclusionByTrick[trickSubtype],
+      lockedBody:
+        trickSubtype === 'clock_tamper'
+          ? `請攜帶此證物前往「政府化驗所」進行初檢，方可讀取${alibiZone}${recordUnit}本地時鐘、校時紀錄與時間差對照。`
+          : trickSubtype === 'proxy_checkin'
+            ? '請攜帶此證物前往「政府化驗所」進行初檢，方可讀取同步監控關鍵幀與拍卡身形觀察。'
+            : trickSubtype === 'forged_access' || trickSubtype === 'stolen_card'
+              ? '請攜帶此證物前往「政府化驗所」進行初檢，方可讀取卡片 UID 與分區出入核驗結果。'
+              : '請攜帶此證物前往「政府化驗所」進行初檢，方可讀取此裝置的底層紀錄。',
     };
   }
 
@@ -5291,7 +5364,7 @@ function buildCaseAttempt(
             gossipLine:
               trickSubtype === 'proxy_checkin'
                 ? `「……${k.name}當晚係急急腳搵過我幫個細忙，我同佢之前已經${wClash}，當晚以為純粹係趕時間唔想遲到啫。」`
-                : `「我同${k.name}${wClash}，${spokenMotiveGossip(k.name, k.motiveCategory, k.roleCategory).replace(/^「|」$/g, '')}」`,
+                : `「我同${k.name}${wClash}，${spokenMotiveGossip(k.name, k.motiveCategory, k.roleCategory, k.motiveDetail).replace(/^「|」$/g, '')}」`,
             requiredTrust: 45,
           },
           {
@@ -5315,7 +5388,7 @@ function buildCaseAttempt(
         const other = a.isKiller ? b : a;
         const otherBucket = getRoleBucket(other);
         const kBucket = getRoleBucket(k);
-        const kGossip = spokenMotiveGossip(k.name, k.motiveCategory, k.roleCategory).replace(/^「|」$/g, '');
+        const kGossip = spokenMotiveGossip(k.name, k.motiveCategory, k.roleCategory, k.motiveDetail).replace(/^「|」$/g, '');
 
         if (otherBucket === 'visitor' || kBucket === 'visitor') {
           const visitorSide = otherBucket === 'visitor' ? other : k;
@@ -5545,7 +5618,7 @@ function buildCaseAttempt(
   }
 
   const trickExplanationMap: Record<TrickSubtype, string> = {
-    clock_tamper: `${killer.name}將${alibiZone}的${recordUnit}手動調快 ${clockShift} 分鐘，令真實時間 ${realEventTime} 之刷卡紀錄顯示為 ${alibiFakeTime}，試圖掩蓋於 ${deathWindow} 前往${pack.crimeZone}以「${weapon}」行兇。`,
+    clock_tamper: `${killer.name}將${alibiZone}的${recordUnit}手動調快 ${clockShift} 分鐘，令真實時間 ${realEventTime} 之${accessNoun}紀錄顯示為 ${clockLeaveTime}，試圖掩蓋於 ${deathWindow} 前往${pack.crimeZone}以「${weapon}」行兇。`,
     proxy_checkin: `${killer.name}委託${witness.name}於 ${alibiFakeTime} 代刷${pack.cardLabel}，製造身處${alibiZone}的假象，實際於 ${deathWindow} 前往${pack.crimeZone}以「${weapon}」行兇。`,
     delayed_device: `${killer.name}提早於 ${realEventTime} 在${alibiZone}終端預設定時排程，令系統於 ${alibiFakeTime} 自動發出假在場紀錄，實際於 ${deathWindow} 前往${pack.crimeZone}以「${weapon}」行兇。`,
     forged_access: `${killer.name}使用複製副卡（UID：${killerFakeSerial}）於${alibiZone}製造假紀錄，2 分鐘後本人於${pack.crimeZone}刷正本卡（UID：${serialMap[killer.id]}），並以「${weapon}」行兇。`,
@@ -5610,7 +5683,7 @@ function buildCaseAttempt(
       killTime,
       deathWindow,
       reportedDeathWindow,
-      alibiFakeTime,
+      alibiFakeTime: trickSubtype === 'clock_tamper' ? clockLeaveTime : alibiFakeTime,
       mechanismTruthId: mechanismTruthRow?.id ?? 'T-MECHANISM',
       mechanismLocation: mechanismTruthRow?.location ?? alibiZone,
       killerAlibiTimelineLocation,
@@ -5648,7 +5721,7 @@ function buildCaseAttempt(
     alibiZone,
     killTime,
     deathWindow: reportedDeathWindow,
-    briefingSummary: `案發日期 ${dateCnForMin(killMin)}（${crimeWeekday}），${discoveryPeriodLabel} 於${venueName}${pack.crimeZone}發現${victimName}（${victimRole}）遇害，初報推估死亡時間窗為 ${reportedDeathWindow}（天候：${nightWeather}）。請先於事務所接聽警方來電，前往現場採證並送交化驗所檢驗，再赴警署盤問關係人、組合矛盾卡並完成四要素結案。`,
+    briefingSummary: `案發日期 ${dateCnForMin(killMin)}（${crimeWeekday}），${discoveryPeriodLabel} 於${venueName}${pack.crimeZone}發現${victimName}（${victimRole}）遇害，初報推估死亡時間窗為 ${reportedDeathWindow}（天候：${nightWeather}）。警方來電已接聽。請前往現場採證並送交化驗所檢驗，再赴警署盤問關係人、組合矛盾卡；收存足夠證物、完成化驗並簽發矛盾卡後，方可進行四要素結案。`,
     policeCallIntro: `「喂，呢度係重案組許承澤。${venueName}出咗單命案，死者係${victimRole}${victimName}。現場已經封鎖好，你方便即刻過嚟幫手嗎？」`,
     policeCallTopics: [
       {
@@ -5687,7 +5760,7 @@ function buildCaseAttempt(
       weapon,
       weaponOptions,
       coreEvidenceIds: [evWeapon.id, evChip.id, evKillerAlibiTestimony.id],
-      requiredContradictionIds: contradictionPairs.map((c) => c.id),
+      requiredContradictionIds: contradictionPairs.filter((c) => c.id === 'CP-1' || c.id === 'CP-2').map((c) => c.id),
       summary: `真兇為${killer.role}${killer.name}，作案動機屬於「${killer.motiveCategory}」：${killer.motiveDetail}。`,
       trickExplanation,
       narrative: {

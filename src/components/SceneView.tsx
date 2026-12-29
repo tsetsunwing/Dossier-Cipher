@@ -41,6 +41,7 @@ export const SceneView: React.FC<SceneViewProps> = ({
   onGoLocation,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const retryTimerRef = useRef<number | null>(null);
   const [activeHs, setActiveHs] = useState<Hotspot | null>(null);
@@ -64,6 +65,7 @@ export const SceneView: React.FC<SceneViewProps> = ({
       retryTimerRef.current = null;
     }
     setImgFailed(false);
+    setImgLoaded(false);
     setRetryCount(0);
     return () => {
       if (retryTimerRef.current !== null) {
@@ -145,7 +147,10 @@ export const SceneView: React.FC<SceneViewProps> = ({
           },
         ]).map((z) => {
           const isCurrent = activeZone === z.id;
-          const inspectedCount = z.list.filter((h) => session.inspectedHotspotIds.includes(h.id)).length;
+          const inspectedCount = z.list.filter((h) => {
+            const actions = session.hotspotActionsByHotspot?.[h.id] ?? [];
+            return actions.includes('observe') || actions.includes('check');
+          }).length;
           return (
             <button
               key={z.id}
@@ -239,13 +244,21 @@ export const SceneView: React.FC<SceneViewProps> = ({
       {/* Scene Photo Stage */}
       <div className="relative w-full aspect-[16/9] max-h-[620px] bg-[#10161F] border border-[#2B3646] overflow-hidden">
         {!imgFailed ? (
-          <img
-            key={imgSrc}
-            src={imgSrc}
-            alt={`${caseData.backgroundName} ${activeZoneLabel}`}
-            onError={handleImageError}
-            className="w-full h-full object-cover"
-          />
+          <>
+            {!imgLoaded && (
+              <div className="absolute inset-0 z-[1] flex items-center justify-center bg-[#10161F] text-[#C5D0DF] text-[13px]">
+                現場背景載入中…
+              </div>
+            )}
+            <img
+              key={imgSrc}
+              src={imgSrc}
+              alt={`${caseData.backgroundName} ${activeZoneLabel}`}
+              onLoad={() => setImgLoaded(true)}
+              onError={handleImageError}
+              className={`w-full h-full object-cover transition-opacity duration-200 ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
+            />
+          </>
         ) : (
           <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#141D28] via-[#0F151D] to-[#1A2430] text-[#8C9BB0]">
             {caseData.backgroundName} · {activeZoneLabel}
@@ -254,7 +267,8 @@ export const SceneView: React.FC<SceneViewProps> = ({
         <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/15 to-black/25 pointer-events-none" />
 
         {visibleHotspots.map((hs, idx) => {
-          const inspected = session.inspectedHotspotIds.includes(hs.id);
+          const actions = session.hotspotActionsByHotspot?.[hs.id] ?? [];
+          const inspected = actions.includes('observe') || actions.includes('check');
           const collected = Boolean(hs.evidenceId && session.collectedEvidenceIds.includes(hs.evidenceId));
           return (
             <button
@@ -454,13 +468,15 @@ export const SceneView: React.FC<SceneViewProps> = ({
                           <COLLECT_ICON className="w-4 h-4 text-[#C9A063] shrink-0 mt-0.5" />
                         )}
                         <div className="min-w-0">
-                          <p className="text-[13.5px] font-medium leading-tight">2. 收存／移交化驗</p>
+                          <p className="text-[13.5px] font-medium leading-tight">
+                            2. 收存「{activeHs.label}」
+                          </p>
                           <p className="text-[11.5px] text-[#9AA8BA] leading-snug mt-0.5">
                             {activeCollected
                               ? '已收入卷宗，可於事務所或化驗所查閱'
                               : locked
                                 ? '請先完成「細緻檢視」後再決定是否收存'
-                                : '收入卷宗；若屬實體物證可於化驗所檢驗'}
+                                : `將「${activeHs.label}」收入卷宗；若屬實體物證可於化驗所檢驗`}
                           </p>
                         </div>
                       </div>

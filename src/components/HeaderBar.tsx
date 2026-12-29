@@ -8,6 +8,7 @@ interface HeaderBarProps {
   ap: number;
   maxAp: number;
   hasUnreadEvidence?: boolean;
+  canAccuse?: boolean;
   onChangeLocation: (loc: LocationId) => void;
   onOpenAccuse: () => void;
   onGoTitle: () => void;
@@ -26,6 +27,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   ap,
   maxAp,
   hasUnreadEvidence = false,
+  canAccuse = false,
   onChangeLocation,
   onOpenAccuse,
   onGoTitle,
@@ -79,7 +81,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             {callAccepted && <ApBadge current={ap} max={maxAp} size="md" />}
             <button
               type="button"
-              disabled={!callAccepted}
+              disabled={!canAccuse}
               onClick={onOpenAccuse}
               className="h-9 px-3 sm:px-4 bg-[#B93838] hover:bg-[#C94444] disabled:bg-[#2C3542] disabled:text-[#7D8DA3] text-[#F9F4EC] text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors duration-150"
             >

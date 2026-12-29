@@ -45,10 +45,10 @@ import { VerdictView } from './components/VerdictView';
 import { EvidenceCard } from './components/EvidenceCard';
 
 function makeFreshSession(caseData: CaseData): ActiveSession {
-  const exprMap: Record<string, 'calm'> = {};
+  const exprMap: Record<string, 'guarded'> = {};
   const trustMap: Record<string, number> = {};
   for (const s of caseData.suspects) {
-    exprMap[s.id] = 'calm';
+    exprMap[s.id] = 'guarded';
     trustMap[s.id] = 55;
   }
   const introIds = caseData.evidence
@@ -91,7 +91,29 @@ function makeFreshSession(caseData: CaseData): ActiveSession {
     recentStampId: null,
     wrongAccusations: 0,
     apExtensionsUsed: 0,
+    followUpEvidence: [],
   };
+}
+
+function mergeFollowUpEvidence(generated: CaseData, followUps: EvidenceItem[] | undefined): CaseData {
+  if (!followUps || followUps.length === 0) return generated;
+  const existing = new Set(generated.evidence.map((e) => e.id));
+  const extras = followUps.filter((e) => !existing.has(e.id));
+  if (extras.length === 0) return generated;
+  return { ...generated, evidence: [...generated.evidence, ...extras] };
+}
+
+export function canOpenAccusation(caseData: CaseData, session: ActiveSession): boolean {
+  if (!session.callAccepted) return false;
+  const sceneCollected = session.collectedEvidenceIds.filter((id) => {
+    const ev = caseData.evidence.find((e) => e.id === id);
+    return Boolean(ev && ev.sourceKind === 'hotspot');
+  }).length;
+  return (
+    sceneCollected >= 3 &&
+    session.analyzedEvidenceIds.length >= 1 &&
+    session.discoveredContradictionIds.length >= 1
+  );
 }
 
 function buildContradictionCards(caseData: CaseData, foundIds: string[]): EvidenceItem[] {
@@ -351,10 +373,14 @@ export function App() {
       }
     }
     setCaseData(
-      applyWitnessStatementUpdates(rebuilt, session.updatedSuspectIds ?? [], {
-        collectedIds: session.collectedEvidenceIds,
-        confrontReactionsBySuspectId,
-      })
+      applyWitnessStatementUpdates(
+        mergeFollowUpEvidence(rebuilt, session.followUpEvidence),
+        session.updatedSuspectIds ?? [],
+        {
+          collectedIds: session.collectedEvidenceIds,
+          confrontReactionsBySuspectId,
+        }
+      )
     );
     setPhase('playing');
     setFeedbackBanner(null);
@@ -477,12 +503,7 @@ export function App() {
   const handleInspectHotspot = (hs: Hotspot): { allowed: boolean; isNew: boolean } => {
     if (!session) return { allowed: false, isNew: false };
     const already = session.inspectedHotspotIds.includes(hs.id);
-    if (already) return { allowed: true, isNew: false };
-    commitSession({
-      ...session,
-      inspectedHotspotIds: [...session.inspectedHotspotIds, hs.id],
-    });
-    return { allowed: true, isNew: true };
+    return { allowed: true, isNew: !already };
   };
 
   const handleCollectAction = (
@@ -516,6 +537,9 @@ export function App() {
         ...session,
         ap: nextAp,
         hotspotActionsByHotspot: nextActionsMap,
+        inspectedHotspotIds: session.inspectedHotspotIds.includes(hs.id)
+          ? session.inspectedHotspotIds
+          : [...session.inspectedHotspotIds, hs.id],
       };
       if (nextAp === 0 && session.apExtensionsUsed >= 1) {
         failByApExhausted(
@@ -528,13 +552,13 @@ export function App() {
       if (!hs.evidenceId) {
         return {
           ok: true,
-          message: '細緻檢視完成（-1 AP）：此處已排除，無需收存物件。',
+          message: `細緻檢視完成（-1 AP）：${hs.observeDetail ?? hs.observation}`,
           evidence: null,
         };
       }
       return {
         ok: true,
-        message: '細緻檢視完成（-1 AP）：已發現可查核物件，可選擇是否收存。',
+        message: `細緻檢視完成（-1 AP）：${hs.observeDetail ?? '已發現可查核物件，可選擇是否收存。'}`,
         evidence: null,
       };
     }
@@ -652,7 +676,12 @@ export function App() {
     if (personId === 'victim') {
       personName = caseData.victimName;
       if (sample) {
-        if (sample.isBlood === false) {
+        if (sample.kind === 'fingerprint') {
+          isMatch = false;
+          matchKind = 'fingerprint';
+          const layerText = sample.isForceLayer ? '表層拖痕上方殘紋' : '乾燥底層紋路';
+          note = `${sample.id}（${layerText}）與死者${caseData.victimName}之紋線特徵不吻合。`;
+        } else if (sample.isBlood === false) {
           isMatch = false;
           matchKind = 'stain';
           note = `${sample.id}（${sample.locationDesc}）經確認為${sample.confirmedMaterial ?? '非生物殘留'}，非血液，與死者${caseData.victimName}無生物吻合。`;
@@ -741,13 +770,43 @@ export function App() {
     }
 
     const nextAsked = [...prevAsked, topic.id];
+    const followUpId = `EV-T-FU-${suspectId}-${topic.id}`;
+    const isBaseTopic = topic.id === 'alibi' || topic.id === 'relation' || topic.id === 'witness';
+    const shouldIssueFollowUpCard = !isBaseTopic && !caseData.evidence.some((e) => e.id === followUpId);
+    const followUpCard: EvidenceItem | null = shouldIssueFollowUpCard
+      ? {
+          id: followUpId,
+          code: `T-${String(caseData.suspects.findIndex((s) => s.id === suspectId) + 1).padStart(2, '0')}-${topic.id}`,
+          type: 'testimony',
+          role: 'auxiliary',
+          title: `${suspect.name}口供（${topic.label}）`,
+          subtitle: '警署筆錄 · 追問補記',
+          description: `${suspect.name}就「${topic.label}」作出補充陳述。`,
+          sourceTruthId:
+            caseData.evidence.find((e) => e.data.speakerId === suspect.id && e.type === 'testimony')
+              ?.sourceTruthId ?? (suspect.isKiller ? 'T-FAKE-ALIBI' : 'T-INN-0'),
+          sourceKind: 'interrogation',
+          data: {
+            speakerId: suspect.id,
+            speakerName: `${suspect.name}（${suspect.role}）`,
+            quote: topic.replyLine,
+          },
+        }
+      : null;
+    if (followUpCard) {
+      setCaseData({
+        ...caseData,
+        evidence: [...caseData.evidence, followUpCard],
+      });
+    }
+    const unlockedId = topic.unlocksEvidenceId ?? followUpCard?.id;
     const nextCollected =
-      topic.unlocksEvidenceId && !session.collectedEvidenceIds.includes(topic.unlocksEvidenceId)
-        ? [...session.collectedEvidenceIds, topic.unlocksEvidenceId]
+      unlockedId && !session.collectedEvidenceIds.includes(unlockedId)
+        ? [...session.collectedEvidenceIds, unlockedId]
         : session.collectedEvidenceIds;
 
-    const unlockedEv = topic.unlocksEvidenceId
-      ? caseData.evidence.find((e) => e.id === topic.unlocksEvidenceId)
+    const unlockedEv = unlockedId
+      ? (followUpCard ?? caseData.evidence.find((e) => e.id === unlockedId) ?? null)
       : null;
 
     const prevHistory = session.chatHistoryBySuspect?.[suspectId] ?? [];
@@ -763,6 +822,21 @@ export function App() {
     };
 
     const prevTrust = session.suspectTrust?.[suspectId] ?? 55;
+    const exposesConcealment =
+      topic.category === 'targeted' ||
+      topic.id.startsWith('tgt_') ||
+      /隱瞞|真係冇掂過|點解釋/.test(topic.questionLine ?? '');
+    const trustDelta = exposesConcealment ? -3 : 4;
+    const nextTrust = Math.max(0, Math.min(100, prevTrust + trustDelta));
+    const storedExpr = session.suspectExpressions[suspectId];
+    const nextExpr =
+      storedExpr === 'broken' || storedExpr === 'nervous'
+        ? storedExpr
+        : nextTrust >= 70
+          ? 'calm'
+          : nextTrust < 35
+            ? 'angry'
+            : 'guarded';
     commitSession({
       ...session,
       ap: session.ap - 1,
@@ -778,10 +852,17 @@ export function App() {
       },
       suspectTrust: {
         ...(session.suspectTrust ?? {}),
-        [suspectId]: Math.min(100, prevTrust + 4),
+        [suspectId]: nextTrust,
+      },
+      suspectExpressions: {
+        ...session.suspectExpressions,
+        [suspectId]: nextExpr,
       },
       collectedEvidenceIds: nextCollected,
-      recentStampId: topic.unlocksEvidenceId ?? session.recentStampId,
+      followUpEvidence: followUpCard
+        ? [...(session.followUpEvidence ?? []), followUpCard]
+        : session.followUpEvidence,
+      recentStampId: unlockedId ?? session.recentStampId,
     });
 
     if (unlockedEv) {
@@ -1116,11 +1197,23 @@ export function App() {
           Boolean(evA.sourceTruthId) && evA.sourceTruthId === evB.sourceTruthId;
         const timesA = new Set((evA.timelineEvents ?? []).map((t) => t.time));
         const shareTime = (evB.timelineEvents ?? []).some((t) => timesA.has(t.time));
+        const hasTimeline = (evA.timelineEvents ?? []).length > 0 || (evB.timelineEvents ?? []).length > 0;
+        const motiveLike =
+          Boolean(evA.supportsMotiveOf?.length || evB.supportsMotiveOf?.length) ||
+          /關係|動機|備忘/.test(`${evA.title}${evB.title}${evA.description}${evB.description}`);
 
         if (bothTestimony) {
           return {
             ok: false,
             error: '單憑兩份口供之間未必構成客觀死結，請試著配合裝置紀錄、物證或鑑識報告交叉核實。',
+          };
+        }
+        if (!shareTruth && !shareTime && (!hasTimeline || motiveLike)) {
+          return {
+            ok: false,
+            error: motiveLike
+              ? '這兩份紀錄沒有可對照的時間軸。若一方否認爭執、另一方記載催討或拒絕讓步，請改以「認知矛盾」核對是否已構成互斥；目前此組合尚未形成可簽發的矛盾。'
+              : '這兩份紀錄沒有可對照的時間軸，暫時無法以時間是否重疊判斷。請改核對內容是否互相否定。',
           };
         }
         if (neitherTestimony && !shareTruth && !shareTime) {
@@ -1410,6 +1503,7 @@ export function App() {
       <VerdictView
         caseData={caseData}
         verdict={verdict}
+        collectedEvidenceIds={session?.collectedEvidenceIds ?? []}
         onReplaySame={() => replayBySeed(caseData.seed, caseData.difficulty)}
         onNewCase={() =>
           caseData.isTutorial
@@ -1445,12 +1539,20 @@ export function App() {
           ap={session.ap}
           maxAp={session.maxAp}
           hasUnreadEvidence={unreadEvidenceIds.length > 0}
+          canAccuse={canOpenAccusation(caseData, session)}
           onChangeLocation={(loc) => {
             if (!session.callAccepted && loc !== 'office') return;
             setFeedbackBanner(null);
             commitSession({ ...session, location: loc, selectedEvidenceId: null });
           }}
           onOpenAccuse={() => {
+            if (!canOpenAccusation(caseData, session)) {
+              showToast(
+                'info',
+                '結案指認尚未解鎖：須先收存至少 3 項現場證物、完成至少 1 項化驗，並簽發至少 1 張矛盾卡。'
+              );
+              return;
+            }
             setAccuseRebuttal(null);
             setAccuseOpen(true);
           }}

@@ -78,6 +78,7 @@ export function loadSession(): ActiveSession | null {
       recentStampId: null,
       wrongAccusations: typeof p.wrongAccusations === 'number' ? p.wrongAccusations : 0,
       apExtensionsUsed: typeof p.apExtensionsUsed === 'number' ? p.apExtensionsUsed : 0,
+      followUpEvidence: Array.isArray(p.followUpEvidence) ? p.followUpEvidence : [],
     };
   } catch {
     return null;
