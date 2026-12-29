@@ -1310,6 +1310,8 @@ function buildCaseAttempt(
   const decoy1StainMat = rng.pick(['深色茶漬與油痕', '乾涸紅酒斑跡', '深啡色咖啡與鏽跡', '暗色顏料漬']);
   const d1StainId = nextSampleId(decoyWeapon1Kind === 'ligature' ? 'fiber' : 'stain');
   const d1FpId = nextSampleId('fingerprint');
+  const d1ExtraMat = '清水漬';
+  const d1ExtraId = nextSampleId('stain');
   const evDecoyWeapon: EvidenceItem = {
     id: 'EV-DECOY-WEAPON',
     code: 'E-00',
@@ -1334,6 +1336,7 @@ function buildCaseAttempt(
     sampleLabels: [
       `${d1StainId}（表面暗沉污漬，確認為${decoy1StainMat}）`,
       `${d1FpId}（側面平滑處 · 乾燥層紋路）`,
+      `${d1ExtraId}（內側邊緣水漬，確認為${d1ExtraMat}）`,
     ],
     samples: [
       {
@@ -1354,17 +1357,26 @@ function buildCaseAttempt(
         isForceLayer: false,
         matchesSuspectId: decoySuspect.id,
       },
+      {
+        id: d1ExtraId,
+        kind: 'stain',
+        sourceEvidenceId: 'EV-DECOY-WEAPON',
+        locationDesc: '內側邊緣水漬',
+        isBlood: false,
+        confirmedMaterial: d1ExtraMat,
+        matchesVictim: false,
+      },
     ],
     labResult: {
-      summary: `已提取表面跡痕 ${d1StainId}（成分確認為${decoy1StainMat}，非血液）與乾燥層指紋 ${d1FpId}（表面未見刻意擦拭拖痕）。傷勢比對：${decoyWeapon1Wound.note}請於「樣本比對」核對相關人士樣本。`,
+      summary: `已提取表面跡痕 ${d1StainId}（成分確認為${decoy1StainMat}，非血液）、乾燥層指紋 ${d1FpId}（表面未見刻意擦拭拖痕），以及內側邊緣水漬 ${d1ExtraId}（成分確認為${d1ExtraMat}，非血液）。傷勢比對：${decoyWeapon1Wound.note}請於「樣本比對」核對相關人士樣本。`,
       isAbnormal: false,
       tone: 'info',
       chartKind: 'trace',
       metricLabel: '跡痕與指紋提取狀態',
       normalLabel: '樣本數量',
-      normalValue: '2 組待比對',
+      normalValue: '3 組待比對',
       measuredLabel: `${decoyWeaponName}樣本`,
-      measuredValue: `${d1StainId}（非血跡）· ${d1FpId}`,
+      measuredValue: `${d1StainId}（非血跡）· ${d1FpId} · ${d1ExtraId}（非血跡）`,
       ratio: 52,
       stampText: '初檢完成 · 已提取樣本',
     },
@@ -1384,6 +1396,7 @@ function buildCaseAttempt(
   const decoy2Stain = rng.pick(['深色茶漬與油痕', '乾涸紅酒斑跡', '深啡色咖啡與鏽跡', '暗色顏料／墨漬']);
   const d2StainId = nextSampleId(decoyWeapon2Kind === 'ligature' ? 'fiber' : 'stain');
   const d2FpId = nextSampleId('fingerprint');
+  const d2ExtraId = nextSampleId('fingerprint');
   const evDecoyWeapon2: EvidenceItem = {
     id: 'EV-DECOY-WEAPON-2',
     code: 'E-00',
@@ -1408,6 +1421,7 @@ function buildCaseAttempt(
     sampleLabels: [
       `${d2StainId}（表面暗沉污漬，確認為${decoy2Stain}）`,
       `${d2FpId}（兩端接觸位 · 乾燥層紋路）`,
+      `${d2ExtraId}（外側舊磨痕附近 · 殘缺紋路）`,
     ],
     samples: [
       {
@@ -1428,17 +1442,25 @@ function buildCaseAttempt(
         isForceLayer: false,
         matchesSuspectId: decoySuspect2.id,
       },
+      {
+        id: d2ExtraId,
+        kind: 'fingerprint',
+        sourceEvidenceId: 'EV-DECOY-WEAPON-2',
+        locationDesc: '外側舊磨痕附近',
+        layerNote: '殘缺紋路（未能對上在場人士）',
+        isForceLayer: false,
+      },
     ],
     labResult: {
-      summary: `已提取表面跡痕 ${d2StainId}（成分確認為${decoy2Stain}，非血液）與乾燥層指紋 ${d2FpId}（未見選擇性擦拭跡象）。傷勢比對：${decoyWeapon2Wound.note}請於「樣本比對」確認與各相關人士之關係。`,
+      summary: `已提取表面跡痕 ${d2StainId}（成分確認為${decoy2Stain}，非血液）、乾燥層指紋 ${d2FpId}（未見選擇性擦拭跡象），以及外側舊磨痕附近殘缺紋 ${d2ExtraId}。傷勢比對：${decoyWeapon2Wound.note}請於「樣本比對」確認與各相關人士之關係。`,
       isAbnormal: false,
       tone: 'info',
       chartKind: 'trace',
       metricLabel: '跡痕與指紋提取狀態',
       normalLabel: '樣本數量',
-      normalValue: '2 組待比對',
+      normalValue: '3 組待比對',
       measuredLabel: `${decoyWeapon2Name}樣本`,
-      measuredValue: `${d2StainId}（非血跡）· ${d2FpId}`,
+      measuredValue: `${d2StainId}（非血跡）· ${d2FpId} · ${d2ExtraId}`,
       ratio: 44,
       stampText: '初檢完成 · 已提取樣本',
     },
@@ -3633,6 +3655,64 @@ function buildCaseAttempt(
     return baseKind;
   };
 
+  const redHerringDisplayTitle = (
+    tpl: (typeof pack.redHerrings)[number],
+    ledgerKind: LedgerKind | undefined
+  ): string => {
+    if (ledgerKind === 'visitor_log') return '前台訪客簽到簿';
+    if (ledgerKind === 'wine_stock') return '酒水庫存盤點登記簿';
+    return tpl.docTitle;
+  };
+
+  const resolveEmailAddressing = (
+    tpl: (typeof pack.redHerrings)[number]
+  ): { recipient: string; salutation: string; colleague: boolean } => {
+    const titleAndShort = `${tpl.docTitle} ${tpl.short}`;
+    const explicit =
+      tpl.metaFields?.find((m) => m.label.includes('收件人'))?.value ??
+      tpl.metaFields?.find((m) => m.label.includes('預設收件人'))?.value;
+    if (/租鋪|租約/.test(titleAndShort)) {
+      return { recipient: '地產代理', salutation: '地產代理先生／小姐：', colleague: false };
+    }
+    if (/解約/.test(titleAndShort)) {
+      return { recipient: '陳律師', salutation: '陳律師：', colleague: false };
+    }
+    if (/獵頭/.test(titleAndShort)) {
+      return { recipient: '獵頭顧問', salutation: '獵頭顧問：', colleague: false };
+    }
+    if (/轉職回覆|私營醫院/.test(titleAndShort)) {
+      return { recipient: '私營醫院招聘聯絡人', salutation: '私營醫院招聘聯絡人：', colleague: false };
+    }
+    if (/試鏡/.test(titleAndShort)) {
+      return { recipient: '劇團聯絡人', salutation: '劇團聯絡人：', colleague: false };
+    }
+    if (/面試確認|技術面試/.test(titleAndShort)) {
+      return { recipient: '招聘聯絡人', salutation: '招聘聯絡人：', colleague: false };
+    }
+    if (/面試回覆|下月入職|對面新開/.test(titleAndShort)) {
+      return { recipient: '會所聯絡人', salutation: '會所聯絡人：', colleague: false };
+    }
+    if (/離職諮詢|鑑定顧問聘約|辭職意向|拍賣行/.test(titleAndShort)) {
+      const recipient = explicit ?? '拍賣行聯絡人';
+      return { recipient, salutation: `${recipient}：`, colleague: false };
+    }
+    if (/修復/.test(titleAndShort)) {
+      return { recipient: '外來藏家', salutation: '外來藏家：', colleague: false };
+    }
+    if (/私單|快閃/.test(titleAndShort)) {
+      return { recipient: '私人客戶', salutation: '私人客戶：', colleague: false };
+    }
+    if (/航程|遊艇/.test(titleAndShort)) {
+      return { recipient: '同行友人', salutation: '同行友人：', colleague: false };
+    }
+    if (/辭職|離職/.test(titleAndShort)) {
+      const recipient = explicit ?? '人事部／直屬主管';
+      return { recipient, salutation: `${recipient}：`, colleague: true };
+    }
+    const recipient = explicit ?? '相關聯絡人';
+    return { recipient, salutation: `${recipient}：`, colleague: false };
+  };
+
   const buildRedHerringData = (
     owner: SuspectProfile,
     counterpart: SuspectProfile,
@@ -3642,7 +3722,6 @@ function buildCaseAttempt(
   ): EvidenceItem['data'] => {
     const effectiveMin = timeMin ?? killMin;
     const ownerName = owner.name;
-    const ownerRole = owner.role;
     const ownerBucket = getRoleBucket(owner);
     const counterpartBucket = getRoleBucket(counterpart);
     const sameInternal = ownerBucket !== 'visitor' && counterpartBucket !== 'visitor';
@@ -3678,46 +3757,38 @@ function buildCaseAttempt(
       };
     }
     if (tpl.displayKind === 'email') {
-      const recipientField = tpl.metaFields?.find(
-        (m) => m.label.includes('收件人')
-      )?.value;
-      const subjectField = tpl.metaFields?.find(
-        (m) => m.label.includes('主旨')
-      )?.value;
-      const cleanRecipient = recipientField ?? '收件人';
+      const addressing = resolveEmailAddressing(tpl);
+      const subjectField =
+        tpl.metaFields?.find((m) => m.label.includes('主旨'))?.value ?? tpl.short;
       const draftDate = `${dateCnForMin(effectiveMin)} ${time}`;
       const titleAndShort = `${tpl.docTitle} ${tpl.short}`;
-      const frictionLine = sameInternal
-        ? `此外，近日本人與${counterpart.name}在工作分工及安排上屢有意見分歧，日前討論亦不歡而散，令本人難以繼續配合。`
-        : '';
+      const frictionLine =
+        addressing.colleague && sameInternal
+          ? `此外，近日本人與${counterpart.name}在工作分工及安排上屢有意見分歧，日前討論亦不歡而散，令本人難以繼續配合。`
+          : '';
 
-      let salutation = `${cleanRecipient}您好：`;
+      let salutation = addressing.salutation;
       let bodyParagraph = `謹先致函確認「${tpl.short}」之相關安排，目前本人正整理所需細節，盼能儘早妥善處理。`;
       let closingAsk = '若閣下方便，煩請儘速回覆以確認後續時間及聯絡方式；此事項暫不擬對外公開。';
       let signOffBlock = `${ownerName}\n敬上\n${draftDate}`;
 
-      if (/辭職|離職/.test(titleAndShort) && !/諮詢|租鋪|租約/.test(titleAndShort)) {
-        salutation = recipientField ? `${recipientField}台鑒：` : '各位主管台鑒：';
+      if (/辭職|離職/.test(titleAndShort) && !/諮詢|租鋪|租約|意向/.test(titleAndShort)) {
+        salutation = addressing.salutation;
         bodyParagraph = '本人經過慎重考慮，現正式提出辭職申請，並預計於下週起辦理手頭工作及交接事宜。相關資料與跟進清單將於離職前整理妥當，務求減低對團隊運作之影響。';
         closingAsk = '衷心感謝過去一段時間之指導與信任，尚祈體諒並協助安排後續離職手續。';
       } else if (/解約/.test(titleAndShort)) {
-        salutation = '陳律師您好：';
         bodyParagraph = '就早前電話提及之獨家合約事宜，本人欲進一步了解若選擇提前終止合約，須提前多少日發出書面通知，以及實際違約金之計算方式。';
         closingAsk = '此函件目前仍屬草稿，暫無意知會內部人員；待閣下方便時，煩請先以電話簡覆潛在風險。';
       } else if (/租鋪|租約/.test(titleAndShort)) {
-        salutation = '地產代理先生／小姐您好：';
         bodyParagraph = '已細閱貴方傳送之鄰區地舖資料，其面積及人流均尚算符合本人預算與需要。想進一步查詢租金可有議價空間，以及最快可簽約交場之日期。';
         closingAsk = '本人暫未向現職單位透露自行開業之計劃，煩請儘量於下班後再行聯絡。';
-      } else if (/獵頭|面試|轉職|試鏡|聘約/.test(titleAndShort)) {
-        salutation = recipientField ? `${recipientField}您好：` : '您好：';
-        bodyParagraph = `感謝閣下早前聯絡。關於「${subjectField ?? tpl.short}」之條件與時間安排，本人大致認為可行；現職尚有部分工作待為收尾，但樂意配合安排進一步洽談。`;
+      } else if (/獵頭|面試|轉職|試鏡|聘約|辭職意向|離職諮詢/.test(titleAndShort)) {
+        bodyParagraph = `感謝閣下早前聯絡。關於「${subjectField}」之條件與時間安排，本人大致認為可行；現職尚有部分工作待為收尾，但樂意配合安排進一步洽談。`;
         closingAsk = '另請確認下週可否安排於下班後或較為隱秘之地點會面，本人暫不希望現職團隊知悉求職意向。';
       } else if (/修復|私單|報價/.test(titleAndShort)) {
-        salutation = '您好：';
         bodyParagraph = `關於閣下早前委託本人私下跟進之「${tpl.short.replace(/^私下/, '')}」事宜，經評估所需工作量後，初步擬按私人報價處理，並不納入場內公帳。`;
         closingAsk = '時間上煩請儘量配合本人休假或下班後進行；確認無誤後請回覆本郵件，並切勿於公開群組提及此事。';
       } else if (/航程|遊艇/.test(titleAndShort)) {
-        salutation = '備忘（未發送）：';
         bodyParagraph = '週末須提早備妥所需物資。是次屬私人相約友人出海行程，切勿登記於正式航行日誌之內。';
         closingAsk = '出發前請再次核實天氣及泊位安排，避免驚動其他當值人員。';
         signOffBlock = `${ownerName}\n${draftDate}`;
@@ -3733,8 +3804,10 @@ function buildCaseAttempt(
 
       return {
         metaFields: [
-          { label: ownerBucket === 'visitor' ? '寄件人' : '發件帳號', value: ownerName },
-          ...(tpl.metaFields ?? []),
+          { label: '收件人', value: addressing.recipient },
+          { label: '寄件人', value: ownerName },
+          { label: '主旨', value: subjectField },
+          { label: '日期', value: draftDate },
         ],
         reportBody: letterParagraphs,
       };
@@ -3823,25 +3896,13 @@ function buildCaseAttempt(
       const bottleFromDesc =
         tpl.docDescription.match(/(波爾多紅酒|陳年紅酒|單一麥芽威士忌|干邑|威士忌|紅酒)[^，。、]*/)?.[0] ?? '';
       const cleanBottle = (specificFromMeta || bottleFromDesc || primaryMetaVal).replace(/\s*[×x]\s*1$/, '');
-      headers = ['時間', '品項', '應存', '實存', '開瓶／簽單', ownerBucket === 'visitor' ? '盤點備註' : '當班經手／備用匙'];
+      headers = ['時間', '品項', '應存', '實存', '開瓶／簽單', '盤點備註'];
       rows = [
         ['18:05', '氣泡礦泉水 750ml', '6', '5', '帳單 #1042', '早班交接'],
         ['18:08', '單一麥芽威士忌 700ml', '2', '2', '—', '早班交接'],
-        [
-          time,
-          cleanBottle,
-          '4',
-          '3',
-          '無',
-          ownerBucket === 'visitor' ? `訪客 ${ownerName} 曾進出鄰區` : ownerName,
-        ],
+        [time, cleanBottle, '4', '3', '無', '數量不符，待覆核'],
       ];
-      handNote =
-        ownerBucket === 'visitor'
-          ? `交更備註：酒櫃旁會客區當晚曾有 ${ownerName} 到訪，酒水短缺待值班主管翌日覆核。`
-          : sameInternal
-            ? `交更備註：${time} 鑰匙領用＝${ownerName}；手寫欄（${counterpart.name}）：「數量不符，翌晨覆核。」`
-            : `交更備註：當班備用鑰匙簽領＝${ownerName}。`;
+      handNote = `交更備註：${time} 當班盤點發現數量不符`;
     } else if (resolvedLedgerKind === 'print_queue') {
       logBookTitle = '影印機佇列日誌';
       const docName =
@@ -3955,6 +4016,9 @@ function buildCaseAttempt(
     if (tpl.ledgerKind === 'personal_note') {
       return `於${pack.secondaryZone}檢獲之手寫便條，內容詳見下方原文。`;
     }
+    if (tpl.ledgerKind === 'wine_stock') {
+      return `於${pack.secondaryZone}檢獲之酒水庫存盤點登記簿，詳情見下方原始表冊與交接註記。`;
+    }
     return `於${pack.secondaryZone}檢獲之${tpl.docSubtitle}，詳情見下方原始表冊與交接註記。`;
   };
 
@@ -3970,12 +4034,13 @@ function buildCaseAttempt(
     witnessRhTime,
     witnessRhMin
   );
-  const witnessRhTitle =
-    witnessRhLedgerKind === 'visitor_log' ? '前台訪客簽到簿' : witnessRH.docTitle;
+  const witnessRhTitle = redHerringDisplayTitle(witnessRH, witnessRhLedgerKind);
   const witnessRhSubtitle =
     witnessRhLedgerKind === 'visitor_log'
       ? '大堂前台 · 紙本登記簿影本'
-      : witnessRH.docSubtitle;
+      : witnessRhLedgerKind === 'wine_stock'
+        ? `${pack.secondaryZone} · 盤點登記簿影本`
+        : witnessRH.docSubtitle;
   const witnessRhDesc =
     witnessRhLedgerKind === 'visitor_log'
       ? '大堂前台留存的當晚訪客簽到登記簿，記載訪客與快遞的進出簽退紀錄。'
@@ -4299,8 +4364,13 @@ function buildCaseAttempt(
         code: `P-0${rhItems.length + 3}`,
         type: rhTpl.displayKind === 'chat' ? 'device' : 'physical',
         role: 'red_herring',
-        title: rhLedgerKind === 'visitor_log' ? '前台訪客簽到簿' : rhTpl.docTitle,
-        subtitle: rhLedgerKind === 'visitor_log' ? '大堂前台 · 紙本登記簿影本' : rhTpl.docSubtitle,
+        title: redHerringDisplayTitle(rhTpl, rhLedgerKind),
+        subtitle:
+          rhLedgerKind === 'visitor_log'
+            ? '大堂前台 · 紙本登記簿影本'
+            : rhLedgerKind === 'wine_stock'
+              ? `${pack.secondaryZone} · 盤點登記簿影本`
+              : rhTpl.docSubtitle,
         description:
           rhLedgerKind === 'visitor_log'
             ? '大堂前台留存的當晚訪客簽到登記簿，記載訪客與快遞的進出簽退紀錄。'

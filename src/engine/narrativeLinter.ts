@@ -1242,6 +1242,14 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
           ev.id
         );
       }
+      if (ev.ledgerKind === 'wine_stock' && ev.title !== '酒水庫存盤點登記簿') {
+        push(
+          'FACTSHEET_LEDGER_KIND_EXPLICIT',
+          'error',
+          `酒水盤點證物 ${ev.id} 卡片標題「${ev.title}」應為「酒水庫存盤點登記簿」`,
+          ev.id
+        );
+      }
       if (ev.ledgerKind === 'equipment_stock' && logCaption === '酒水庫存盤點登記簿') {
         push(
           'FACTSHEET_LEDGER_KIND_EXPLICIT',
@@ -1351,6 +1359,142 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
           'FACTSHEET_WEAPON_NEUTRAL_PRELAB',
           'error',
           `兇器 ${ev.id} sampleLabels 含劇透詞「施力」：「${lbl}」`,
+          ev.id
+        );
+      }
+    }
+    if (!caseData.isTutorial) {
+      if (samples.length !== 3 || labels.length !== 3) {
+        push(
+          'FACTSHEET_WEAPON_NEUTRAL_PRELAB',
+          'error',
+          `兇器類證物 ${ev.id} 樣本數應為 3 組，目前 samples=${samples.length} labels=${labels.length}`,
+          ev.id
+        );
+      }
+      if (ev.labResult?.normalLabel === '樣本數量' && ev.labResult.normalValue !== '3 組待比對') {
+        push(
+          'FACTSHEET_WEAPON_NEUTRAL_PRELAB',
+          'error',
+          `兇器類證物 ${ev.id} 化驗樣本數量應為「3 組待比對」，目前為「${ev.labResult.normalValue}」`,
+          ev.id
+        );
+      }
+    }
+  }
+
+  // 29. EVIDENCE_EMAIL_AND_WINE_COPY (error) — email headers, addressed bodies, and wine ledger wording
+  for (const ev of caseData.evidence) {
+    const fields = ev.data.metaFields ?? [];
+    const isEmail =
+      ev.placementCategory === 'digital_item' &&
+      fields.some((m) => m.label === '寄件人' || m.label === '發件帳號' || m.label === '收件人');
+    if (isEmail) {
+      const labels = fields.map((m) => m.label);
+      if (labels[0] !== '收件人' || labels[1] !== '寄件人' || labels[2] !== '主旨' || labels[3] !== '日期') {
+        push(
+          'EVIDENCE_EMAIL_AND_WINE_COPY',
+          'error',
+          `電郵證物 ${ev.id} 欄位次序應為收件人、寄件人、主旨、日期，目前為 [${labels.join('、')}]`,
+          ev.id
+        );
+      }
+      const recipient = fields.find((m) => m.label === '收件人')?.value ?? '';
+      const sender = fields.find((m) => m.label === '寄件人')?.value ?? '';
+      const body = ev.data.reportBody ?? [];
+      const opening = body[0] ?? '';
+      if (!recipient || recipient === '收件人') {
+        push(
+          'EVIDENCE_EMAIL_AND_WINE_COPY',
+          'error',
+          `電郵證物 ${ev.id} 缺少有效收件人`,
+          ev.id
+        );
+      }
+      if (!sender) {
+        push(
+          'EVIDENCE_EMAIL_AND_WINE_COPY',
+          'error',
+          `電郵證物 ${ev.id} 缺少寄件人姓名`,
+          ev.id
+        );
+      }
+      if (!opening || /^您好：?$/.test(opening.trim()) || opening.trim() === '您好：') {
+        push(
+          'EVIDENCE_EMAIL_AND_WINE_COPY',
+          'error',
+          `電郵證物 ${ev.id} 正文開頭必須稱呼收件人，不可只寫「您好：」`,
+          ev.id
+        );
+      }
+      if (opening && recipient) {
+        const addressed =
+          opening.includes(recipient) ||
+          (recipient === '地產代理' && opening.includes('地產代理'));
+        if (!addressed) {
+          push(
+            'EVIDENCE_EMAIL_AND_WINE_COPY',
+            'error',
+            `電郵證物 ${ev.id} 開頭「${opening}」未稱呼收件人「${recipient}」`,
+            ev.id
+          );
+        }
+      }
+      const joined = body.join('\n');
+      const outsiderRecipient = !/人事部|直屬主管|同事/.test(recipient);
+      if (outsiderRecipient && /工作分工及安排上屢有意見分歧/.test(joined)) {
+        push(
+          'EVIDENCE_EMAIL_AND_WINE_COPY',
+          'error',
+          `電郵證物 ${ev.id} 收件人「${recipient}」並非同事，正文不應寫入工作摩擦`,
+          ev.id
+        );
+      }
+      if (/租鋪|租約|地產代理/.test(`${ev.title}${recipient}${joined}`) && /工作分工|意見分歧|難以繼續配合/.test(joined)) {
+        push(
+          'EVIDENCE_EMAIL_AND_WINE_COPY',
+          'error',
+          `租鋪電郵 ${ev.id} 不應提及與其他嫌疑人的職場衝突`,
+          ev.id
+        );
+      }
+    }
+
+    if (ev.ledgerKind === 'wine_stock') {
+      const headers = ev.data.headers ?? ev.paperView?.logTable?.headers ?? [];
+      const expected = ['時間', '品項', '應存', '實存', '開瓶／簽單', '盤點備註'];
+      if (headers.join('|') !== expected.join('|')) {
+        push(
+          'EVIDENCE_EMAIL_AND_WINE_COPY',
+          'error',
+          `酒水盤點 ${ev.id} 欄位應為 ${expected.join('、')}，目前為 ${headers.join('、')}`,
+          ev.id
+        );
+      }
+      const rows = ev.data.rows ?? [];
+      const shortage = rows.find((r) => r[2] === '4' && r[3] === '3') ?? rows[rows.length - 1];
+      if (!shortage || shortage[5] !== '數量不符，待覆核') {
+        push(
+          'EVIDENCE_EMAIL_AND_WINE_COPY',
+          'error',
+          `酒水盤點 ${ev.id} 缺口列備註應只寫「數量不符，待覆核」`,
+          ev.id
+        );
+      }
+      const noteText = `${(ev.data.reportBody ?? []).join('\n')}\n${ev.paperView?.logTable?.footnote ?? ''}\n${rows.map((r) => r.join(' ')).join('\n')}`;
+      if (/鑰匙領用|手寫欄|備用匙|當班經手/.test(noteText)) {
+        push(
+          'EVIDENCE_EMAIL_AND_WINE_COPY',
+          'error',
+          `酒水盤點 ${ev.id} 仍出現鑰匙領用或手寫欄點名`,
+          ev.id
+        );
+      }
+      if (!/當班盤點發現數量不符/.test(noteText)) {
+        push(
+          'EVIDENCE_EMAIL_AND_WINE_COPY',
+          'error',
+          `酒水盤點 ${ev.id} 交更備註應寫當班盤點發現數量不符`,
           ev.id
         );
       }

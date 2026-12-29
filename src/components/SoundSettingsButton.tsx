@@ -47,6 +47,8 @@ export const SoundSettingsButton: React.FC<SoundSettingsButtonProps> = ({
     onChangePrefs({ ...prefs, ...patch });
   };
 
+  const sfxPct = Math.round(prefs.sfxVolume * 100);
+
   return (
     <div ref={rootRef} className={`relative shrink-0 ${className}`}>
       <button
@@ -92,6 +94,28 @@ export const SoundSettingsButton: React.FC<SoundSettingsButtonProps> = ({
             >
               {prefs.muted ? '已靜音' : '聲音開啟'}
             </button>
+          </div>
+
+          <div className="space-y-3">
+            <label className="block space-y-1">
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="text-[#C5D0DF]">操作音效</span>
+                <span className="font-mono-tabular text-[11px] text-[#C9A063]">
+                  {prefs.muted ? '0%' : `${sfxPct}%`}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={sfxPct}
+                onChange={(e) => {
+                  update({ sfxVolume: Number(e.target.value) / 100, muted: false });
+                }}
+                className="w-full h-1.5 bg-[#253040] accent-[#C9A063] cursor-pointer"
+              />
+            </label>
           </div>
 
           <div className="pt-2.5 border-t border-[#253040] flex items-center justify-between gap-3">

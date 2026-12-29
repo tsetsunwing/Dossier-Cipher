@@ -127,7 +127,7 @@ const PREFS_KEY = 'noir_v3_prefs';
 export const DEFAULT_AUDIO_PREFS: AudioMotionPrefs = {
   muted: false,
   bgmVolume: 0.25,
-  sfxVolume: 0.5,
+  sfxVolume: 0.18,
   reduceMotion: false,
 };
 
