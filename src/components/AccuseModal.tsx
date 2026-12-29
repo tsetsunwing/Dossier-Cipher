@@ -204,8 +204,13 @@ export const AccuseModal: React.FC<AccuseModalProps> = ({
                 type="button"
                 disabled={isDisabled}
                 onClick={() => {
-                  onChange(item.id);
                   const note = explainPick(item);
+                  if (slot === 'trick' && note) {
+                    onChange('');
+                    setPickNotes((prev) => ({ ...prev, [slot]: note }));
+                    return;
+                  }
+                  onChange(item.id);
                   setPickNotes((prev) => ({ ...prev, [slot]: note ?? '' }));
                 }}
                 className={`text-left px-2.5 py-2 border transition-colors ${
@@ -354,6 +359,18 @@ export const AccuseModal: React.FC<AccuseModalProps> = ({
                 setTrickEvidenceId,
                 trickItems,
                 (item) => {
+                  if (caseData.trickSubtype === 'stolen_card') {
+                    if (item.id === 'EV-CHIP') {
+                      return `${item.code} 只能證明正本卡曾經開門，未能證明卡主當時不在場。`;
+                    }
+                    if (item.id === 'EV-W-REVEAL') return null;
+                    if (item.role === 'contradiction') {
+                      const pair = caseData.contradictionPairs.find((p) => p.derivedCardId === item.id);
+                      if (pair?.evidenceBId === 'EV-W-REVEAL') return null;
+                      return `${item.code} 未能證明卡主當時不在場。`;
+                    }
+                    return `${item.code} 與偽造／嫁禍手法無關。`;
+                  }
                   if (item.id === 'EV-CHIP' || item.id === 'EV-W-REVEAL') {
                     if (item.needsLabForClue && !analyzedEvidenceIds.includes(item.id)) {
                       return `${item.code} 尚未完成化驗，不能用來證明偽造／嫁禍手法。`;

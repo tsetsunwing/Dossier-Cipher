@@ -71,10 +71,19 @@ export function verifyFourSlotAccusation(
   }
 
   // 3A: Evidence proving the alibi forgery trick (analyzed chip, witness reveal evidence, or a DIFFERENT discovered contradiction card)
-  const validTrickIds = new Set<string>([
-    'EV-CHIP',
-    ...caseData.contradictionPairs.flatMap((p) => [p.evidenceBId, p.derivedCardId]),
-  ]);
+  // stolen_card: the chip only proves a genuine card opened the door. Clearing the frame-up needs the cardholder's away proof.
+  const stolenCardHolderProofIds = new Set<string>(
+    caseData.trickSubtype === 'stolen_card'
+      ? caseData.contradictionPairs
+          .filter((p) => p.evidenceBId === 'EV-W-REVEAL')
+          .flatMap((p) => ['EV-W-REVEAL', p.derivedCardId])
+      : []
+  );
+  const validTrickIds = new Set<string>(
+    caseData.trickSubtype === 'stolen_card'
+      ? [...stolenCardHolderProofIds]
+      : ['EV-CHIP', ...caseData.contradictionPairs.flatMap((p) => [p.evidenceBId, p.derivedCardId])]
+  );
   const derivedToPairId = new Map<string, string>(
     caseData.contradictionPairs.map((p) => [p.derivedCardId, p.id])
   );
@@ -87,6 +96,8 @@ export function verifyFourSlotAccusation(
       wrongParts.push('偽造／嫁禍手法證據');
     } else if (trickPairId === payload.contradictionId) {
       wrongParts.push('偽造／嫁禍手法證據（不可與第 4 項重複提交同一張矛盾卡）');
+    } else if (caseData.trickSubtype === 'stolen_card' && !validTrickIds.has(payload.trickEvidenceId)) {
+      wrongParts.push('偽造／嫁禍手法證據');
     }
   } else if (
     !trickItem ||

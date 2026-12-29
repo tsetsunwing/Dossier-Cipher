@@ -1101,6 +1101,15 @@ export function App() {
       const evA = caseData.evidence.find((e) => e.id === idA);
       const evB = caseData.evidence.find((e) => e.id === idB);
       if (evA && evB) {
+        const unanalyzed = [evA, evB].find(
+          (ev) => ev.needsLabForClue && !session.analyzedEvidenceIds.includes(ev.id)
+        );
+        if (unanalyzed) {
+          return {
+            ok: false,
+            error: `${unanalyzed.code} 尚未完成化驗，底層紀錄未讀取前不能用來比對。`,
+          };
+        }
         const bothTestimony = evA.type === 'testimony' && evB.type === 'testimony';
         const neitherTestimony = evA.type !== 'testimony' && evB.type !== 'testimony';
         const shareTruth =
@@ -1117,13 +1126,19 @@ export function App() {
         if (neitherTestimony && !shareTruth && !shareTime) {
           return {
             ok: false,
-            error: '這兩份紀錄的時間軸沒有重疊，亦未指向同一名關係人的說辭，暫時無法形成直接矛盾。',
+            error: '這兩份紀錄的時間沒有重疊，暫時無法形成直接矛盾。',
           };
         }
         if (!shareTruth && !shareTime) {
           return {
             ok: false,
-            error: '這兩份證據的時間軸或關鍵事項沒有重疊，暫時無法互相推翻。',
+            error: '這兩份證據的時間沒有重疊，暫時無法互相推翻。',
+          };
+        }
+        if (shareTime) {
+          return {
+            ok: false,
+            error: '這兩份紀錄時間有重疊，但內容沒有互相否定，暫時未能簽成矛盾。',
           };
         }
       }
