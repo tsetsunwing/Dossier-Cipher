@@ -162,6 +162,7 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
                         }`}
                       >
                         {topic.label}
+                        {isAsked ? ' · 已問' : ''}
                       </button>
                     );
                   })}
@@ -352,7 +353,7 @@ export const OfficeView: React.FC<OfficeViewProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-5 items-start">
           {/* Left Sidebar: Filter + Grouped Evidence List */}
           <aside className="bg-[#121821] border border-[#2B3646] flex flex-col max-h-[calc(100vh-230px)] overflow-hidden">
-            <div className="p-2 border-b border-[#253040] flex flex-wrap gap-1 bg-[#10161F]">
+            <div className="p-2 border-b border-[#253040] flex flex-nowrap gap-1 bg-[#10161F] overflow-x-auto">
               {FILTER_TABS.map((tab) => {
                 const tabUnread = hasUnreadForFilter(tab.id);
                 return (

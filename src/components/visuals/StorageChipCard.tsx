@@ -275,7 +275,8 @@ export const StorageChipCard: React.FC<StorageChipCardProps> = ({
               <p className="text-[11.5px] text-[#8C9BB0] leading-relaxed">
                 {nonChipMeta
                   ? nonChipMeta.lockedBody
-                  : '請攜帶此證物前往「政府化驗所」進行初檢，方可解鎖批次、金鑰狀態、同步影像與時間差紀錄。'}
+                  : view.lockedBody ??
+                    '請攜帶此證物前往「政府化驗所」進行初檢，方可讀取此裝置的底層紀錄。'}
               </p>
             </div>
           ) : (

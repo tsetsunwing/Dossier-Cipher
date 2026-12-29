@@ -234,6 +234,7 @@ export interface StorageChipView {
   forensicEventRows?: StorageChipEventRow[];
   forensicRows: { label: string; value: string; isAnomaly?: boolean }[];
   forensicConclusion: string; // Objective 1-line forensic fact (NEVER names killer!)
+  lockedBody?: string; // Pre-lab locked-partition hint; must only promise results this chip actually yields
 }
 
 export interface PaperDocView {
@@ -504,6 +505,7 @@ export interface ActiveSession {
   recentStampId: string | null;
   wrongAccusations: number;
   apExtensionsUsed: number;
+  followUpEvidence?: EvidenceItem[];
 }
 
 export interface AccusationPayload {

@@ -5,6 +5,7 @@ import { CaseData, VerdictResult } from '../types/game';
 interface VerdictViewProps {
   caseData: CaseData;
   verdict: VerdictResult;
+  collectedEvidenceIds?: string[];
   onReplaySame: () => void;
   onNewCase: () => void;
   onBackTitle: () => void;
@@ -13,6 +14,7 @@ interface VerdictViewProps {
 export const VerdictView: React.FC<VerdictViewProps> = ({
   caseData,
   verdict,
+  collectedEvidenceIds = [],
   onReplaySame,
   onNewCase,
   onBackTitle,
@@ -37,7 +39,20 @@ export const VerdictView: React.FC<VerdictViewProps> = ({
   const suspectName = (id: string) =>
     caseData.suspects.find((s) => s.id === id)?.name ?? '系統';
 
-  const sortedTruth = [...caseData.truth].sort((a, b) => a.minutes - b.minutes);
+  const collected = new Set(collectedEvidenceIds);
+  const witness = caseData.suspects.find((s) => s.revealEvidenceIdOnConfront);
+  const revealId = witness?.revealEvidenceIdOnConfront;
+  const revealCollected = Boolean(revealId && collected.has(revealId));
+  const sortedTruth = [...caseData.truth]
+    .map((row) => {
+      if (row.id !== 'T-WITNESS-ACT' || revealCollected) return row;
+      const speaker = caseData.suspects.find((s) => s.id === row.actorId);
+      return {
+        ...row,
+        action: `${speaker?.name ?? '證人'}其後在問話中表示，當晚曾於 ${row.time} 途經${row.location}；該關鍵紀錄當時未收入卷宗。`,
+      };
+    })
+    .sort((a, b) => a.minutes - b.minutes);
   const stations: {
     key: string;
     time: string;

@@ -40,9 +40,32 @@ interface EvidenceCardProps {
   draggable?: boolean;
 }
 
-const LabResultSvgBlock: React.FC<{ item: EvidenceItem }> = ({ item }) => {
+function postLabCopy(text: string, analyzed: boolean): string {
+  if (!analyzed) return text;
+  return text
+    .replace(/[，,]?\s*須送交(?:政府)?化驗所[^。]*。?/g, '。')
+    .replace(/待化驗/g, '已完成初檢')
+    .replace(/。{2,}/g, '。')
+    .trim();
+}
+
+const LabResultSvgBlock: React.FC<{
+  item: EvidenceItem;
+  comparisons?: ForensicComparisonResult[];
+}> = ({ item, comparisons = [] }) => {
   const lab = item.labResult;
   if (!lab) return null;
+  const sampleCount = item.samples?.length ?? 0;
+  const comparedSampleIds = new Set(
+    comparisons.filter((r) => r.evidenceId === item.id && r.sampleId).map((r) => r.sampleId)
+  );
+  const pendingCount = Math.max(0, sampleCount - comparedSampleIds.size);
+  const sampleStatusValue =
+    lab.normalLabel === '樣本數量'
+      ? pendingCount === 0
+        ? `${sampleCount} 組已完成比對`
+        : `${pendingCount} 組待比對`
+      : lab.normalValue;
 
   const toneBox =
     lab.tone === 'critical'
@@ -91,7 +114,7 @@ const LabResultSvgBlock: React.FC<{ item: EvidenceItem }> = ({ item }) => {
       {showBar && (
         <div className="space-y-1">
           <div className="flex items-center justify-between text-[11px] font-mono-tabular opacity-90">
-            <span>{lab.normalLabel}：{lab.normalValue}</span>
+            <span>{lab.normalLabel}：{sampleStatusValue}</span>
             <span>{lab.measuredLabel}：{lab.measuredValue}</span>
           </div>
           <svg viewBox="0 0 240 24" className="w-full h-6 block" role="img" aria-label={lab.metricLabel}>
@@ -283,7 +306,7 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
             isContradiction ? 'text-[#FCEEE8] font-medium' : 'text-[#2D2620]'
           }`}
         >
-          {isContradiction ? item.data.clashLine : item.description}
+          {isContradiction ? item.data.clashLine : postLabCopy(item.description, isAnalyzed)}
         </p>
       )}
 
@@ -295,7 +318,7 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
               {item.data.metaFields.map((f, i) => (
                 <div key={i} className="flex items-start justify-between gap-3 text-[#4B433A]">
                   <span className="shrink-0">{f.label}</span>
-                  <span className="font-semibold text-[#1F1B18] text-right min-w-0 break-words">{f.value}</span>
+                  <span className="font-semibold text-[#1F1B18] text-right min-w-0 break-words">{postLabCopy(f.value, isAnalyzed)}</span>
                 </div>
               ))}
             </div>
@@ -378,13 +401,9 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
           {item.data.reportBody && (
             <div className="space-y-2 text-[#2B251F] text-[12.5px] leading-relaxed">
               {item.data.reportBody
-                .filter((line) =>
-                  isAnalyzed && item.id === 'EV-WEAPON'
-                    ? !line.includes('須送交政府化驗所完成初檢')
-                    : true
-                )
+                .filter((line) => !(isAnalyzed && /須送交/.test(line)))
                 .map((line, i) => (
-                  <p key={i} className="whitespace-pre-line">{line}</p>
+                  <p key={i} className="whitespace-pre-line">{postLabCopy(line, isAnalyzed)}</p>
                 ))}
             </div>
           )}
@@ -402,7 +421,9 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
       )}
 
       {/* Lab analysis result rendered right beneath evidence description (Q13) */}
-      {!compact && isAnalyzed && item.labResult && <LabResultSvgBlock item={item} />}
+      {!compact && isAnalyzed && item.labResult && (
+        <LabResultSvgBlock item={item} comparisons={comparisons} />
+      )}
       {!compact && isReceipt && !isAnalyzed && (
         <div className="mt-2.5 border border-dashed border-[#B2A284] bg-[#F1E9D8] px-3 py-2 text-[11.5px] font-mono-tabular text-[#615544]">
           授權批次序號與銀行清算日尚未核驗，請送交政府化驗所讀取商戶結帳批次。
