@@ -29,11 +29,21 @@ export type SfxKind =
   | 'penalty_thud'
   | 'phone_pickup';
 
+const BGM_DIR = `${import.meta.env.BASE_URL}assets/audio/`;
+
 /**
- * Reserved BGM short-loop map (e.g. '/assets/audio/title_noir.mp3').
- * Leave empty until real loop files are added so the app never logs 404s.
+ * Scene BGM map. Office, scene, and lab share the same investigation loop.
+ * Paths stay under Vite's public folder so GitHub Pages can serve them.
  */
-export const BGM_TRACK_URLS: Partial<Record<AudioScene, string>> = {};
+export const BGM_TRACK_URLS: Partial<Record<AudioScene, string>> = {
+  title: `${BGM_DIR}rain-over-lantern-glass.mp3`,
+  office: `${BGM_DIR}quiet-case-notes.mp3`,
+  scene: `${BGM_DIR}quiet-case-notes.mp3`,
+  lab: `${BGM_DIR}quiet-case-notes.mp3`,
+  police: `${BGM_DIR}under-the-lamp.mp3`,
+  verdict_solved: `${BGM_DIR}case-closed-quietly.mp3`,
+  verdict_failed: `${BGM_DIR}unresolved-aftermath.mp3`,
+};
 
 type BgmSlot = {
   scene: AudioScene;
@@ -401,6 +411,10 @@ class SoundManager {
   private switchBgm(scene: AudioScene): void {
     const url = this.bgmUrls[scene];
     if (this.activeBgm?.scene === scene) return;
+    if (url && this.activeBgm && this.bgmUrls[this.activeBgm.scene] === url) {
+      this.activeBgm.scene = scene;
+      return;
+    }
 
     this.fadeOutActiveBgm();
     if (!url || this.prefs.muted || this.isHidden) return;
