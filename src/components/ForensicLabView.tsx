@@ -3,6 +3,7 @@ import { CheckCircle2, ClipboardList, Dna, FlaskConical, XCircle } from 'lucide-
 import { ActiveSession, CaseData, EvidenceItem } from '../types/game';
 import { EvidenceCard } from './EvidenceCard';
 import { ApBadge } from './visuals/ApBadge';
+import { soundManager } from '../utils/soundManager';
 type LabMode = 'workbench' | 'records';
 
 interface ForensicLabViewProps {
@@ -108,6 +109,7 @@ export const ForensicLabView: React.FC<ForensicLabViewProps> = ({
               onClick={() => {
                 if (mode !== 'workbench') {
                   clearScan();
+                  soundManager.playSfx('paper');
                 }
                 setMode('workbench');
               }}
@@ -125,6 +127,7 @@ export const ForensicLabView: React.FC<ForensicLabViewProps> = ({
               onClick={() => {
                 if (mode !== 'records') {
                   clearScan();
+                  soundManager.playSfx('paper');
                 }
                 setMode('records');
               }}
@@ -168,6 +171,7 @@ export const ForensicLabView: React.FC<ForensicLabViewProps> = ({
                       onClick={() => {
                         if (selectedEvId !== ev.id) {
                           clearScan();
+                          soundManager.playSfx('paper');
                         }
                         setSelectedEvId(ev.id);
                         setSelectedSampleId('');

@@ -26,6 +26,7 @@ import {
   QUESTION_CATEGORY_META,
   buildCategorizedTopics,
 } from '../utils/interrogationBuilder';
+import { soundManager } from '../utils/soundManager';
 
 function getMoodMeta(trust: number): { mood: SuspectMood; label: string; textClass: string; barClass: string } {
   if (trust >= 70) {
@@ -191,6 +192,7 @@ export const PoliceStationView: React.FC<PoliceStationViewProps> = ({
                 key={s.id}
                 type="button"
                 onClick={() => {
+                  if (s.id !== suspect.id) soundManager.playSfx('paper');
                   onSelectSuspect(s.id);
                 }}
                 className={`w-full text-left p-3 border flex items-center gap-3 transition-colors ${

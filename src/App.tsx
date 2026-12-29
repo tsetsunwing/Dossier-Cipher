@@ -218,6 +218,12 @@ export function App() {
             : 'verdict_failed'
           : session?.location ?? 'office';
     soundManager.setScene(nextScene);
+
+    if (phase === 'playing' && session?.location === 'office' && !session.callAccepted) {
+      soundManager.startPhoneRing();
+    } else {
+      soundManager.stopPhoneRing();
+    }
   }, [phase, session?.location, session?.callAccepted, verdict?.outcome]);
 
   const commitSession = (next: ActiveSession) => {
@@ -360,6 +366,7 @@ export function App() {
   };
 
   const launchCase = (generated: CaseData) => {
+    soundManager.stopAllTransient();
     const fresh = makeFreshSession(generated);
     setCaseData(generated);
     commitSession(fresh);
@@ -586,6 +593,7 @@ export function App() {
       } else {
         commitSession(nextSession);
       }
+      soundManager.playSfx('inspect');
       if (!hs.evidenceId) {
         return {
           ok: true,
@@ -646,6 +654,7 @@ export function App() {
     } else {
       commitSession(nextSession);
     }
+    soundManager.playSfx('collect');
     return {
       ok: true,
       message: `已收存：${ev.code}「${ev.title}」已收入卷宗${ev.isPhysical ? '，可於政府化驗所進一步檢驗' : ''}。`,
@@ -662,6 +671,7 @@ export function App() {
       return;
     }
 
+    soundManager.playSfx('scan');
     commitSession({
       ...session,
       ap: session.ap - 2,
@@ -902,6 +912,7 @@ export function App() {
       recentStampId: unlockedId ?? session.recentStampId,
     });
 
+    soundManager.playSfx('paper');
     if (unlockedEv) {
       showToast('info', `已提取口供卡：${unlockedEv.code}「${unlockedEv.title}」（AP -1）。`);
     }
@@ -1165,6 +1176,7 @@ export function App() {
     } else if (result === 'miss') {
       showToast('miss', '出示證據無關，AP -2。');
     } else if (result === 'contradiction') {
+      soundManager.playSfx('contradiction');
       showToast('hit', `矛盾成立！${suspect.name}防線已被擊破${delta > 0 ? `，AP +${delta}` : ''}。`);
     }
   };
@@ -1326,6 +1338,7 @@ export function App() {
       return { ok: true };
     }
 
+    soundManager.playSfx('contradiction');
     commitSession({
       ...session,
       pendingCombineIds: null,
@@ -1432,6 +1445,7 @@ export function App() {
       recentStampId: pair.derivedCardId,
     });
 
+    soundManager.playSfx('contradiction');
     setRecentCardReveal({
       id: Date.now() + Math.random(),
       suspectId,
@@ -1583,6 +1597,7 @@ export function App() {
           onChangeAudioPrefs={handleChangeAudioPrefs}
           onChangeLocation={(loc) => {
             if (!session.callAccepted && loc !== 'office') return;
+            soundManager.stopAllTransient();
             setFeedbackBanner(null);
             commitSession({ ...session, location: loc, selectedEvidenceId: null });
           }}
@@ -1598,6 +1613,7 @@ export function App() {
             setAccuseOpen(true);
           }}
           onGoTitle={() => {
+            soundManager.stopAllTransient();
             setPhase('title');
           }}
         />
@@ -1644,6 +1660,7 @@ export function App() {
                 });
               }}
               onAcceptCall={(target) => {
+                soundManager.stopPhoneRing();
                 commitSession({ ...session, callAccepted: true, location: target });
               }}
               onMarkRead={markEvidenceRead}

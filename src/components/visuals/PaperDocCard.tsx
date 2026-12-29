@@ -107,8 +107,8 @@ export const PaperDocCard: React.FC<PaperDocCardProps> = ({
         )}
       </div>
 
-      {/* Paper sheet + optional right-side forensic basis panel */}
-      <div className={`grid grid-cols-1 ${showOverlay ? 'md:grid-cols-[minmax(0,1.4fr)_minmax(240px,0.9fr)]' : ''}`}>
+      {/* Paper sheet, then lab result stacked underneath */}
+      <div className="flex flex-col">
         {/* Warm aged paper surface */}
         <div className="relative p-6 sm:p-8 bg-gradient-to-b from-[#F4ECDA] via-[#EFE3CA] to-[#E7D8BA] text-[#241E18]">
           {/* Subtle fold creases */}
@@ -222,9 +222,9 @@ export const PaperDocCard: React.FC<PaperDocCardProps> = ({
           </div>
         </div>
 
-        {/* Side Forensic Panel (only shown when lab completed AND annotated overlay is toggled on) */}
+        {/* Lab result sits under the document, matching other evidence cards */}
         {showOverlay && (
-          <aside className="p-5 bg-[#121923] border-t md:border-t-0 md:border-l border-[#2A3748] space-y-4 text-[#DCE5F0]">
+          <aside className="p-5 bg-[#121923] border-t border-[#2A3748] space-y-4 text-[#DCE5F0]">
             <div className="flex items-center gap-1.5 text-[11.5px] font-mono-tabular text-[#E5B869]">
               <FlaskConical className="w-3.5 h-3.5 shrink-0" />
               <span>紙張與內容比對依據</span>

@@ -191,9 +191,9 @@ export const StorageChipCard: React.FC<StorageChipCardProps> = ({
         </div>
       </div>
 
-      {/* Two-Column Split Comparison */}
-      <div className="grid grid-cols-1 @[680px]:grid-cols-[0.9fr_1.1fr] divide-y @[680px]:divide-y-0 @[680px]:divide-x divide-[#2A3748]">
-        {/* Left / Top: Surface data */}
+      {/* Surface data on top, lab partition underneath */}
+      <div className="flex flex-col divide-y divide-[#2A3748]">
+        {/* Document / object content */}
         <section className={`p-5 space-y-3 ${isAnalyzed ? 'bg-[#0F151D]' : 'bg-[#121A24]'}`}>
           <div className="flex items-center justify-between gap-2 text-[12px] font-mono-tabular">
             <span className="flex items-center gap-1.5 text-[#9DC3E6] font-semibold">
@@ -250,7 +250,7 @@ export const StorageChipCard: React.FC<StorageChipCardProps> = ({
           )}
         </section>
 
-        {/* Right / Bottom: Raw / Forensic Partition (locked pre-lab, unlocked post-lab) */}
+        {/* Lab result at the bottom (locked pre-lab, unlocked post-lab) */}
         <section className="p-5 space-y-3.5 bg-[#121923]">
           <div className="flex items-center justify-between gap-2 text-[12px] font-mono-tabular">
             <span className={`flex items-center gap-1.5 font-semibold ${isAnalyzed ? 'text-[#E5B869]' : 'text-[#7F90A6]'}`}>
