@@ -99,6 +99,7 @@ export const KILLER_REBUTTAL_3A_BY_TRICK: Record<TrickSubtype, string> = {
   clock_tamper: '「進出紀錄上面白紙黑字寫住我嘅時間，你憑咩話部機時間唔準？」',
   proxy_checkin: '「張卡明明係我本人喺度拍嘅，你憑咩話係其他人代刷？」',
   forged_access: '「門禁紀錄明明係我張卡刷過，你憑咩話係複製卡？」',
+  stolen_card: '「門禁機白紙黑字寫係佢張正本卡拍入去，唔通連部機都屈佢咩？」',
   delayed_device: '「系統明明係嗰陣由我部終端發送紀錄，你憑咩話係事前預設？」',
   loop_recording: '「錄影片段明明影到我成段時間都喺度，你憑咩話係舊片？」',
   death_time_shift: '「法醫初報嘅死亡時間明明同我當時位置無關，你憑咩話推算有錯？」',

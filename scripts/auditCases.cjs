@@ -11,11 +11,13 @@ const { buildTutorialCase } = require('../src/engine/tutorialCase');
 const { solveCase } = require('../src/engine/solver');
 const { lintCaseNarrative } = require('../src/engine/narrativeLinter');
 
-const TOTAL_GENERATED = 300;
+const TOTAL_GENERATED = 330;
 const diffs = ['easy', 'normal', 'hard'];
 const themes = ['hk', 'short_drama'];
+const ACCESS_CARD_TRICKS = new Set(['proxy_checkin', 'forged_access', 'stolen_card']);
 
 const trickCounts = {};
+let accessCardProceduralCount = 0;
 const solverErrors = [];
 const solverWarnings = {};
 const errorByRule = {};
@@ -37,6 +39,9 @@ const recordIssues = (issues) => {
 
 const runOne = (caseData, label) => {
   trickCounts[caseData.trickSubtype] = (trickCounts[caseData.trickSubtype] || 0) + 1;
+  if (!caseData.isTutorial && ACCESS_CARD_TRICKS.has(caseData.trickSubtype)) {
+    accessCardProceduralCount += 1;
+  }
   const sReport = solveCase(caseData);
   if (!sReport.pass) {
     solverErrors.push(`${label}: ${sReport.errors.join(' | ')}`);
@@ -58,11 +63,15 @@ for (let i = 0; i < TOTAL_GENERATED; i++) {
 
 const totalErrors = Object.values(errorByRule).reduce((a, b) => a + b, 0);
 const totalWarns = Object.values(warnByRule).reduce((a, b) => a + b, 0);
+const accessCardPct = Number(((accessCardProceduralCount / TOTAL_GENERATED) * 100).toFixed(1));
 
 console.log(
   JSON.stringify(
     {
       totalCases: TOTAL_GENERATED + 1,
+      uniqueTrickCount: Object.keys(trickCounts).length,
+      accessCardProceduralCount,
+      accessCardPct,
       trickCounts,
       solverFailCount: solverErrors.length,
       solverErrorsSample: solverErrors.slice(0, 10),

@@ -336,9 +336,9 @@ export function buildCategorizedTopics(
       lockedHint: '需先於政府化驗所完成終端校時晶片初檢',
     },
     proxy_checkin: {
-      label: '【物理】監控身形與刷卡特徵對質',
-      question: `化驗量度出當時喺「${alibiZone}」刷卡嘅人身高同慣用手都同你唔吻合，你點解釋？`,
-      excuse: `「……監控影得遠有時會量錯高度同睇錯左右手啦，唔好咁快定論。」`,
+      label: '【物理】監控身形與拍卡動作對質',
+      question: `關鍵幀觀察顯示當時喺「${alibiZone}」拍卡嘅人，身形相對讀卡機基準線同你明顯唔吻合，伸手側亦唔同，你點解釋？`,
+      excuse: `「……監控角度斜又有誤差，拎住嘢換隻手拍卡都好常見，唔好咁快定論。」`,
       lockedHint: '需先於政府化驗所完成監控儲存卡初檢',
     },
     forged_access: {
@@ -346,6 +346,12 @@ export function buildCategorizedTopics(
       question: `你聲稱本人於「${alibiZone}」刷卡，但化驗顯示實測 UID 序號同你正本卡尾碼對唔上，你點解釋？`,
       excuse: `「……讀卡系統有時會跳碼或者重疊紀錄，單憑一組字元唔證明得乜嘢。」`,
       lockedHint: '需先於政府化驗所完成門禁 UID 審計晶片初檢',
+    },
+    stolen_card: {
+      label: '【時空】正本門禁卡盜用與去向對質',
+      question: `化驗確認開啟現場嘅係正本卡而非複製卡，但你口徑只係咬住張卡，仲交唔出自己當刻嘅可靠去向，你點解釋？`,
+      excuse: `「……門禁機白紙黑字寫係佢張正本卡拍入去，唔通連部機都屈佢咩？你問返卡主好過問我。」`,
+      lockedHint: '需先於政府化驗所完成門禁 UID 與分區出入晶片初檢',
     },
     delayed_device: {
       label: '【物理】終端定時排程紀錄對質',
@@ -395,25 +401,27 @@ export function buildCategorizedTopics(
   const proxyMeasure = chipEv?.labResult?.extraRows?.find((row) =>
     (row.colA ?? '').includes(alibiZone)
   );
-  const measuredHeight = Number(String(proxyMeasure?.colC ?? '').replace(/[^\d]/g, ''));
-  const measuredHand: 'left' | 'right' | null = proxyMeasure?.colD?.includes('左')
+  const proxyBuildText = String(proxyMeasure?.colB ?? '');
+  const proxyHandText = String(proxyMeasure?.colC ?? '');
+  const measuredHand: 'left' | 'right' | null = proxyHandText.includes('左')
     ? 'left'
-    : proxyMeasure?.colD?.includes('右')
+    : proxyHandText.includes('右')
       ? 'right'
       : null;
+  const isShorterBuild = /偏矮|明顯低於|矮小/.test(proxyBuildText);
   const readingMatchesSuspect =
     caseData.trickSubtype === 'proxy_checkin' &&
-    Number.isFinite(measuredHeight) &&
-    measuredHeight > 0 &&
-    suspect.heightCm === measuredHeight &&
+    isShorterBuild &&
+    (suspect.heightCm ?? 172) <= 168 &&
+    measuredHand !== null &&
     suspect.handedness === measuredHand;
   const targetedQuestion = readingMatchesSuspect
-    ? `化驗量度出當時喺「${alibiZone}」刷卡嘅人身高同慣用手都同你吻合（${measuredHeight} cm、${measuredHand === 'left' ? '左手' : '右手'}）。門禁卡主卻係另一個人，你點解釋？`
+    ? `監控關鍵幀顯示當時喺「${alibiZone}」拍卡嘅人身形偏矮（頭頂低於讀卡機基準線），而且伸${measuredHand === 'left' ? '左' : '右'}手拍卡，雖然單憑伸手側未必作準，但身形好似同你接近，你點解釋？`
     : tgtMeta.question;
   const targetedInnocentReply = readingMatchesSuspect
     ? suspect.revealEvidenceIdOnConfront
-      ? `「讀數同我嘅身高同慣用手吻合，我無得否認當時係我喺度刷卡。卡主唔係我，係因為我幫人代拍。先前我唔敢講。」`
-      : `「讀數所寫嘅身高同慣用手同我吻合，但嗰次刷卡唔係我做嘅。你可以再對照出入紀錄同我當時所在位置。」`
+      ? `「畫面見到個身形偏矮又伸${measuredHand === 'left' ? '左' : '右'}手拍卡……我唔再瞞你喇，當時確實係我幫人代拍，先前怕受牽連先唔敢講。」`
+      : `「單憑模糊身形同伸手側好難作準，嗰次拍卡唔係我做嘅。你可以再核對我當時所在位置同出入紀錄。」`
     : `「如果呢份客觀紀錄真係同預期唔同，咁我都要重新諗下當時情況。不過我一直講嘅都係實話。」`;
 
   list.push({

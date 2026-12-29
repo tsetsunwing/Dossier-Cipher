@@ -18,6 +18,7 @@ export type TrickSubtype =
   | 'clock_tamper'
   | 'proxy_checkin'
   | 'forged_access'
+  | 'stolen_card'
   | 'delayed_device'
   | 'loop_recording'
   | 'death_time_shift'

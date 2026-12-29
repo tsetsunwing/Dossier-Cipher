@@ -515,10 +515,24 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
         surfaceLeaveByInnName.set(actor.name, { min: row.minutes, time: row.time });
       }
     }
+    const framedOwnerName =
+      caseData.trickSubtype === 'stolen_card'
+        ? caseData.suspects.find((s) => s.revealEvidenceIdOnConfront)?.name
+        : undefined;
+    const framedSwipeTime = truthById.get('T-FAKE-ALIBI')?.time;
     const checkChipTextTime = (ctx: string, text: string, timeRaw?: string) => {
       for (const [innName, leave] of surfaceLeaveByInnName.entries()) {
         if (!text.includes(innName)) continue;
         const tmMatch = (timeRaw ?? text).match(/(\d{1,2}:\d{2})/);
+        if (
+          framedOwnerName &&
+          innName === framedOwnerName &&
+          tmMatch &&
+          tmMatch[1] === framedSwipeTime &&
+          text.includes(caseData.crimeZone)
+        ) {
+          continue;
+        }
         const parsed = tmMatch ? parseOvernightMin(tmMatch[1]) : null;
         if (parsed !== null && parsed > leave.min) {
           push(
@@ -547,7 +561,7 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
       for (const sr of chipEv.chipView?.surfaceRows ?? []) {
         checkChipTextTime(
           'EV-CHIP chipView.surfaceRows',
-          `${sr.subject} ${sr.note ?? ''}`,
+          `${sr.zone} ${sr.subject} ${sr.note ?? ''}`,
           sr.time
         );
       }
@@ -1338,6 +1352,143 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
           'error',
           `兇器 ${ev.id} sampleLabels 含劇透詞「施力」：「${lbl}」`,
           ev.id
+        );
+      }
+    }
+  }
+
+  // 28. PROXY_CCTV_REALISM (error) — no exact/narrow cm heights or sci-fi headcount readings in proxy_checkin CCTV copy
+  if (caseData.trickSubtype === 'proxy_checkin' && !caseData.isTutorial) {
+    const killerH = killer?.heightCm ?? 0;
+    const witH = witness?.heightCm ?? 0;
+    if (killer && witness && Math.abs(killerH - witH) < 8) {
+      push(
+        'PROXY_CCTV_REALISM',
+        'error',
+        `proxy_checkin 兇手（${killerH}cm）與代刷者（${witH}cm）身高差距不足 8 cm，相對身形參照缺乏辨識度`,
+        witness.id
+      );
+    }
+    const exactCmRe = /\d{3}\s*(?:[-–~]\s*\d{3}\s*)?cm|實測人數|實測\s*1\s*人/i;
+    const checkProxyText = (ctx: string, text: string | undefined, entityId: string) => {
+      if (!text) return;
+      const m = text.match(exactCmRe);
+      if (m) {
+        push(
+          'PROXY_CCTV_REALISM',
+          'error',
+          `proxy_checkin ${ctx} 不應出現不寫實精確身高／人數讀數「${m[0]}」：「${text.slice(0, 60)}」`,
+          entityId
+        );
+      }
+    };
+    const chip = evidenceMap.get('EV-CHIP');
+    if (chip) {
+      checkProxyText('EV-CHIP 描述', chip.description, 'EV-CHIP');
+      for (const tl of chip.timelineEvents ?? []) {
+        checkProxyText(`EV-CHIP 時間軸(${tl.id})`, tl.summary, 'EV-CHIP');
+      }
+      checkProxyText('EV-CHIP labResult.summary', chip.labResult?.summary, 'EV-CHIP');
+      for (const h of chip.labResult?.headers ?? []) {
+        checkProxyText('EV-CHIP labResult.header', h, 'EV-CHIP');
+      }
+      for (const r of chip.labResult?.extraRows ?? []) {
+        checkProxyText('EV-CHIP labResult.extraRow', `${r.colA} ${r.colB} ${r.colC ?? ''} ${r.colD ?? ''}`, 'EV-CHIP');
+      }
+      checkProxyText('EV-CHIP chipView.surfaceHint', chip.chipView?.surfaceHint, 'EV-CHIP');
+      checkProxyText('EV-CHIP chipView.forensicConclusion', chip.chipView?.forensicConclusion, 'EV-CHIP');
+      for (const fr of chip.chipView?.forensicRows ?? []) {
+        checkProxyText(`EV-CHIP chipView(${fr.label})`, `${fr.label} ${fr.value}`, 'EV-CHIP');
+      }
+    }
+    const cp1 = caseData.contradictionPairs.find((p) => p.id === 'CP-1');
+    if (cp1) {
+      checkProxyText('CP-1', `${cp1.title} ${cp1.clashLine} ${cp1.detailLine}`, 'CP-1');
+    }
+    if (witness) {
+      const dummySession = {
+        askedTopicsBySuspect: {},
+        analyzedEvidenceIds: ['EV-CHIP'],
+        collectedEvidenceIds: ['EV-CHIP'],
+        updatedSuspectIds: [],
+      } as unknown as ActiveSession;
+      for (const tp of buildCategorizedTopics(caseData, witness, dummySession)) {
+        if (tp.id === 'tgt_spacetime_chip') {
+          checkProxyText(`${witness.name} targeted 問話`, `${tp.questionLine} ${tp.replyLine}`, witness.id);
+        }
+      }
+      checkProxyText(
+        `${witness.name} chip 對質回覆`,
+        witness.confrontReactionsByEvidenceId?.['EV-CHIP']?.line,
+        witness.id
+      );
+    }
+  }
+
+  // 29. STOLEN_CARD_INVARIANTS (error) — Option A constraints, genuine UID, multi-suspect pre-crime log, no POV collision
+  if (caseData.trickSubtype === 'stolen_card') {
+    const fakeRow = truthById.get('T-FAKE-ALIBI');
+    if (fakeRow && fakeRow.location !== caseData.crimeZone) {
+      push(
+        'STOLEN_CARD_INVARIANTS',
+        'error',
+        `stolen_card 的 T-FAKE-ALIBI 地點應為案發區「${caseData.crimeZone}」，目前為「${fakeRow.location}」`,
+        'T-FAKE-ALIBI'
+      );
+    }
+    if (
+      caseData.factSheet &&
+      caseData.factSheet.trick.killerAlibiTimelineLocation === caseData.alibiZone &&
+      caseData.alibiZone !== caseData.crimeZone
+    ) {
+      push(
+        'STOLEN_CARD_INVARIANTS',
+        'error',
+        `stolen_card 不應寫死兇手主張身處 alibiZone「${caseData.alibiZone}」`,
+        'factSheet.trick'
+      );
+    }
+    const chip = evidenceMap.get('EV-CHIP');
+    const labText = `${chip?.labResult?.summary ?? ''} ${(chip?.labResult?.extraRows ?? []).map((r) => `${r.colA} ${r.colD ?? ''}`).join(' ')}`;
+    if (!/正本/.test(labText) || !/未經複製|正本吻合/.test(labText)) {
+      push(
+        'STOLEN_CARD_INVARIANTS',
+        'error',
+        'stolen_card 的 EV-CHIP 化驗結果必須明確確認卡片為未經複製之正本卡（區別複製卡手法）',
+        'EV-CHIP'
+      );
+    }
+    const preCrimeRows = (chip?.labResult?.extraRows ?? []).filter(
+      (r) => r.colA.includes(caseData.secondaryZoneName) && /案發前/.test(r.colA)
+    );
+    const preCrimeNames = new Set(preCrimeRows.map((r) => r.colC));
+    if (preCrimeNames.size < 3 || (killer && !preCrimeNames.has(killer.name)) || (witness && !preCrimeNames.has(witness.name))) {
+      push(
+        'STOLEN_CARD_INVARIANTS',
+        'error',
+        `stolen_card 的 ${caseData.secondaryZoneName} 案發前出入紀錄須含至少 3 名關係人（包括兇手、卡主及另一無辜者），目前僅有 ${preCrimeNames.size} 人`,
+        'EV-CHIP'
+      );
+    }
+    if (witness) {
+      const witCard = evidenceMap.get('EV-T-INN-0-WIT');
+      const witQuote = witCard?.data.quote ?? '';
+      if (witQuote.includes(caseData.crimeZone) || witQuote.includes(caseData.killTime)) {
+        push(
+          'STOLEN_CARD_INVARIANTS',
+          'error',
+          `stolen_card 卡主證人未對質前證詞不得目擊案發區「${caseData.crimeZone}」或案發時間「${caseData.killTime}」（POV 衝突）`,
+          'EV-T-INN-0-WIT'
+        );
+      }
+      const m01 = evidenceMap.get('EV-W-REVEAL');
+      const m01Loc = m01?.timelineEvents?.[0]?.location ?? '';
+      if (!m01Loc || m01Loc.includes(caseData.crimeZone)) {
+        push(
+          'STOLEN_CARD_INVARIANTS',
+          'error',
+          `stolen_card 的 M-01 必須證明卡主當時身處案發區外，目前地點為「${m01Loc}」`,
+          'EV-W-REVEAL'
         );
       }
     }

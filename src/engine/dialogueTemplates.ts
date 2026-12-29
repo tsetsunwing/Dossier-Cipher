@@ -72,7 +72,7 @@ export interface TrickPairReasonSpec {
 }
 
 /**
- * Centralized reviewed acceptance table for all 10 procedural tricks.
+ * Centralized reviewed acceptance table for all 11 procedural tricks.
  * First element of acceptedReasons always matches correctReason.
  */
 export const TRICK_CONTRADICTION_REASONS: Record<
@@ -89,6 +89,10 @@ export const TRICK_CONTRADICTION_REASONS: Record<
   },
   forged_access: {
     cp1: { correctReason: 'physical', acceptedReasons: ['physical', 'spacetime'] },
+    cp2: { correctReason: 'spacetime', acceptedReasons: ['spacetime'] },
+  },
+  stolen_card: {
+    cp1: { correctReason: 'spacetime', acceptedReasons: ['spacetime', 'physical'] },
     cp2: { correctReason: 'spacetime', acceptedReasons: ['spacetime'] },
   },
   delayed_device: {

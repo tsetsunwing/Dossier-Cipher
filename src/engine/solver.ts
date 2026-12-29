@@ -84,18 +84,18 @@ export function verifyFourSlotAccusation(
 
   if (isTrickContradictionCard) {
     if (!discoveredContradictionIds.includes(trickPairId!)) {
-      wrongParts.push('不在場證明偽造手法證據');
+      wrongParts.push('偽造／嫁禍手法證據');
     } else if (trickPairId === payload.contradictionId) {
-      wrongParts.push('不在場證明偽造手法證據（不可與第 4 項重複提交同一張矛盾卡）');
+      wrongParts.push('偽造／嫁禍手法證據（不可與第 4 項重複提交同一張矛盾卡）');
     }
   } else if (
     !trickItem ||
     !validTrickIds.has(trickItem.id) ||
     (collectedSet && !collectedSet.has(trickItem.id))
   ) {
-    wrongParts.push('不在場證明偽造手法證據');
+    wrongParts.push('偽造／嫁禍手法證據');
   } else if (trickItem.needsLabForClue && analyzedSet && !analyzedSet.has(trickItem.id)) {
-    wrongParts.push('不在場證明偽造手法證據（該物證尚未完成化驗分析）');
+    wrongParts.push('偽造／嫁禍手法證據（該物證尚未完成化驗分析）');
   }
 
   // 3B: Physical murder weapon — STRICT 3-layer verification:

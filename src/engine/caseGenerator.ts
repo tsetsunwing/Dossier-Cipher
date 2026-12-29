@@ -115,6 +115,7 @@ const TRICK_LABELS: Record<TrickSubtype, string> = {
   clock_tamper: '不在場證明偽造 · 改時鐘',
   proxy_checkin: '不在場證明偽造 · 找人代刷',
   forged_access: '不在場證明偽造 · 偽造門禁',
+  stolen_card: '門禁嫁禍 · 偷卡盜用',
   delayed_device: '不在場證明偽造 · 定時裝置延遲',
   loop_recording: '不在場證明偽造 · 錄音／畫面重播',
   death_time_shift: '不在場證明偽造 · 操縱死亡時間',
@@ -475,10 +476,14 @@ function classifyWeaponKind(weaponName: string): WeaponKind {
   return 'blunt';
 }
 
-const TRICK_POOL: TrickSubtype[] = [
-  'clock_tamper',
+const ACCESS_CARD_TRICK_POOL: TrickSubtype[] = [
   'proxy_checkin',
   'forged_access',
+  'stolen_card',
+];
+
+const NON_ACCESS_TRICK_POOL: TrickSubtype[] = [
+  'clock_tamper',
   'delayed_device',
   'loop_recording',
   'death_time_shift',
@@ -488,6 +493,15 @@ const TRICK_POOL: TrickSubtype[] = [
   'recycled_receipt',
 ];
 
+// Keep combined access-card probability around 24% (8% each) so players don't hit swipe puzzles too often.
+const ACCESS_CARD_POOL_WEIGHT = 0.24;
+
+function rollTrickFromPool(rng: SeededRng): TrickSubtype {
+  return rng.next() < ACCESS_CARD_POOL_WEIGHT
+    ? rng.pick(ACCESS_CARD_TRICK_POOL)
+    : rng.pick(NON_ACCESS_TRICK_POOL);
+}
+
 function pickPinnedTrick(
   seed: string,
   difficulty: Exclude<Difficulty, 'tutorial'>,
@@ -496,7 +510,7 @@ function pickPinnedTrick(
   const rng = new SeededRng(`${seed}#V3#${difficulty}#${nameTheme}#0`);
   const ALL_BG_IDS = Object.keys(BACKGROUND_PACKS) as BackgroundId[];
   rng.pick(ALL_BG_IDS);
-  return rng.pick(TRICK_POOL);
+  return rollTrickFromPool(rng);
 }
 
 function buildCaseAttempt(
@@ -512,7 +526,7 @@ function buildCaseAttempt(
   const ALL_BG_IDS = Object.keys(BACKGROUND_PACKS) as BackgroundId[];
   const background: BackgroundId = rng.pick(ALL_BG_IDS);
   const pack = BACKGROUND_PACKS[background];
-  const rolledTrick: TrickSubtype = rng.pick(TRICK_POOL);
+  const rolledTrick: TrickSubtype = rollTrickFromPool(rng);
   const trickSubtype: TrickSubtype = forcedTrick ?? rolledTrick;
 
   const venueName = rng.pick(pack.venues);
@@ -711,11 +725,17 @@ function buildCaseAttempt(
   });
   const killerFakeSerial = mutateLastByte(serialMap[killer.id], rng);
 
+  // Pre-crime secondary-zone timestamps for stolen_card (3 distinct people, zero trivial single-actor leak)
+  const stolenWitnessDropMin = killMin - 48;
+  const stolenInnVisitMin = killMin - 41;
+  const stolenTakeMin = killMin - 34;
+
   const fakeActionMap: Record<TrickSubtype, string> = {
     clock_tamper: `（表面）經調快的${recordUnit}顯示${killer.name}於 ${fmtTime(alibiFakeMin - 4)}–${alibiFakeTime} 進出${alibiZone}`,
     proxy_checkin: `（表面）${pack.cardLabel}紀錄顯示${killer.name}於 ${alibiFakeTime} 進入${alibiZone}`,
     delayed_device: `（表面）定時排程腳本於 ${alibiFakeTime} 自動發送紀錄，顯示${killer.name}似身處${alibiZone}`,
     forged_access: `（表面）${alibiZone}門禁出現${killer.name}之異常複製卡紀錄`,
+    stolen_card: `（表面）${pack.crimeZone}門禁於 ${alibiFakeTime} 記錄${witness.name}之正本${pack.cardLabel}刷入，兇手藉此將嫌疑轉嫁予${witness.name}`,
     loop_recording: `（表面）影音緩衝畫面顯示${killer.name}於 ${fmtTime(alibiFakeMin - 12)}–${alibiFakeTime} 持續身處${alibiZone}`,
     death_time_shift: `（表面）初檢以基準室溫 22°C 推算死亡時間窗為 ${reportedDeathWindow}`,
     secret_route: `（表面）${killer.name}宣稱由${alibiZone}經主走廊往返${pack.crimeZone}需 14–16 分鐘`,
@@ -725,9 +745,10 @@ function buildCaseAttempt(
   };
   const mechActionMap: Record<TrickSubtype, string> = {
     clock_tamper: `${killer.name}將${alibiZone}${recordUnit}手動調快 ${clockShift} 分鐘，實際刷卡時間為 ${realEventTime}`,
-    proxy_checkin: `${witness.name}（${witness.heightCm}cm／慣用${witness.handedness === 'left' ? '左手' : '右手'}）受託於 ${alibiFakeTime} 在${alibiZone}代刷${killer.name}之${pack.cardLabel}`,
+    proxy_checkin: `${witness.name}（身形明顯較${killer.name}矮、伸${witness.handedness === 'left' ? '左手' : '右手'}拍卡）受託於 ${alibiFakeTime} 在${alibiZone}代刷${killer.name}之${pack.cardLabel}`,
     delayed_device: `${killer.name}提早於 ${realEventTime} 在${alibiZone}終端預設定時排程，令系統於 ${alibiFakeTime} 自動發出紀錄`,
     forged_access: `${killer.name}以複製卡（序號 ${killerFakeSerial}）於${alibiZone}製造假紀錄，並於 2 分鐘後在${pack.crimeZone}刷正本卡（${serialMap[killer.id]}）`,
+    stolen_card: `${killer.name}案發前於${pack.secondaryZone}（${fmtTime(stolenTakeMin)}）趁隙取走${witness.name}之正本${pack.cardLabel}（序號 ${serialMap[witness.id]}），並於 ${alibiFakeTime} 用以開啟${pack.crimeZone}嫁禍`,
     loop_recording: `${killer.name}截取${alibiZone}早前片段進行循環重播，令 ${alibiFakeTime} 畫面重複顯示舊活動影格`,
     death_time_shift: `${killer.name}行兇後調高${pack.crimeZone}溫控 +${tempRiseC}°C 減慢屍體冷卻，使初檢誤判死亡窗口晚移至 ${reportedDeathWindow}`,
     secret_route: `${killer.name}透過未設讀卡之消防服務通道於 ${killTime} 折返行兇（實測單程僅需約 50 秒，來回 1 分 40 秒）`,
@@ -750,7 +771,7 @@ function buildCaseAttempt(
       time: alibiFakeTime,
       minutes: alibiFakeMin,
       actorId: killer.id,
-      location: alibiZone,
+      location: trickSubtype === 'stolen_card' ? pack.crimeZone : alibiZone,
       action: fakeActionMap[trickSubtype],
       isFake: true,
     },
@@ -763,11 +784,13 @@ function buildCaseAttempt(
             ? alibiFakeTime
             : trickSubtype === 'forged_access'
               ? cloneSwipeTime
-              : trickSubtype === 'death_time_shift'
-                ? fmtTime(killMin + 4)
-                : trickSubtype === 'staged_discovery'
-                  ? fmtTime(killMin + 2)
-                  : killTime,
+              : trickSubtype === 'stolen_card'
+                ? fmtTime(stolenTakeMin)
+                : trickSubtype === 'death_time_shift'
+                  ? fmtTime(killMin + 4)
+                  : trickSubtype === 'staged_discovery'
+                    ? fmtTime(killMin + 2)
+                    : killTime,
       minutes:
         trickSubtype === 'clock_tamper' || trickSubtype === 'delayed_device'
           ? alibiFakeMin - clockShift
@@ -775,22 +798,26 @@ function buildCaseAttempt(
             ? alibiFakeMin
             : trickSubtype === 'forged_access'
               ? alibiFakeMin + 2
-              : trickSubtype === 'death_time_shift'
-                ? killMin + 4
-                : trickSubtype === 'staged_discovery'
-                  ? killMin + 2
-                  : killMin,
+              : trickSubtype === 'stolen_card'
+                ? stolenTakeMin
+                : trickSubtype === 'death_time_shift'
+                  ? killMin + 4
+                  : trickSubtype === 'staged_discovery'
+                    ? killMin + 2
+                    : killMin,
       actorId: trickSubtype === 'proxy_checkin' ? witness.id : killer.id,
       location:
         trickSubtype === 'forged_access' || trickSubtype === 'death_time_shift'
           ? pack.crimeZone
-          : trickSubtype === 'secret_route'
-            ? '後勤服務通道消防門'
-            : trickSubtype === 'staged_discovery'
-              ? '未標示位置'
-              : trickSubtype === 'double_decoy'
-                ? `${alibiZone}走廊`
-                : alibiZone,
+          : trickSubtype === 'stolen_card'
+            ? pack.secondaryZone
+            : trickSubtype === 'secret_route'
+              ? '後勤服務通道消防門'
+              : trickSubtype === 'staged_discovery'
+                ? '未標示位置'
+                : trickSubtype === 'double_decoy'
+                  ? `${alibiZone}走廊`
+                  : alibiZone,
       action: mechActionMap[trickSubtype],
       isFake: false,
     },
@@ -801,6 +828,7 @@ function buildCaseAttempt(
     proxy_checkin: { minutes: alibiFakeMin, location: alibiZone },
     delayed_device: { minutes: alibiFakeMin, location: `${alibiZone}門口` },
     forged_access: { minutes: alibiFakeMin + 2, location: `${pack.crimeZone}門外` },
+    stolen_card: { minutes: alibiFakeMin, location: alibiZone },
     loop_recording: { minutes: alibiFakeMin, location: `${alibiZone}外走廊` },
     death_time_shift: { minutes: killMin + 4, location: `${pack.crimeZone}外走廊` },
     secret_route: { minutes: killMin + 2, location: '消防通道門邊' },
@@ -832,7 +860,7 @@ function buildCaseAttempt(
     return {
       inn,
       truthId: `T-INN-${i}`,
-      claimedZone: otherZone,
+      claimedZone: isWitness && trickSubtype === 'stolen_card' ? alibiZone : otherZone,
       claimedLeaveMin,
       rhTimeMin: claimedLeaveMin - 4,
       isWitness,
@@ -1477,6 +1505,7 @@ function buildCaseAttempt(
     proxy_checkin: `${killer.name}於警署筆錄中宣稱 ${alibiFakeTime} 親自於${alibiZone}刷卡進入。`,
     delayed_device: `${killer.name}於警署筆錄中宣稱 ${alibiFakeTime} 親自於${alibiZone}終端操作回報。`,
     forged_access: `${killer.name}於警署筆錄中宣稱 ${alibiFakeTime} 本人持${pack.cardLabel}身處${alibiZone}。`,
+    stolen_card: `${killer.name}於警署筆錄中避談自己於 ${alibiFakeTime} 的確切去向，反覆強調${pack.crimeZone}門禁記錄的是${witness.name}的正本${pack.cardLabel}。`,
     loop_recording: `${killer.name}於警署筆錄中宣稱 ${fmtTime(alibiFakeMin - 12)}–${alibiFakeTime} 均在${alibiZone}活動，可查看影音畫面核實。`,
     death_time_shift: `${killer.name}於警署筆錄中宣稱 ${alibiFakeTime} 身處${alibiZone}，並指法醫初報死亡時間窗（${reportedDeathWindow}）與其位置不符。`,
     secret_route: `${killer.name}於警署筆錄中宣稱案發前後身處${alibiZone}，指兩區經主走廊往返需時 14–16 分鐘不可能折返。`,
@@ -1489,6 +1518,7 @@ function buildCaseAttempt(
     proxy_checkin: `「${alibiFakeTime} 我真係喺${alibiZone}，張${pack.cardLabel}都係我本人拍嘅，絕對冇行開過。」`,
     delayed_device: `「${alibiFakeTime} 我喺${alibiZone}部終端仲有系統發送紀錄，點可能同時出現喺${pack.crimeZone}？」`,
     forged_access: `「${alibiFakeTime} 我張${pack.cardLabel}喺${alibiZone}刷過卡，點會係我。」`,
+    stolen_card: `「門禁機白紙黑字寫係${witness.name}張正本卡喺 ${alibiFakeTime} 拍入${pack.crimeZone}，唔通連部機都屈佢咩？你問返卡主好過問我。」`,
     loop_recording: `「${fmtTime(alibiFakeMin - 12)} 到 ${alibiFakeTime} 我一直喺${alibiZone}，條錄影帶／錄音有晒紀錄，自己睇啦。」`,
     death_time_shift: `「驗屍初報都寫咗 ${reportedDeathWindow} 先出事啦，${alibiFakeTime} 我喺${alibiZone}做緊嘢，點關我事？」`,
     secret_route: `「由${alibiZone}行大路過${pack.crimeZone}來回最少十五分鐘，${alibiFakeTime} 我啱啱仲喺${alibiZone}，點可能折返？」`,
@@ -1497,7 +1527,7 @@ function buildCaseAttempt(
     recycled_receipt: `「${alibiFakeTime} 我喺出面鄰街間咖啡小館買緊熱飲同「${prevEventWeekday}限定餐」，單據應該仲喺袋入面呀。」`,
   };
   const killerAlibiTimelineLocation =
-    trickSubtype === 'staged_discovery'
+    trickSubtype === 'staged_discovery' || trickSubtype === 'stolen_card'
       ? '未交代位置'
       : trickSubtype === 'recycled_receipt'
         ? '鄰街夜間咖啡小館'
@@ -1771,6 +1801,16 @@ function buildCaseAttempt(
     );
   } else if (trickSubtype === 'proxy_checkin') {
     const earliestSwipeTime = fmtTime(proxyRefSwipeMin);
+    const describeCctvBuildRelative = (personHeightCm: number, refKillerHeightCm: number): string => {
+      const diff = refKillerHeightCm - personHeightCm;
+      if (diff >= 8) return '偏矮（頭頂低於讀卡機基準線）';
+      if (personHeightCm >= 177) return '偏高（頭頂明顯高於讀卡機基準線）';
+      return '中等偏高（頭頂接近或略高於讀卡機基準線）';
+    };
+    const witnessBuildObs = describeCctvBuildRelative(witness.heightCm ?? 162, killer.heightCm ?? 174);
+    const refBuildObs = describeCctvBuildRelative(proxyRefInnocent.heightCm ?? 174, killer.heightCm ?? 174);
+    const witnessReachHand = witness.handedness === 'left' ? '左' : '右';
+    const refReachHand = proxyRefInnocent.handedness === 'left' ? '左' : '右';
     evChip = {
       id: 'EV-CHIP',
       code: 'P-02',
@@ -1778,7 +1818,7 @@ function buildCaseAttempt(
       role: 'core',
       title: '門禁與監控儲存卡',
       subtitle: '安保系統 · 實體記憶卡',
-      description: `自走廊安保主機取出之記憶卡。一般終端僅能讀取表層「刷卡日誌」（無畫面）；與刷卡同時間寫入之監控影像測量數據存放於隱藏分區，須送交化驗所還原。`,
+      description: `自走廊安保主機取出之記憶卡。一般終端僅能讀取表層「拍卡日誌」（無畫面）；與拍卡時段同步之監控關鍵幀畫面存放於加密分區，須送交化驗所還原。`,
       sourceTruthId: 'T-MECHANISM',
       sourceKind: 'hotspot',
       sceneZone: 'primary',
@@ -1793,7 +1833,7 @@ function buildCaseAttempt(
           sortMinutes: proxyRefSwipeMin,
           actor: proxyRefInnocent.name,
           location: otherZone,
-          summary: `門禁系統顯示${proxyRefInnocent.name}於${otherZone}刷卡進入`,
+          summary: `門禁系統顯示${proxyRefInnocent.name}於${otherZone}拍卡進入`,
           sourceCode: 'P-02',
           kind: 'record',
         },
@@ -1804,7 +1844,7 @@ function buildCaseAttempt(
           sortMinutes: alibiFakeMin,
           actor: killer.name,
           location: alibiZone,
-          summary: `門禁系統顯示${killer.name}刷卡進入${alibiZone}`,
+          summary: `門禁系統顯示${killer.name}拍卡進入${alibiZone}`,
           sourceCode: 'P-02',
           kind: 'record',
           layer: 'surface',
@@ -1828,7 +1868,7 @@ function buildCaseAttempt(
           sortMinutes: alibiFakeMin,
           actor: `${alibiZone}監控`,
           location: alibiZone,
-          summary: `影像測量：該時段實測 1 人，身高約 ${witness.heightCm} cm、慣用${witness.handedness === 'left' ? '左手' : '右手'}刷卡`,
+          summary: `關鍵幀觀察：拍卡者身形${witnessBuildObs}，伸${witnessReachHand}手拍卡（輔助參考）；畫面解像度有限，未能確認身份`,
           sourceCode: 'P-02',
           kind: 'forensic',
           requiresLab: true,
@@ -1836,44 +1876,44 @@ function buildCaseAttempt(
         },
       ],
       labResult: {
-        summary: '已從隱藏分區還原與上方 3 筆刷卡時間逐一對應之監控測量結果。請對照卡主名單及各嫌疑人身高／慣用手檔案自行核實。',
+        summary: '已從加密分區還原對應時段之監控關鍵幀。受斜角鏡頭與解像度限制，僅作身形相對參照與動作觀察（伸手左右僅屬輔助線索，單憑畫面未能確認身份）。',
         isAbnormal: true,
         tone: 'info',
         chartKind: 'count',
-        metricLabel: '同步監控畫面人數與特徵紀錄',
-        headers: ['時間與區域', '實測人數', '估算身高', '刷卡慣用手'],
+        metricLabel: '同步監控關鍵幀觀察紀錄',
+        headers: ['時間與區域', '身形相對參照', '伸手拍卡側（輔助）', '衣著／隨身物'],
         extraRows: [
           {
             colA: `${fmtIsoDateTime(proxyRefSwipeMin)} ${otherZone}`,
-            colB: '1 人',
-            colC: `${proxyRefInnocent.heightCm ?? 170} cm`,
-            colD: proxyRefInnocent.handedness === 'left' ? '左手' : '右手',
+            colB: refBuildObs,
+            colC: `伸${refReachHand}手`,
+            colD: '深色外套，攜隨身文件夾',
           },
           {
             colA: `${fmtIsoDateTime(alibiFakeMin)} ${alibiZone}`,
-            colB: '1 人',
-            colC: `${witness.heightCm} cm`,
-            colD: witness.handedness === 'left' ? '左手' : '右手',
+            colB: witnessBuildObs,
+            colC: `伸${witnessReachHand}手`,
+            colD: '深色上衣，單手拎一般隨身袋',
           },
           {
             colA: `${fmtIsoDateTime(discoveryMin)} ${pack.crimeZone}`,
-            colB: '1 人（當值人員）',
-            colC: '未列入嫌疑人檔案',
-            colD: '巡查開門',
+            colB: '制服當值人員',
+            colC: '雙手執巡查用具',
+            colD: '當值巡查開門（非關係人）',
           },
         ],
-        stampText: '檢驗完成 · 同步影像數據已提取',
+        stampText: '檢驗完成 · 關鍵幀觀察已提取',
       },
       data: {
         metaFields: [
           { label: '紀錄日期', value: dateIsoForMin(alibiFakeMin) },
           { label: '設備範圍', value: `${otherZone}、${alibiZone}及${pack.crimeZone}` },
-          { label: '讀取限制', value: '表層僅含刷卡文字日誌；隱藏影像分區待化驗提取' },
+          { label: '讀取限制', value: '表層僅含拍卡文字日誌；加密關鍵幀畫面待化驗提取' },
         ],
         headers: ['時間', '區域', '登記卡主', '動作'],
         rows: [
-          [fmtIsoDateTime(proxyRefSwipeMin), otherZone, proxyRefInnocent.name, '刷卡進入'],
-          [fmtIsoDateTime(alibiFakeMin), alibiZone, killer.name, '刷卡進入'],
+          [fmtIsoDateTime(proxyRefSwipeMin), otherZone, proxyRefInnocent.name, '拍卡進入'],
+          [fmtIsoDateTime(alibiFakeMin), alibiZone, killer.name, '拍卡進入'],
           [fmtIsoDateTime(discoveryMin), pack.crimeZone, '當值巡樓員（總卡）', '開啟巡查'],
         ],
       },
@@ -1940,9 +1980,9 @@ function buildCaseAttempt(
         targetSuspectId: killer.id,
         sourceFakeTruthId: 'T-FAKE-ALIBI',
         requiresLabOnB: true,
-        title: `矛盾發現：${alibiFakeTime} ${alibiZone}僅得一人`,
-        clashLine: `${killer.name}聲稱 ${alibiFakeTime} 本人在${alibiZone}刷卡，但監控測量顯示該時段實測 1 人，身高約 ${witness.heightCm} cm、慣用${witness.handedness === 'left' ? '左手' : '右手'}，與卡主${killer.name}的檔案不符。`,
-        detailLine: '持卡紀錄並不能證明持卡人本人到場。',
+        title: `矛盾發現：${alibiFakeTime} 拍卡者身形與卡主不符`,
+        clashLine: `${killer.name}聲稱 ${alibiFakeTime} 本人在${alibiZone}拍卡，但關鍵幀顯示拍卡者身形${witnessBuildObs}且伸${witnessReachHand}手拍卡（輔助觀察），與卡主${killer.name}的體型檔案有明顯落差。`,
+        detailLine: '畫面解像度有限未能單憑影像確認身份，但已足夠懷疑拍卡者並非卡主本人；需併合其他紀錄鎖定代刷者。',
         derivedCardId: 'CX-1',
       },
       {
@@ -3059,6 +3099,190 @@ function buildCaseAttempt(
     );
   }
 
+  // Override with Option A stolen_card implementation when trickSubtype === 'stolen_card'
+  if (trickSubtype === 'stolen_card') {
+    const preCrimeLogEntries = rng.shuffle([
+      {
+        name: witness.name,
+        minutes: stolenWitnessDropMin,
+        note: '案發前進出',
+      },
+      {
+        name: proxyRefInnocent.name,
+        minutes: stolenInnVisitMin,
+        note: '案發前進出',
+      },
+      {
+        name: killer.name,
+        minutes: stolenTakeMin,
+        note: '案發前進出',
+      },
+    ]);
+    contradictionPairs.length = 0;
+    evChip = {
+      id: 'EV-CHIP',
+      code: 'P-02',
+      type: 'physical',
+      role: 'core',
+      title: '門禁 UID 與分區出入晶片',
+      subtitle: `${pack.cardLabel}系統 · 實體晶片`,
+      description: `由門鎖控制盒取出之審計晶片。表層僅顯示${pack.crimeZone}之拍卡名單；卡片正本 UID 核驗及${pack.secondaryZone}案發前進出紀錄須送交化驗所讀取。`,
+      sourceTruthId: 'T-MECHANISM',
+      sourceKind: 'hotspot',
+      sceneZone: 'primary',
+      placementCategory: 'device_chip',
+      isPhysical: true,
+      needsLabForClue: true,
+      timelineEvents: [
+        makePointTimeline({
+          id: 'TL-CHIP-PRE-W',
+          minutes: stolenWitnessDropMin,
+          actor: witness.name,
+          location: pack.secondaryZone,
+          summary: `案發前${witness.name}曾進出${pack.secondaryZone}`,
+          sourceCode: 'P-02',
+          kind: 'record',
+        }),
+        makePointTimeline({
+          id: 'TL-CHIP-PRE-I',
+          minutes: stolenInnVisitMin,
+          actor: proxyRefInnocent.name,
+          location: pack.secondaryZone,
+          summary: `案發前${proxyRefInnocent.name}曾進出${pack.secondaryZone}`,
+          sourceCode: 'P-02',
+          kind: 'record',
+        }),
+        makePointTimeline({
+          id: 'TL-CHIP-PRE-K',
+          minutes: stolenTakeMin,
+          actor: killer.name,
+          location: pack.secondaryZone,
+          summary: `案發前${killer.name}曾進出${pack.secondaryZone}`,
+          sourceCode: 'P-02',
+          kind: 'record',
+        }),
+        makePointTimeline({
+          id: 'TL-CHIP-RAW',
+          minutes: alibiFakeMin,
+          actor: witness.name,
+          location: pack.crimeZone,
+          summary: `門禁系統記錄${witness.name}之${pack.cardLabel}開啟${pack.crimeZone}`,
+          sourceCode: 'P-02',
+          kind: 'record',
+          layer: 'surface',
+          supersededByEvidenceId: 'EV-CHIP',
+        }),
+        makePointTimeline({
+          id: 'TL-CHIP-LAB',
+          minutes: alibiFakeMin,
+          actor: 'UID 審計讀取',
+          location: pack.crimeZone,
+          summary: `實測序號 ${serialMap[witness.id]} 與${witness.name}正本完全吻合（未經複製），無法單憑卡號確認持卡者身份`,
+          sourceCode: 'P-02',
+          kind: 'forensic',
+          requiresLab: true,
+          layer: 'revised',
+        }),
+      ],
+      labResult: {
+        summary: `已核驗案發門禁 UID 確為${witness.name}正本卡（未經複製，與複製卡手法不同）。下表併列${pack.secondaryZone}案發前 3 名進出紀錄供交叉核實，未有直接指認誰取走卡片。`,
+        isAbnormal: true,
+        tone: 'info',
+        chartKind: 'serial',
+        metricLabel: '門禁 UID 核驗與分區案發前進出紀錄',
+        headers: ['區域／項目', '時間', '登記姓名', '實測／狀態'],
+        extraRows: [
+          {
+            colA: `${pack.crimeZone}（案發）`,
+            colB: alibiFakeTime,
+            colC: witness.name,
+            colD: `UID ${serialMap[witness.id]}（正本吻合）`,
+          },
+          ...preCrimeLogEntries.map((entry) => ({
+            colA: `${pack.secondaryZone}（案發前）`,
+            colB: fmtTime(entry.minutes),
+            colC: entry.name,
+            colD: entry.note,
+          })),
+        ],
+        stampText: '檢驗完成 · 正本 UID 與分區紀錄已提取',
+      },
+      data: {
+        metaFields: [
+          { label: '設備範圍', value: `${pack.crimeZone}及${pack.secondaryZone}` },
+          { label: '原始狀態', value: '表層僅列案發門禁拍卡名單；UID 核驗及分區進出待化驗讀取' },
+        ],
+        headers: ['時間', '區域', '登記卡主', '動作'],
+        rows: [
+          [fmtTime(inn0SingleSwipeMin), otherZone, innocents[0].name, '拍卡離開'],
+          [alibiFakeTime, pack.crimeZone, witness.name, '拍卡進入'],
+          [discoveryTime, pack.crimeZone, '當值巡樓員（總卡）', '開啟巡查'],
+        ],
+      },
+    };
+
+    evWitnessReveal = {
+      id: 'EV-W-REVEAL',
+      code: 'M-01',
+      type: 'device',
+      role: 'core',
+      title: `${witness.name}手機${alibiZone}即時相片`,
+      subtitle: `卡主交出 · ${fmtChatDateTime(alibiFakeMin)} 原檔紀錄`,
+      description: `${witness.name}遭追問正本${pack.cardLabel}為何開啟${pack.crimeZone}後，交出 ${alibiFakeTime} 身處${alibiZone}之手機原圖（附 EXIF 定位時間），證明當時與卡片分處兩地。`,
+      sourceTruthId: 'T-WITNESS-ACT',
+      sourceKind: 'interrogation',
+      timelineEvents: [
+        {
+          id: 'TL-WIT-AWAY',
+          dateLabel: witnessActSpec.dateLabel,
+          time: witnessActSpec.time,
+          sortMinutes: witnessActSpec.minutes,
+          actor: witness.name,
+          location: witnessActSpec.location,
+          summary: `${witness.name}手機原圖證實本人於 ${alibiFakeTime} 身處${alibiZone}，與${pack.crimeZone}刷卡分離`,
+          sourceCode: 'M-01',
+          kind: 'device',
+        },
+      ],
+      data: {
+        deviceTitle: '手機原圖 EXIF（UTC+8）',
+        exif: [
+          { label: '拍攝時間', value: `${dateIsoForMin(alibiFakeMin)} ${alibiFakeTime}` },
+          { label: '拍攝地點', value: `${alibiZone}（與${pack.crimeZone}分離）` },
+          { label: '核驗備註', value: `與正本${pack.cardLabel}開啟${pack.crimeZone}時間完全重疊` },
+        ],
+      },
+    };
+
+    contradictionPairs.push(
+      {
+        id: 'CP-1',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evChip.id,
+        correctReason: 'spacetime',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        requiresLabOnB: true,
+        title: `矛盾發現：正本卡未經複製但缺行蹤佐證`,
+        clashLine: `${killer.name}反覆咬定${pack.crimeZone}紀錄的是${witness.name}正本卡，但化驗確認卡號雖未複製，${pack.secondaryZone}案發前亦有 3 人曾進出，無法排除他人事前取卡使用。`,
+        detailLine: '門禁正本紀錄只能證明使用了真卡，不能證明拍卡者即為卡主本人；兇手本人仍無法交代當刻去向。',
+        derivedCardId: 'CX-1',
+      },
+      {
+        id: 'CP-2',
+        evidenceAId: evKillerAlibiTestimony.id,
+        evidenceBId: evWitnessReveal.id,
+        correctReason: 'spacetime',
+        targetSuspectId: killer.id,
+        sourceFakeTruthId: 'T-FAKE-ALIBI',
+        title: `矛盾發現：卡主本人與正本卡身處兩地`,
+        clashLine: `${witness.name}提供之原圖證實本人於 ${alibiFakeTime} 身處${alibiZone}，與同一時間開啟${pack.crimeZone}之正本${pack.cardLabel}完全衝突。`,
+        detailLine: '正本卡並未複製，卻在案發當刻與卡主分離，直接推翻「卡主本人開門」之說詞。',
+        derivedCardId: 'CX-2',
+      }
+    );
+  }
+
   // Normalize all contradiction pair accepted reasons from the single reviewed table
   const trickReasonSpec = TRICK_CONTRADICTION_REASONS[trickSubtype];
   contradictionPairs.forEach((cp) => {
@@ -3089,11 +3313,18 @@ function buildCaseAttempt(
     `「平時有啲爭執唔代表會殺人。其實唔止我，${decoySuspect.name}同${witness.name}自己同${victimName}都講唔埋，我同佢哋之間關係一向幾緊繃。」`,
     `「${victimName}平日處事咁強硬，我對佢冇必要落毒手。反而${decoySuspect.name}同我${killerFrictionDecoy}，${witness.name}近排亦一樣情緒唔穩定。」`,
   ]);
-  const killerWitReply = rng.pick([
-    `「冇呀，我一直留喺${alibiZone}。${witness.name}嗰晚應該都仲喺呢層。」`,
-    `「我當晚淨係專心處理手頭上嘅嘢，真係冇留意其他人幾時出入過${pack.crimeZone}。」`,
-    `「走廊燈光暗暗地，我印象中好似聽過腳步聲，但睇唔清楚係邊個。」`,
-  ]);
+  const killerWitReply =
+    trickSubtype === 'stolen_card'
+      ? rng.pick([
+          `「我冇去過${pack.crimeZone}，門禁機寫邊個張卡就係邊個囉，唔好樣樣賴我。」`,
+          `「嗰陣燈光暗暗地，我淨係專心處理自己啲嘢，真係冇留意邊個出入過${pack.crimeZone}。」`,
+          `「${pack.secondaryZone}平時咁多人出入放嘢，我邊會記得邊個行過櫃架邊？」`,
+        ])
+      : rng.pick([
+          `「冇呀，我一直留喺${alibiZone}。${witness.name}嗰晚應該都仲喺${pack.areaLabel}。」`,
+          `「我當晚淨係專心處理手頭上嘅嘢，真係冇留意其他人幾時出入過${pack.crimeZone}。」`,
+          `「走廊燈光暗暗地，我印象中好似聽過腳步聲，但睇唔清楚係邊個。」`,
+        ]);
 
   const evKillerRelId = 'EV-T-KILLER-REL';
   const evKillerWitId = 'EV-T-KILLER-WIT';
@@ -3162,6 +3393,7 @@ function buildCaseAttempt(
     proxy_checkin: `「……唔好拉${witness.name}落水，張卡係我叫佢幫我拍。但咁唔代表人係我殺嘅！」`,
     delayed_device: `「……好，段定時腳本係我提早寫落嘅！我只係想早啲行開，但唔代表我殺咗人！」`,
     forged_access: `「……冇錯，張複製卡係我整嘅。但係避開門禁紀錄唔等於我動過手！」`,
+    stolen_card: `「……就算${witness.name}當時唔喺${pack.crimeZone}又點？${pack.secondaryZone}咁多人都出入過，你憑咩咬定係我攞佢張卡？」`,
     loop_recording: `「……好，段畫面係我重播咗前面嗰節！我只係怕主管知我偷懶，唔代表我殺咗人！」`,
     death_time_shift: `「……嗰陣我只係覺得冷氣太凍結尾調高咗少少！溫差唔係我有意搞出嚟嘅！」`,
     secret_route: `「……好啦，條防火門捷徑的確行得通，但係${pack.areaLabel}咁多人都知呢條路，點解淨係針對我？」`,
@@ -3174,6 +3406,7 @@ function buildCaseAttempt(
     proxy_checkin: `「……唔好再逼${witness.name}喇。張卡係我拜託佢代拍嘅，佢唔知發生咗咩事……但係咁都證明唔到我入過${pack.crimeZone}動手。」`,
     delayed_device: `「……算你狠，連定時排程日誌都挖得出！我係預先較好自動回報，但你點證明人係我殺？」`,
     forged_access: `「……連序號差一碼同跨區時間差都俾你對晒？我認張副卡係我嘅，但係咁只證明我隱瞞行蹤，唔代表我殺咗人！」`,
+    stolen_card: `「……就算佢交得出張相證實自己唔喺現場，張正本卡俾人攞咗都唔一定係我做㗎！${pack.secondaryZone}案發前唔止我一個去過！」`,
     loop_recording: `「……連重複影格同空調底噪都對到？係，段片唔係即時，但係隱瞞偷懶唔等於我係兇手！」`,
     death_time_shift: `「……就算間房真係升溫令死亡時間唔同，亦可能只係冷氣故障或者其他原因，你憑咩一口咬定係我調高？」`,
     secret_route: `「……好啦，條防火門捷徑的確行得通，但係${pack.areaLabel}咁多人都知呢條路，點解淨係針對我？」`,
@@ -3183,9 +3416,10 @@ function buildCaseAttempt(
   };
   const chipReactionMap: Record<TrickSubtype, string> = {
     clock_tamper: `「部${recordUnit}有時係會自己慢幾分鐘或者快幾分鐘，你攞塊晶片出嚟想說明乜嘢？」`,
-    proxy_checkin: `「監控影唔清楚人好正常呀，我嗰陣可能啱啱企咗喺死角呢。」`,
+    proxy_checkin: `「監控角度斜又有誤差，拎住嘢換隻手拍卡都好正常，你唔好樣樣賴我。」`,
     delayed_device: `「系統後台成日有自動維護任務啦，點可以話係我預先設定？」`,
     forged_access: `「系統讀取卡號有時會跳碼或者重疊，點可以就憑一組號碼認定係我做假？」`,
+    stolen_card: `「門禁機白紙黑字寫係正本卡拍入去，${pack.secondaryZone}案發前咁多人出入過，你問返卡主啦。」`,
     loop_recording: `「監控壓縮卡頓有時會停格啦，你唔好樣樣當人造假。」`,
     death_time_shift: `「冷氣機夜晚自動調節或者跳掣好平常，唔好賴落我度。」`,
     secret_route: `「保潔員平日成日都會推開道防火門透氣啦，開過門有咩咁出奇？」`,
@@ -3218,7 +3452,9 @@ function buildCaseAttempt(
       line:
         trickSubtype === 'proxy_checkin'
           ? `「……${witness.name}連段對話紀錄都交咗俾你？係，我係有搵過佢幫手，但咁唔等於我係兇手！」`
-          : `「……你點會搵到${witness.name}呢份紀錄？佢都只係估估下，唔代表我有入過房動手！」`,
+          : trickSubtype === 'stolen_card'
+            ? `「……就算${witness.name}嗰刻真係喺${alibiZone}，又點證明張正本卡係我攞去拍？」`
+            : `「……你點會搵到${witness.name}呢份紀錄？佢都只係估估下，唔代表我有入過房動手！」`,
     },
     [evMotiveDoc.id]: {
       expression: 'guarded',
@@ -3239,6 +3475,7 @@ function buildCaseAttempt(
           proxy_checkin: `「……連${witness.name}手頭上段對話你都攞到？係，張卡係我拜託佢代拍，但佢根本唔知我當晚做過咩！」`,
           delayed_device: `「……${witness.name}張相拍到 ${alibiFakeTime} 部終端前面無人又點？就算係預先較好排程，都唔代表人係我殺！」`,
           forged_access: `「……${witness.name}張相證實 ${cloneSwipeTime} 我喺${pack.crimeZone}門外刷卡又點？我只係經過門口搵下人，證明唔到係我動手！」`,
+          stolen_card: `「……好，就算${witness.name}交得出${alibiZone}原圖證明佢唔喺現場，張卡點解會喺${pack.crimeZone}拍過？${pack.secondaryZone}案發前唔止我一個去過！」`,
           loop_recording: `「……${witness.name}段訊息講到 ${alibiFakeTime} 冷氣停咗同有廣播報時又點？我行開一陣唔代表我係兇手！」`,
           death_time_shift: `「……連${witness.name}記錄到 ${heatStartTime} 門口異常悶熱你都查埋出嚟？就算室溫升過、死亡時段早咗，亦證明唔到係我做！」`,
           secret_route: `「……${witness.name}影到後勤消防門有鞋印又點？${pack.areaLabel}咁多人行過呢度，憑幾隻腳印就話我經條通道折返行兇？」`,
@@ -3691,7 +3928,7 @@ function buildCaseAttempt(
     proxy_checkin: {
       alibi: `「我當時喺${otherZone}忙緊，之後就提早離開，其他嘢……唔方便講太多。」`,
       witnessHint: '「……唔好意思，嗰晚啲事我唔想惹麻煩，唔好再問咁多得唔得？」',
-      chipReply: '「你出示嘅監控測量顯示當時只有一個人，身高同慣用手都同我吻合，呢份讀數我無得否認。」',
+      chipReply: '「你出示嘅關鍵幀睇到個身形偏矮又伸同一隻手拍卡……好難再兜落去。」',
       updatedLine: `「算啦，唔瞞你喇……我怕借卡幫人打卡俾${pack.orgLabel}追究，所以頭先唔敢認。${alibiFakeTime} 張卡確實係我幫${killer.name}代拍，對話紀錄喺度。」`,
     },
     delayed_device: {
@@ -3705,6 +3942,12 @@ function buildCaseAttempt(
       witnessHint: `「我離開之前好似見過${alibiZone}個門禁燈閃過一下，但嗰陣忙住私事冇行近睇。」`,
       chipReply: '「你出示嘅門禁晶片顯示卡號同正本對唔上。」',
       updatedLine: `「既然你查到張門禁卡序號對唔上，我都無謂再隱瞞……其實我當晚經過走廊剛巧影低咗${pack.crimeZone}門外嘅畫面，你睇下係咪有關。」`,
+    },
+    stolen_card: {
+      alibi: `「我嗰晚一直留喺${alibiZone}處理私事，之後就離開咗，至於張${pack.cardLabel}……我真係唔記得放低喺邊。」`,
+      witnessHint: `「早少少返${pack.secondaryZone}嗰陣，我見過有條影喺櫃架邊行過，但睇唔清係邊個……其他事我唔知。」`,
+      chipReply: `「你話我張正本卡 ${alibiFakeTime} 喺${pack.crimeZone}拍過？冇可能！我嗰刻根本唔喺嗰邊！」`,
+      updatedLine: `「我搵返手機入面嗰陣喺${alibiZone}影低嘅原圖，時間正正係 ${alibiFakeTime}！我根本同張卡分開咗，一定係有人事前偷咗我張卡嚟嫁禍！」`,
     },
     loop_recording: {
       alibi: `「我當時喺${otherZone}忙緊，之後就行走廊走咗。」`,
@@ -3800,7 +4043,9 @@ function buildCaseAttempt(
       description:
         trickSubtype === 'proxy_checkin'
           ? `${witness.name}於警署聲稱當晚於${otherZone}處理事務後提早離開。`
-          : `${witness.name}於警署聲稱案發時段身處${otherZone}，其後經走廊離開。`,
+          : trickSubtype === 'stolen_card'
+            ? `${witness.name}於警署聲稱當晚留於${alibiZone}處理私事後離開。`
+            : `${witness.name}於警署聲稱案發時段身處${otherZone}，其後經走廊離開。`,
       sourceTruthId: witnessTruthId,
       sourceKind: 'interrogation',
       data: {
@@ -4230,6 +4475,7 @@ function buildCaseAttempt(
     clock_tamper: 'chip',
     proxy_checkin: 'chip',
     forged_access: 'chip',
+    stolen_card: 'chip',
     delayed_device: 'chip',
     loop_recording: 'chip',
     recycled_receipt: 'receipt',
@@ -4535,7 +4781,7 @@ function buildCaseAttempt(
           subject: r[1] ?? '',
         }));
       }
-      if (trickSubtype === 'proxy_checkin') {
+      if (trickSubtype === 'proxy_checkin' || trickSubtype === 'stolen_card') {
         // data.rows = [time, zone, cardHolder, action]
         return evChip.data.rows.map((r) => ({
           time: r[0] ?? alibiFakeTime,
@@ -4666,7 +4912,7 @@ function buildCaseAttempt(
       const isAnom = er.colA.includes(alibiZone) && er.colA.includes(alibiFakeTime);
       return {
         label: er.colA,
-        value: `卡主 ${holder} · 實測 ${er.colB} · ${er.colC ?? ''}／${er.colD ?? ''}`,
+        value: `卡主 ${holder} · 身形：${er.colB} · ${er.colC ?? ''}拍卡（${er.colD ?? ''}）`,
         isAnomaly: isAnom,
       };
     }),
@@ -4675,6 +4921,12 @@ function buildCaseAttempt(
       { label: '發卡正本 UID', value: serialMap[killer.id] },
       { label: '加密金鑰狀態', value: '無對應合法註冊金鑰', isAnomaly: true },
       { label: '註冊名冊查詢', value: '該 UID 從未於主系統登錄', isAnomaly: true },
+    ],
+    stolen_card: [
+      { label: `${pack.crimeZone}實測感應 UID`, value: `${serialMap[witness.id]}（與${witness.name}正本完全吻合）` },
+      { label: '卡片真偽核驗', value: '合法金鑰正本卡（未經複製）' },
+      { label: `${pack.secondaryZone}案發前進出`, value: '共 3 名關係人曾於案發前進出（無單獨鎖定紀錄）', isAnomaly: true },
+      { label: '推論限制', value: '僅能確認真卡開門，未能單憑門禁確認持卡者身份', isAnomaly: true },
     ],
     delayed_device: [
       { label: '表層發送時間', value: alibiFakeTime },
@@ -4728,8 +4980,9 @@ function buildCaseAttempt(
   };
   const chipConclusionByTrick: Record<TrickSubtype, string> = {
     clock_tamper: `${alibiZone}${recordUnit}本地時鐘較主伺服器快 ${clockShift} 分鐘，且於案發期間遭手動調整。表層刷卡時間不可直接採信。`,
-    proxy_checkin: '表層刷卡名單與同段監控測量之身高／慣用手存在明顯落差，需對照嫌疑人檔案。',
+    proxy_checkin: '關鍵幀觀察顯示拍卡者身形相對讀卡機基準線與卡主有明顯落差（伸手左右僅屬輔助）；影像解像度有限未能確認身份，需併合其他紀錄核實。',
     forged_access: '此卡片感應 UID 未見於發卡正本名冊，屬無加密金鑰之非法複製副卡。',
+    stolen_card: `開啟${pack.crimeZone}之卡片屬${witness.name}正本（未經複製），但${pack.secondaryZone}案發前曾有多名關係人進出，未能單憑卡號鎖定持卡者。`,
     delayed_device: '此筆紀錄實為提早設定之自動排程，無法證明案發當刻有人在場操作。',
     loop_recording: '監控片段存在影格完全重複與背景音斷層，屬於早前預錄內容重播。',
     death_time_shift: `室溫於案發後異常升高 +${tempRiseC}°C 減緩冷卻，初報死亡窗口應修正回較早時段。`,
@@ -4746,7 +4999,9 @@ function buildCaseAttempt(
         evChip.cardStyle === 'chip'
           ? trickSubtype === 'forged_access'
             ? `${killerFakeSerial}`
-            : `${chipUidPrefix}-${rng.int(10, 99)}-${rng.int(1000, 9999)}`
+            : trickSubtype === 'stolen_card'
+              ? `${serialMap[witness.id]}`
+              : `${chipUidPrefix}-${rng.int(10, 99)}-${rng.int(1000, 9999)}`
           : '',
       capturedAt: `${dateIsoForMin(discoveryMin)} ${discoveryTime}`,
       capturedPlace:
@@ -4756,7 +5011,7 @@ function buildCaseAttempt(
       surfaceStatus:
         trickSubtype === 'clock_tamper'
           ? '本地時鐘'
-          : trickSubtype === 'forged_access'
+          : trickSubtype === 'forged_access' || trickSubtype === 'stolen_card'
             ? '系統顯示有效'
             : trickSubtype === 'proxy_checkin'
               ? '表層日誌正常'
@@ -4772,8 +5027,10 @@ function buildCaseAttempt(
           ? '以上時間為終端本地時鐘所記錄，尚未與主伺服器校時。'
           : trickSubtype === 'forged_access'
             ? '表層感應讀值未顯示加密校驗結果；前綴欄位與其他員工卡格式略見微差。'
-            : trickSubtype === 'proxy_checkin'
-              ? '一般讀卡機僅匯出文字名單，同步寫入之影像測量數據位於隱藏分區。'
+            : trickSubtype === 'stolen_card'
+              ? `表層僅列出${pack.crimeZone}拍卡記錄；正本 UID 核驗與${pack.secondaryZone}案發前進出紀錄位於審計分區。`
+              : trickSubtype === 'proxy_checkin'
+                ? '一般讀卡機僅匯出文字名單，同步寫入之加密監控關鍵幀位於隱藏分區。'
               : evChip.cardStyle === 'door_mag'
                 ? '消防門磁力感應器僅記錄門扇啟閉時間與秒數，不具備身份識別功能。'
                 : evChip.cardStyle === 'fiber_bag'
@@ -5235,6 +5492,7 @@ function buildCaseAttempt(
     proxy_checkin: `${killer.name}委託${witness.name}於 ${alibiFakeTime} 代刷${pack.cardLabel}，製造身處${alibiZone}的假象，實際於 ${deathWindow} 前往${pack.crimeZone}以「${weapon}」行兇。`,
     delayed_device: `${killer.name}提早於 ${realEventTime} 在${alibiZone}終端預設定時排程，令系統於 ${alibiFakeTime} 自動發出假在場紀錄，實際於 ${deathWindow} 前往${pack.crimeZone}以「${weapon}」行兇。`,
     forged_access: `${killer.name}使用複製副卡（UID：${killerFakeSerial}）於${alibiZone}製造假紀錄，2 分鐘後本人於${pack.crimeZone}刷正本卡（UID：${serialMap[killer.id]}），並以「${weapon}」行兇。`,
+    stolen_card: `${killer.name}案發前趁隙於${pack.secondaryZone}取走${witness.name}之正本${pack.cardLabel}（UID：${serialMap[witness.id]}），並於 ${alibiFakeTime} 用以開啟${pack.crimeZone}企圖嫁禍，實際於 ${deathWindow} 以「${weapon}」行兇。`,
     loop_recording: `${killer.name}於${alibiZone}監控系統循環重播早前片段，掩蓋於 ${deathWindow} 前往${pack.crimeZone}以「${weapon}」行兇之空檔。`,
     death_time_shift: `${killer.name}於 ${deathWindow} 行兇後調高${pack.crimeZone}室溫 +${tempRiseC}°C 減慢屍體冷卻，誤導初報將死亡時間窗延後至 ${reportedDeathWindow}，從而以 ${alibiFakeTime} 的真實行蹤製造不在場證明。`,
     secret_route: `${killer.name}聲稱兩區經主走廊往返需 15 分鐘，實際利用無讀卡之消防服務通道折返${pack.crimeZone}以「${weapon}」行兇（實測來回僅 1 分 40 秒）。`,

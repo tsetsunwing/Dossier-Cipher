@@ -254,7 +254,7 @@ export const AccuseModal: React.FC<AccuseModalProps> = ({
               最終對質與結案指認（四要素）
             </h2>
             <p className="text-[12px] text-[#9AA8BA] mt-0.5">
-              先指認真兇，再針對對方就「動機、偽造手法、兇器、致命破綻」的四次反問，逐一提交對應證物卡。
+              先指認真兇，再針對對方就「動機、偽造／嫁禍手法、兇器、致命破綻」的四次反問，逐一提交對應證物卡。
             </p>
           </div>
           <button
@@ -344,24 +344,24 @@ export const AccuseModal: React.FC<AccuseModalProps> = ({
 
               {renderCardPicker(
                 'trick',
-                '3A. 不在場證明偽造手法（提交已化驗裝置紀錄或證人證物）',
+                '3A. 偽造／嫁禍手法（提交已化驗裝置紀錄或證人證物）',
                 selectedSuspect.isKiller
                   ? (caseData.factSheet?.trick.killerRebuttal3A ??
                     KILLER_REBUTTAL_3A_BY_TRICK[caseData.trickSubtype] ??
                     '「我當晚嘅說法全部都有依據，你憑咩話係我做假？」')
-                  : `「我講嘅行蹤全部都可以核對，邊有做過任何偽造手腳？」`,
+                  : `「我講嘅行蹤全部都可以核對，邊有做過任何偽造或者嫁禍手腳？」`,
                 trickEvidenceId,
                 setTrickEvidenceId,
                 trickItems,
                 (item) => {
                   if (item.id === 'EV-CHIP' || item.id === 'EV-W-REVEAL') {
                     if (item.needsLabForClue && !analyzedEvidenceIds.includes(item.id)) {
-                      return `${item.code} 尚未完成化驗，不能用來證明偽造手法。`;
+                      return `${item.code} 尚未完成化驗，不能用來證明偽造／嫁禍手法。`;
                     }
                     return null;
                   }
                   if (item.role === 'contradiction') return null;
-                  return `${item.code} 與不在場證明偽造手法無關。`;
+                  return `${item.code} 與偽造／嫁禍手法無關。`;
                 },
                 selectedCxDerivedCardId ? new Set([selectedCxDerivedCardId]) : undefined
               )}
@@ -482,7 +482,7 @@ export const AccuseModal: React.FC<AccuseModalProps> = ({
                 {[
                   !suspectId ? '指認真兇' : null,
                   !motiveEvidenceId ? '作案動機' : null,
-                  !trickEvidenceId ? '偽造手法' : null,
+                  !trickEvidenceId ? '偽造／嫁禍手法' : null,
                   !weaponEvidenceId ? '關鍵兇器' : null,
                   !contradictionId ? '致命破綻矛盾卡' : null,
                 ]
