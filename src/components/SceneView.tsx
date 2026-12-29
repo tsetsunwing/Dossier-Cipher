@@ -10,7 +10,6 @@ import {
 } from '../types/game';
 import { CharacterPortrait } from './visuals/CharacterPortrait';
 import { ApBadge } from './visuals/ApBadge';
-import { soundManager } from '../utils/soundManager';
 
 const INSPECT_ICON = Eye;
 const COLLECT_ICON = PackageCheck;
@@ -99,7 +98,6 @@ export const SceneView: React.FC<SceneViewProps> = ({
       setApWarning('行動力（AP）已不足以勘察新熱點，請先運用已掌握之線索前往事務所或結案指認。');
       return;
     }
-    soundManager.playSfx('paper');
     setActiveHs(hs);
   };
 
@@ -158,7 +156,6 @@ export const SceneView: React.FC<SceneViewProps> = ({
               key={z.id}
               type="button"
               onClick={() => {
-                soundManager.playSfx('paper');
                 setActiveHs(null);
                 onChangeZone(z.id);
               }}

@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, Check, Copy, RotateCcw } from 'lucide-react';
 import { CaseData, VerdictResult } from '../types/game';
-import { soundManager } from '../utils/soundManager';
 
 interface VerdictViewProps {
   caseData: CaseData;
@@ -21,13 +20,6 @@ export const VerdictView: React.FC<VerdictViewProps> = ({
   onBackTitle,
 }) => {
   const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      soundManager.playSfx(verdict.outcome === 'solved' ? 'stamp' : 'penalty_thud');
-    }, 140);
-    return () => window.clearTimeout(timer);
-  }, [verdict.outcome]);
 
   const handleCopySeed = async () => {
     try {
