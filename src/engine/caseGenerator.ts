@@ -3142,6 +3142,8 @@ function buildCaseAttempt(
           summary: `案發前${witness.name}曾進出${pack.secondaryZone}`,
           sourceCode: 'P-02',
           kind: 'record',
+          requiresLab: true,
+          layer: 'revised',
         }),
         makePointTimeline({
           id: 'TL-CHIP-PRE-I',
@@ -3151,6 +3153,8 @@ function buildCaseAttempt(
           summary: `案發前${proxyRefInnocent.name}曾進出${pack.secondaryZone}`,
           sourceCode: 'P-02',
           kind: 'record',
+          requiresLab: true,
+          layer: 'revised',
         }),
         makePointTimeline({
           id: 'TL-CHIP-PRE-K',
@@ -3160,6 +3164,8 @@ function buildCaseAttempt(
           summary: `案發前${killer.name}曾進出${pack.secondaryZone}`,
           sourceCode: 'P-02',
           kind: 'record',
+          requiresLab: true,
+          layer: 'revised',
         }),
         makePointTimeline({
           id: 'TL-CHIP-RAW',
@@ -3944,7 +3950,7 @@ function buildCaseAttempt(
       updatedLine: `「既然你查到張門禁卡序號對唔上，我都無謂再隱瞞……其實我當晚經過走廊剛巧影低咗${pack.crimeZone}門外嘅畫面，你睇下係咪有關。」`,
     },
     stolen_card: {
-      alibi: `「我嗰晚一直留喺${alibiZone}處理私事，之後就離開咗，至於張${pack.cardLabel}……我真係唔記得放低喺邊。」`,
+      alibi: `「我嗰晚一直留喺${alibiZone}處理私事，之後就離開咗。」`,
       witnessHint: `「早少少返${pack.secondaryZone}嗰陣，我見過有條影喺櫃架邊行過，但睇唔清係邊個……其他事我唔知。」`,
       chipReply: `「你話我張正本卡 ${alibiFakeTime} 喺${pack.crimeZone}拍過？冇可能！我嗰刻根本唔喺嗰邊！」`,
       updatedLine: `「我搵返手機入面嗰陣喺${alibiZone}影低嘅原圖，時間正正係 ${alibiFakeTime}！我根本同張卡分開咗，一定係有人事前偷咗我張卡嚟嫁禍！」`,
@@ -4925,7 +4931,12 @@ function buildCaseAttempt(
     stolen_card: [
       { label: `${pack.crimeZone}實測感應 UID`, value: `${serialMap[witness.id]}（與${witness.name}正本完全吻合）` },
       { label: '卡片真偽核驗', value: '合法金鑰正本卡（未經複製）' },
-      { label: `${pack.secondaryZone}案發前進出`, value: '共 3 名關係人曾於案發前進出（無單獨鎖定紀錄）', isAnomaly: true },
+      ...(evChip.labResult?.extraRows ?? [])
+        .filter((er) => er.colA.includes(pack.secondaryZone))
+        .map((er) => ({
+          label: er.colA,
+          value: `${er.colB} · ${er.colC ?? ''} · ${er.colD ?? '案發前進出'}`,
+        })),
       { label: '推論限制', value: '僅能確認真卡開門，未能單憑門禁確認持卡者身份', isAnomaly: true },
     ],
     delayed_device: [

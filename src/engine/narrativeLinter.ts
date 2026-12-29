@@ -1470,7 +1470,43 @@ export function lintCaseNarrative(caseData: CaseData): NarrativeLintReport {
         'EV-CHIP'
       );
     }
+    // (f) Pre-crime secondary-zone timeline entries must require lab analysis before appearing on timeline
+    for (const tl of chip?.timelineEvents ?? []) {
+      if ((tl.id.startsWith('TL-CHIP-PRE-') || (tl.location === caseData.secondaryZoneName && tl.kind === 'record')) && !tl.requiresLab) {
+        push(
+          'STOLEN_CARD_INVARIANTS',
+          'error',
+          `stolen_card 的副區案發前時間軸紀錄「${tl.id}」未標記 requiresLab: true，會於未化驗前提前洩漏進出名單`,
+          tl.id
+        );
+      }
+    }
+    // (g) chipView.forensicRows must explicitly list all pre-crime names and timestamps (not just a count summary)
+    const chipForensicText = (chip?.chipView?.forensicRows ?? [])
+      .map((r) => `${r.label} ${r.value}`)
+      .join(' ');
+    for (const pr of preCrimeRows) {
+      if (!pr.colC || !chipForensicText.includes(pr.colC) || !chipForensicText.includes(pr.colB)) {
+        push(
+          'STOLEN_CARD_INVARIANTS',
+          'error',
+          `stolen_card 的 chipView.forensicRows 遺漏案發前進出者「${pr.colC}（${pr.colB}）」姓名或時間`,
+          'EV-CHIP'
+        );
+      }
+    }
     if (witness) {
+      // (h) Pre-confrontation alibi must not prematurely hint that the card is missing
+      const witAlibiCard = evidenceMap.get('EV-T-INN-0');
+      const witAlibiQuote = witAlibiCard?.data.quote ?? '';
+      if (/唔記得.*(?:放低|張卡)|放低喺邊|唔見咗|唔見.*卡/.test(witAlibiQuote)) {
+        push(
+          'STOLEN_CARD_INVARIANTS',
+          'error',
+          `stolen_card 卡主未對質前行蹤口供過早提示門禁卡失蹤：「${witAlibiQuote.slice(0, 60)}」`,
+          'EV-T-INN-0'
+        );
+      }
       const witCard = evidenceMap.get('EV-T-INN-0-WIT');
       const witQuote = witCard?.data.quote ?? '';
       if (witQuote.includes(caseData.crimeZone) || witQuote.includes(caseData.killTime)) {
