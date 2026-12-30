@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, BookOpen, History } from 'lucide-react';
 import { Difficulty, NameTheme } from '../types/game';
 import { ASSETS } from '../engine/backgrounds';
@@ -47,6 +47,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [nameTheme, setNameTheme] = useState<NameTheme>('hk');
   const [customSeed, setCustomSeed] = useState('');
   const [bgFailed, setBgFailed] = useState(false);
+
+  useEffect(() => {
+    document.getElementById('boot-cover')?.remove();
+  }, []);
 
   return (
     <div className="relative min-h-screen w-full bg-[#0D1219] text-[#EDE6D9] flex items-center justify-center px-4 py-12 overflow-hidden">
